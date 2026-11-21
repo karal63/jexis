@@ -1,3 +1,8 @@
+export type AccountPermission =
+    | "account.settings.manage"
+    | "account.onboarding.manage"
+    | "account.delete";
+
 export interface Account {
     id: string;
     firstName: string | null;

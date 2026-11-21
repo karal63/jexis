@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/features/accounts/ui/AccountPermissionGuard";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
     ArrowLeft,
@@ -124,15 +125,20 @@ export default function AccountWorkspaceLayout() {
                                     {t("accounts.userSettings")}
                                 </Link>
                             </Dialog.Close>
-                            <Dialog.Close asChild>
-                                <Link
-                                    to={`${accountPath}/settings`}
-                                    className="flex min-h-8 items-center gap-2.5 rounded-md px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-                                >
-                                    <Settings aria-hidden="true" size={16} />
-                                    {t("accounts.accountSettings")}
-                                </Link>
-                            </Dialog.Close>
+                            <PermissionGate
+                                accountId={accountId}
+                                permission="account.settings.manage"
+                            >
+                                <Dialog.Close asChild>
+                                    <Link
+                                        to={`${accountPath}/settings`}
+                                        className="flex min-h-8 items-center gap-2.5 rounded-md px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                                    >
+                                        <Settings aria-hidden="true" size={16} />
+                                        {t("accounts.accountSettings")}
+                                    </Link>
+                                </Dialog.Close>
+                            </PermissionGate>
                             <div role="separator" className="my-1 border-t border-border" />
                             <div
                                 className="relative"

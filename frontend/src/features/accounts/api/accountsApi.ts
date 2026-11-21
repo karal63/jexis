@@ -1,9 +1,18 @@
 import { baseApi } from "@/shared/api/baseApi";
 
-import type { Account, AccountOnboarding, AccountPage } from "../model/account.types";
+import type {
+    Account,
+    AccountOnboarding,
+    AccountPage,
+    AccountPermission,
+} from "../model/account.types";
 
 export const accountsApi = baseApi.injectEndpoints({
     endpoints: (builder) => ({
+        accountPermissions: builder.query<AccountPermission[], string>({
+            query: (id) => ({ url: `/accounts/${id}/permissions`, cache: "no-store" }),
+            providesTags: (_result, _error, id) => [{ type: "AccountPermissions", id }],
+        }),
         myAccounts: builder.query<AccountPage, { page: number; search: string }>({
             query: ({ page, search }) => ({
                 url: "/accounts/me",
@@ -58,6 +67,7 @@ export const accountsApi = baseApi.injectEndpoints({
 });
 
 export const {
+    useAccountPermissionsQuery,
     useMyAccountsQuery,
     useAccountQuery,
     useCreateAccountMutation,

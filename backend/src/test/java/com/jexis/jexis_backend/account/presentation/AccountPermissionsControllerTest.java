@@ -1,0 +1,82 @@
+package com.jexis.jexis_backend.account.presentation;
+
+import com.jexis.jexis_backend.account.application.security.AccountAuthorization;
+import com.jexis.jexis_backend.account.application.useCases.*;
+import com.jexis.jexis_backend.auth.application.dto.AuthUser;
+import com.jexis.jexis_backend.common.web.error.GlobalExceptionHandler;
+import com.jexis.jexis_backend.member.application.useCases.*;
+import com.jexis.jexis_backend.member.domain.enums.Role;
+import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.*;
+import org.springframework.context.annotation.*;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+class AccountPermissionsControllerTest {
+    @Configuration @EnableMethodSecurity
+    static class Config {
+        @Bean MemberRepository repository() { return mock(MemberRepository.class); }
+        @Bean AccountAuthorization accountAuthorization(MemberRepository repository) {
+            return new AccountAuthorization(new HasRoleUseCase(repository), new CanAccessUseCase(repository));
+        }
+        @Bean AccountPermissionsController permissions(AccountAuthorization authorization) {
+            return new AccountPermissionsController(authorization);
+        }
+        @Bean DeleteAccountUseCase deleteAccount() { return mock(DeleteAccountUseCase.class); }
+        @Bean AccountController accounts(AccountAuthorization authorization, DeleteAccountUseCase deletion) {
+            return new AccountController(null, deletion, null, null, null, null, null,
+                    mock(AccountOnboardingUseCase.class), authorization);
+        }
+    }
+    AnnotationConfigApplicationContext context;
+    MockMvc mvc;
+    MemberRepository repository;
+    UUID accountId = UUID.randomUUID(), userId = UUID.randomUUID();
+
+    @BeforeEach void setup() {
+        context = new AnnotationConfigApplicationContext(Config.class);
+        repository = context.getBean(MemberRepository.class);
+        mvc = MockMvcBuilders.standaloneSetup(context.getBean(AccountPermissionsController.class), context.getBean(AccountController.class))
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                new AuthUser(userId, "Name", "test@example.com", true, List.of()), null, List.of()));
+    }
+    @AfterEach void cleanup() { SecurityContextHolder.clearContext(); context.close(); }
+
+    void membership(Role role) {
+        when(repository.existsByUserIdAndAccountId(userId, accountId)).thenReturn(true);
+        when(repository.existsByUserIdAndAccountIdAndRole(userId, accountId, role)).thenReturn(true);
+    }
+    @Test void ownerHasAllPermissions() throws Exception {
+        membership(Role.OWNER);
+        mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isOk())
+                .andExpect(content().json("[\"account.settings.manage\",\"account.onboarding.manage\",\"account.delete\"]"));
+    }
+    @Test void adminCanManageButCannotDelete() throws Exception {
+        membership(Role.ADMIN);
+        mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isOk())
+                .andExpect(content().json("[\"account.settings.manage\",\"account.onboarding.manage\"]"));
+        mvc.perform(post("/accounts/{id}/delete", accountId)).andExpect(status().isForbidden());
+        verifyNoInteractions(context.getBean(DeleteAccountUseCase.class));
+    }
+    @Test void memberHasNoManagementPermissionsAndCannotBypassUi() throws Exception {
+        membership(Role.MEMBER);
+        mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+        mvc.perform(post("/accounts/{id}/onboarding", accountId)).andExpect(status().isForbidden());
+        mvc.perform(post("/accounts/{id}/delete", accountId)).andExpect(status().isForbidden());
+    }
+    @Test void nonmemberCannotReadPermissions() throws Exception {
+        mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isForbidden());
+    }
+}

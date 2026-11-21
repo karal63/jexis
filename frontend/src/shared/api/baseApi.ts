@@ -36,9 +36,24 @@ export function createBaseQuery(): BaseQueryFn<string | FetchArgs, unknown, Fetc
         ].includes(url);
         if (coordinator.refresh) await coordinator.refresh;
         const observedGeneration = coordinator.generation;
-        let result = await request(args, api, options);
+        // Revalidate only the affected account, including requests retried after session refresh.
+        const requestResource = async () => {
+            const result = await request(args, api, options);
+            if (result.error?.status === 403) {
+                const account = /^\/accounts\/([^/]+)(?:\/|$)/.exec(url);
+                if (account && !url.endsWith("/permissions")) {
+                    api.dispatch(
+                        baseApi.util.invalidateTags([
+                            { type: "AccountPermissions", id: account[1] },
+                        ]),
+                    );
+                }
+            }
+            return result;
+        };
+        let result = await requestResource();
         if (result.error?.status !== 401 || publicRequest) return result;
-        if (observedGeneration !== coordinator.generation) return request(args, api, options);
+        if (observedGeneration !== coordinator.generation) return requestResource();
         if (!coordinator.refresh) {
             coordinator.refresh = request({ url: "/auth/refresh", method: "POST" }, api, options);
         }
@@ -52,7 +67,7 @@ export function createBaseQuery(): BaseQueryFn<string | FetchArgs, unknown, Fetc
             }
         }
         if (refreshed.error) return { error: refreshed.error };
-        result = await request(args, api, options);
+        result = await requestResource();
         if (result.error?.status === 401) api.dispatch(sessionEnded());
         return result;
     };
@@ -61,6 +76,6 @@ export function createBaseQuery(): BaseQueryFn<string | FetchArgs, unknown, Fetc
 export const baseApi = createApi({
     reducerPath: "api",
     baseQuery: createBaseQuery(),
-    tagTypes: ["Accounts", "Account"],
+    tagTypes: ["Accounts", "Account", "AccountPermissions"],
     endpoints: () => ({}),
 });
