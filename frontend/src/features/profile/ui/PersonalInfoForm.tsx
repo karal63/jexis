@@ -14,6 +14,7 @@ export function PersonalInfoForm() {
     const user = useAppSelector((state) => state.session.user);
     const [updatePersonalInfo] = useUpdatePersonalInfoMutation();
     const [saved, setSaved] = useState(false);
+    const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
     const {
         register,
         handleSubmit,
@@ -50,6 +51,15 @@ export function PersonalInfoForm() {
             mounted.current = false;
         };
     }, []);
+
+    async function copyPublicId(publicId: string) {
+        try {
+            await navigator.clipboard.writeText(publicId);
+            setCopyStatus("copied");
+        } catch {
+            setCopyStatus("failed");
+        }
+    }
 
     async function savePersonalInfo(values: PersonalInfoValues) {
         if (!user) return;
@@ -141,6 +151,35 @@ export function PersonalInfoForm() {
                     </div>
                 </fieldset>
             </form>
+            {user?.publicId && (
+                <div className="mt-4 rounded-lg border border-border p-5">
+                    <h3 className="text-sm font-semibold">{t("team.publicId")}</h3>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        {t("settings.publicIdHelp")}
+                    </p>
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                        <code className="min-w-0 break-all rounded-md bg-accent px-2 py-1 text-sm">
+                            {user.publicId}
+                        </code>
+                        <Button
+                            size="small"
+                            variant="secondary"
+                            onClick={() => void copyPublicId(user.publicId!)}
+                        >
+                            {t("settings.copyPublicId")}
+                        </Button>
+                    </div>
+                    {copyStatus && (
+                        <p role="status" className="mt-2 text-sm text-muted-foreground">
+                            {t(
+                                copyStatus === "copied"
+                                    ? "settings.publicIdCopied"
+                                    : "settings.publicIdCopyFailed",
+                            )}
+                        </p>
+                    )}
+                </div>
+            )}
         </section>
     );
 }

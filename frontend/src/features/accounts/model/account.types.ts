@@ -1,7 +1,9 @@
 export type AccountPermission =
     | "account.settings.manage"
     | "account.onboarding.manage"
-    | "account.delete";
+    | "account.delete"
+    | "account.members.manage"
+    | "account.members.roles.edit";
 
 export interface Account {
     id: string;

@@ -1,0 +1,227 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Provider } from "react-redux";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+import App from "@/app/App";
+import { createAppStore } from "@/app/store";
+import { sessionReceived } from "@/features/auth/model/sessionSlice";
+
+const memberPath = "/accounts/acme/members/m-1";
+const appPath = "/app/accounts/acme";
+const teamGrant = ["account.members.manage"];
+const member = {
+    id: "m-1",
+    user: { id: "person", firstName: "Jane", lastName: "Doe", email: "jane@example.com" },
+    account: { id: "acme", owner: { id: "owner" } },
+    role: "MEMBER",
+    displayName: "Jane at Acme",
+    effectiveDisplayName: "Jane at Acme",
+};
+
+function json(body: unknown, status = 200) {
+    return new Response(JSON.stringify(body), {
+        status,
+        headers: { "Content-Type": "application/json" },
+    });
+}
+
+function page(items: unknown[], page = 1, totalPages = 1) {
+    return json({
+        items,
+        page,
+        pageSize: 20,
+        totalPages,
+        totalItems: totalPages > 1 ? 21 : items.length,
+    });
+}
+
+function mount(
+    path: string,
+    permissions: string[],
+    handle?: (request: Request, url: URL) => Response | Promise<Response | undefined> | undefined,
+) {
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const request = input as Request;
+        const url = new URL(request.url);
+        url.pathname = url.pathname.replace(/^\/api(?=\/)/, "");
+        if (url.pathname.endsWith("/permissions")) return json(permissions);
+        if (url.pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
+        if (url.pathname === "/accounts/acme")
+            return json({ id: "acme", firstName: "Acme", owner: { id: "owner" } });
+        return (await handle?.(request, url)) ?? json({}, 404);
+    });
+    const store = createAppStore();
+    store.dispatch(
+        sessionReceived({
+            id: "owner",
+            firstName: "Sam",
+            lastName: "Smith",
+            email: "sam@example.com",
+            publicId: "sam-smith-42",
+            phoneNumber: null,
+            roles: ["USER"],
+            isActivated: true,
+            createdAt: "",
+            updatedAt: "",
+        }),
+    );
+    render(
+        <Provider store={store}>
+            <MemoryRouter initialEntries={[path]}>
+                <App />
+            </MemoryRouter>
+        </Provider>,
+    );
+    return fetch;
+}
+
+describe("account Team", () => {
+    it.each(["/members", "/members/m-1/transactions"])(
+        "guards direct visits to %s",
+        async (route) => {
+            const fetch = mount(appPath + route, []);
+            await screen.findByRole("heading", { name: "Acme" });
+            expect(screen.queryByRole("link", { name: "Team" })).toBeNull();
+            expect(
+                fetch.mock.calls.some(([input]) =>
+                    new URL((input as Request).url).pathname.includes("/members"),
+                ),
+            ).toBe(false);
+        },
+    );
+
+    it("paginates filtered directory results and loads the selected record tab", async () => {
+        const user = userEvent.setup();
+        const queries: URL[] = [];
+        const fetch = mount(appPath, teamGrant, (_request, url) => {
+            if (url.pathname === "/accounts/acme/members") {
+                queries.push(url);
+                return page([member], Number(url.searchParams.get("page")), 2);
+            }
+            if (url.pathname === memberPath) return json(member);
+            if (url.pathname === memberPath + "/cards")
+                return page([
+                    {
+                        id: "c1",
+                        last4: "4242",
+                        brand: "visa",
+                        type: "virtual",
+                        status: "active",
+                        createdAt: "2026-01-01T00:00:00",
+                    },
+                ]);
+            if (url.pathname.startsWith(memberPath + "/")) return page([]);
+        });
+        await user.click(await screen.findByRole("link", { name: "Team" }));
+        await screen.findByRole("link", { name: "Jane at Acme" });
+        await user.type(screen.getByRole("searchbox"), "Jane");
+        await user.selectOptions(screen.getByRole("combobox", { name: "Role" }), "MEMBER");
+        await user.click(screen.getByRole("button", { name: "Apply" }));
+        await waitFor(() => expect(queries.at(-1)?.searchParams.get("search")).toBe("Jane"));
+        expect(queries.at(-1)?.searchParams.get("role")).toBe("MEMBER");
+        await user.click(screen.getByRole("button", { name: "Email address" }));
+        await waitFor(() => expect(queries.at(-1)?.searchParams.get("sortBy")).toBe("email"));
+        await user.click(await screen.findByRole("button", { name: "Next" }));
+        await waitFor(() => expect(queries.at(-1)?.searchParams.get("page")).toBe("2"));
+        await user.click(await screen.findByRole("link", { name: "Jane at Acme" }));
+        await screen.findByText("•••• 4242");
+        expect(screen.queryByRole("button", { name: "Change role" })).toBeNull();
+        expect(
+            fetch.mock.calls.some(([input]) => (input as Request).url.includes("/transactions")),
+        ).toBe(false);
+        for (const resource of ["Transactions", "Authorizations", "Disputes"]) {
+            const tabs = within(screen.getByRole("navigation", { name: "Member records" }));
+            await user.click(tabs.getByRole("link", { name: resource }));
+            await screen.findByRole("table", { name: resource });
+            await waitFor(() =>
+                expect(
+                    fetch.mock.calls.some(([input]) =>
+                        new URL((input as Request).url).pathname.endsWith(
+                            memberPath + "/" + resource.toLowerCase(),
+                        ),
+                    ),
+                ).toBe(true),
+            );
+            expect(screen.queryByText("•••• 4242")).toBeNull();
+        }
+        await user.click(screen.getByRole("link", { name: "Back to members" }));
+        await screen.findByRole("link", { name: "Jane at Acme" });
+        expect(screen.getByRole("searchbox")).toHaveValue("Jane");
+    });
+
+    it("adds members by public ID and saves an account display name", async () => {
+        const user = userEvent.setup();
+        let addBody: unknown;
+        let nameBody: unknown;
+        let currentMember = member;
+        mount(
+            appPath + "/members",
+            [...teamGrant, "account.members.roles.edit"],
+            async (request, url) => {
+                if (url.pathname === "/members/add") {
+                    addBody = await request.json();
+                    return json(currentMember);
+                }
+                if (url.pathname === memberPath + "/display-name") {
+                    nameBody = await request.json();
+                    currentMember = {
+                        ...member,
+                        displayName: "J. Doe",
+                        effectiveDisplayName: "J. Doe",
+                    };
+                    return json(currentMember);
+                }
+                if (url.pathname === "/accounts/acme/members")
+                    return page(addBody ? [currentMember] : []);
+                if (url.pathname === memberPath) return json(currentMember);
+                if (url.pathname === memberPath + "/cards") return page([]);
+            },
+        );
+        await user.click(await screen.findByRole("button", { name: "Add member" }));
+        const addDialog = screen.getByRole("dialog");
+        await user.type(
+            within(addDialog).getByRole("textbox", { name: "Public ID" }),
+            "jane-doe-23",
+        );
+        await user.click(within(addDialog).getByRole("button", { name: "Add member" }));
+        await user.click(await screen.findByRole("link", { name: "Jane at Acme" }));
+        expect(addBody).toEqual({ accountId: "acme", publicId: "jane-doe-23", role: "MEMBER" });
+        await user.click(await screen.findByRole("button", { name: "Edit display name" }));
+        const nameDialog = screen.getByRole("dialog");
+        const input = within(nameDialog).getByRole("textbox", { name: "Display name" });
+        await user.clear(input);
+        await user.type(input, "J. Doe");
+        await user.click(within(nameDialog).getByRole("button", { name: "Save name" }));
+        await screen.findByRole("heading", { name: "J. Doe" });
+        expect(nameBody).toEqual({ displayName: "J. Doe" });
+        expect(screen.getByRole("button", { name: "Change role" })).toBeVisible();
+    });
+    it("keeps the member visible if removing them fails", async () => {
+        const user = userEvent.setup();
+        mount(appPath + "/members/m-1", teamGrant, (_request, url) => {
+            if (url.pathname === memberPath) return json(member);
+            if (url.pathname === memberPath + "/cards") return page([]);
+            if (url.pathname === memberPath + "/remove")
+                return json({ code: "CARD_REPLACEMENT_PENDING" }, 409);
+        });
+        await user.click(await screen.findByRole("button", { name: "Remove member" }));
+        const dialog = screen.getByRole("alertdialog");
+        expect(dialog).toHaveTextContent("Their cards in this account will be canceled.");
+        await user.click(within(dialog).getByRole("button", { name: "Remove member" }));
+        expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+            "Complete the pending replacement first.",
+        );
+        await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+        expect(screen.getByRole("heading", { name: "Jane at Acme" })).toBeVisible();
+    });
+
+    it("shows a copyable public ID in the user profile", async () => {
+        const user = userEvent.setup();
+        mount("/app/settings", []);
+        expect(await screen.findByText("sam-smith-42")).toBeVisible();
+        await user.click(screen.getByRole("button", { name: "Copy public ID" }));
+        expect(await navigator.clipboard.readText()).toBe("sam-smith-42");
+        expect(screen.getByRole("status")).toHaveTextContent("Public ID copied.");
+    });
+});

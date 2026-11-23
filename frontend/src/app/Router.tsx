@@ -14,6 +14,8 @@ const AccountHome = lazy(() => import("@/app/routes/accounts/AccountHome"));
 const AccountPage = lazy(() => import("@/pages/accounts/AccountPage"));
 const AccountSettingsPage = lazy(() => import("@/pages/accounts/AccountSettingsPage"));
 const AccountWorkspaceLayout = lazy(() => import("@/app/routes/accounts/AccountWorkspaceLayout"));
+const MembersPage = lazy(() => import("@/pages/members/MembersPage"));
+const MemberDetailsPage = lazy(() => import("@/pages/members/MemberDetailsPage"));
 const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
 import { ActivationNotice } from "@/features/auth/ui/ActivationNotice";
 import { useAppSelector } from "./hooks";
@@ -73,6 +75,17 @@ export default function Router() {
                                     }
                                 >
                                     <Route path="settings" element={<AccountSettingsPage />} />
+                                </Route>
+                                <Route
+                                    element={
+                                        <RequireAccountPermission permission="account.members.manage" />
+                                    }
+                                >
+                                    <Route path="members" element={<MembersPage />} />
+                                    <Route
+                                        path="members/:memberId/:resource?"
+                                        element={<MemberDetailsPage />}
+                                    />
                                 </Route>
                             </Route>
                             <Route
