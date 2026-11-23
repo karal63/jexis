@@ -70,7 +70,7 @@ class MemberResourceControllerTest {
         Account account = new Account(); account.setId(accountId);
         User user = new User(); user.setId(userId);
         Member member = new Member(account, user, Role.MEMBER); member.setId(memberId);
-        when(members.findById(memberId)).thenReturn(Optional.of(member));
+        when(members.findByIdAndAccountId(memberId, accountId)).thenReturn(Optional.of(member));
         when(cards.execute(eq(accountId), eq(memberId), anyInt(), anyInt(), any(), any(), any(), any(), any(), any())).thenReturn(Page.empty());
         when(transactions.execute(eq(accountId), eq(memberId), anyInt(), anyInt(), any(), any(), any(), any(), any(), any())).thenReturn(Page.empty());
         when(authorizations.execute(eq(accountId), eq(memberId), anyInt(), anyInt(), any(), any(), any(), any(), any())).thenReturn(Page.empty());

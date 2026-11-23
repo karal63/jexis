@@ -59,7 +59,7 @@ public class SignupUseCase {
         UserResponseDto userResponse = new UserResponseDto(user.getId(), user.getFirstName(),
                 user.getLastName(), user.getEmail(),
                 user.getPhoneNumber(), user.getRoles(), user.getIsActivated(), user.getCreatedAt(),
-                user.getUpdatedAt());
+                user.getUpdatedAt(), user.getPublicId());
 
         logger.info("AUTH", "Signup completed for user: " + user.getEmail());
         return new SignupResult(userResponse, tokens);

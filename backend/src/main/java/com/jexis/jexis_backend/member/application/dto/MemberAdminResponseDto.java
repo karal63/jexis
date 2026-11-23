@@ -9,6 +9,6 @@ public record MemberAdminResponseDto(
         UUID id,
         AccountAdminResponseDto account,
         UserAdminResponseDto user,
-        String role) {
+        String role, String displayName, String effectiveDisplayName) {
 
 }

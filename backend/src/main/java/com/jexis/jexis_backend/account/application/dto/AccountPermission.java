@@ -5,6 +5,8 @@ import com.fasterxml.jackson.annotation.JsonValue;
 public enum AccountPermission {
     MANAGE_SETTINGS("account.settings.manage"),
     MANAGE_ONBOARDING("account.onboarding.manage"),
+    MANAGE_MEMBERS("account.members.manage"),
+    EDIT_MEMBER_ROLES("account.members.roles.edit"),
     DELETE_ACCOUNT("account.delete");
 
     private final String value;

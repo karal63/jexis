@@ -21,6 +21,8 @@ import com.jexis.jexis_backend.dispute.application.dto.DisputeReason;
 import com.jexis.jexis_backend.dispute.infrastructure.DisputeRepository;
 import com.jexis.jexis_backend.dispute.application.useCases.GetMemberDisputesUseCase;
 import com.jexis.jexis_backend.member.application.useCases.GetMemberUseCase;
+import com.jexis.jexis_backend.member.application.useCases.GetAccountMembersUseCase;
+import com.jexis.jexis_backend.member.domain.exceptions.MemberNotFoundException;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
 import com.jexis.jexis_backend.member.domain.entities.Member;
 import com.jexis.jexis_backend.member.domain.enums.Role;
@@ -51,7 +53,7 @@ class MemberResourcesDatabaseTest {
     @Configuration @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = {CardRepository.class, TransactionRepository.class,
             AuthorizationRepository.class, DisputeRepository.class, MemberRepository.class})
-    @Import({GetMemberUseCase.class, GetMemberCardsUseCase.class, GetMemberTransactionsUseCase.class,
+    @Import({GetMemberUseCase.class, GetAccountMembersUseCase.class, GetMemberCardsUseCase.class, GetMemberTransactionsUseCase.class,
             GetMemberAuthorizationsUseCase.class, GetMemberDisputesUseCase.class})
     static class Config {
         @Bean DataSource dataSource() {
@@ -68,6 +70,8 @@ class MemberResourcesDatabaseTest {
     }
     @PersistenceContext EntityManager em;
     @Autowired GetMemberCardsUseCase cards;
+    @Autowired GetAccountMembersUseCase directory;
+    @Autowired GetMemberUseCase getMember;
     @Autowired GetMemberTransactionsUseCase transactions;
     @Autowired GetMemberAuthorizationsUseCase authorizations;
     @Autowired GetMemberDisputesUseCase disputes;
@@ -137,6 +141,40 @@ class MemberResourcesDatabaseTest {
         assertThat(disputes.execute(a, m, 1, 20, null, DisputeReason.fraudulent, DisputeStatus.WON, null, null).getTotalElements()).isEqualTo(3);
         assertThat(disputes.execute(a, m, 1, 20, null, null, DisputeStatus.LOST, null, null).getContent()).isEmpty();
     }
+    @Test void accountDirectorySearchesAndSortsEffectiveNamesBeforePaging() {
+        assertThat(member.getEffectiveDisplayName()).isEqualTo("Test Member");
+        member.setDisplayName("Zebra %");
+        User secondUser = user();
+        Member secondMember = new Member(account, secondUser, Role.ADMIN);
+        em.persist(secondMember);
+        Account otherAccount = account(secondUser);
+        Member otherMembership = new Member(otherAccount, member.getUser(), Role.MEMBER);
+        em.persist(otherMembership);
+        em.flush();
+
+        assertThat(directory.execute(account.getId(), 1, 1, null, null, "name", "asc"))
+                .extracting(Member::getId).containsExactly(secondMember.getId());
+        assertThat(directory.execute(account.getId(), 2, 1, null, null, "name", "asc"))
+                .extracting(Member::getId).containsExactly(member.getId());
+        assertThat(directory.execute(account.getId(), 1, 20, " ZEBRA % ", Role.MEMBER, "name", "desc"))
+                .extracting(Member::getId).containsExactly(member.getId());
+        assertThat(directory.execute(account.getId(), 1, 20, "Test Member", Role.MEMBER, "name", "asc"))
+                .isEmpty();
+        assertThat(otherMembership.getEffectiveDisplayName()).isEqualTo("Test Member");
+        assertThatThrownBy(() -> getMember.execute(otherAccount.getId(), member.getId()))
+                .isInstanceOf(MemberNotFoundException.class);
+        member.setDisplayName(null);
+        assertThat(directory.execute(account.getId(), 1, 20, "Test Member", Role.MEMBER, "name", "asc"))
+                .extracting(Member::getId).containsExactly(member.getId());
+
+        String originalId = member.getUser().getPublicId();
+        assertThat(originalId).matches("test-member-[0-9]+").isNotEqualTo(secondUser.getPublicId());
+        member.getUser().setFirstName("Renamed");
+        em.flush();
+        em.clear();
+        assertThat(getMember.execute(account.getId(), member.getId()).getUser().getPublicId()).isEqualTo(originalId);
+    }
+
     @Test void walletAuthorizationQueryCannotReturnOtherWallets() {
         var result = authorizationRepository.findWalletAuthorizationsWithFilters(first.getTreasuryAccount().getId(),
                 PageRequest.of(0, 20), null, null, null);

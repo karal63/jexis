@@ -1,6 +1,5 @@
 package com.jexis.jexis_backend.user.application.useCases;
 
-import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -21,19 +20,16 @@ import com.jexis.jexis_backend.user.infrastructure.UserRepository;
 @Service
 public class GetUserUseCase {
 
-    UserRepository repo;
+    private final UserRepository repo;
 
     public GetUserUseCase(UserRepository userRepository) {
         this.repo = userRepository;
     }
 
-    /**
-     * Handles fetching all users.
-     * Calls the repository to fetch all users and returns the list of
-     * users.
-     *
-     * @return found user
-     */
+    public User findByPublicId(String publicId) {
+        return repo.findByPublicIdAndIsDeletedFalse(publicId.strip()).orElseThrow(UserNotFoundException::new);
+    }
+
     public User execute(UUID id) {
         return repo.findByIdAndIsDeletedFalse(id).orElseThrow(UserNotFoundException::new);
     }

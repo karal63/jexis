@@ -24,6 +24,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("select u from User u where u.email = :email and u.isDeleted = false")
     Optional<User> findForLogin(@Param("email") String email);
 
+    Optional<User> findByPublicIdAndIsDeletedFalse(String publicId);
+
     Optional<User> findByEmailAndIsDeletedFalse(String email);
 
     Optional<User> findByEmailOrPhoneNumber(String email, String phoneNumber);

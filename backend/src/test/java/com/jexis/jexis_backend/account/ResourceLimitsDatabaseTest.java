@@ -355,6 +355,25 @@ class ResourceLimitsDatabaseTest {
         } finally { executor.shutdownNow(); }
     }
 
+    @Test void addsByExactPublicIdAndExcludesDeletedUsers() {
+        User candidate = tx.execute(s -> user());
+        User deleted = tx.execute(s -> {
+            User value = user();
+            value.setIsDeleted(true);
+            return value;
+        });
+        assertThatThrownBy(() -> addMember.execute(new CreateMemberDto(accountId, null, Role.MEMBER,
+                deleted.getPublicId())))
+                .isInstanceOf(com.jexis.jexis_backend.user.domain.exceptions.UserNotFoundException.class);
+        assertThatThrownBy(() -> addMember.execute(new CreateMemberDto(accountId, null, Role.MEMBER, "test-user")))
+                .isInstanceOf(com.jexis.jexis_backend.user.domain.exceptions.UserNotFoundException.class);
+
+        Member joined = addMember.execute(new CreateMemberDto(accountId, null, Role.MEMBER, candidate.getPublicId()));
+        assertThat(joined.getUser().getId()).isEqualTo(candidate.getId());
+        assertThat(joined.getDisplayName()).isNull();
+        assertThat(joined.getEffectiveDisplayName()).isEqualTo("Test User");
+    }
+
     @Test void failedReplacementKeepsCancellationAndReservationAndCanRetry() {
         UUID originalId = tx.execute(s -> card(em.find(Account.class, accountId), CardStatus.active, false).getId());
         var dto = new ReplaceCardDto(CardReplacementReason.lost);

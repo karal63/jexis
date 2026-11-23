@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import com.jexis.jexis_backend.user.infrastructure.UserPublicIdGenerator.GeneratedPublicId;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -35,6 +37,11 @@ public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    @GeneratedPublicId
+    @Setter(AccessLevel.NONE)
+    @Column(name = "public_id", nullable = false, unique = true, updatable = false, length = 80)
+    private String publicId;
 
     @Column(nullable = false)
     private String firstName;

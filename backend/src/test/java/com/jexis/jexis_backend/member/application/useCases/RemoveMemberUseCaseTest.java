@@ -13,6 +13,7 @@ import com.jexis.jexis_backend.card.application.useCases.DeleteCardUseCase;
 import com.jexis.jexis_backend.card.domain.entities.Card;
 import com.jexis.jexis_backend.card.infrastructure.CardRepository;
 import com.jexis.jexis_backend.member.domain.entities.Member;
+import com.jexis.jexis_backend.member.domain.exceptions.ProtectedAccountOwnerException;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
 import com.jexis.jexis_backend.user.domain.entities.User;
 
@@ -35,7 +36,7 @@ class RemoveMemberUseCaseTest {
         when(user.getId()).thenReturn(userId);
         when(member.getAccount()).thenReturn(account);
         when(member.getUser()).thenReturn(user);
-        when(members.findById(memberId)).thenReturn(Optional.of(member));
+        when(members.findByIdAndAccountId(memberId, accountId)).thenReturn(Optional.of(member));
         when(card.getId()).thenReturn(UUID.randomUUID());
         when(cards.findByUserIdAndCardHolderAccountIdAndIsDeletedFalse(userId, accountId))
                 .thenReturn(List.of(card));
@@ -45,7 +46,7 @@ class RemoveMemberUseCaseTest {
     @Test
     void cancelsAccountCardsBeforeDeletingMembership() {
         Card card = setup();
-        useCase.execute(memberId);
+        useCase.execute(accountId, memberId);
         var order = inOrder(lock, cards, deleteCard, members);
         order.verify(lock).execute(accountId);
         order.verify(cards).findByUserIdAndCardHolderAccountIdAndIsDeletedFalse(userId, accountId);
@@ -58,7 +59,17 @@ class RemoveMemberUseCaseTest {
         Card card = setup();
         UUID cardId = card.getId();
         doThrow(new RuntimeException("Stripe unavailable")).when(deleteCard).execute(cardId);
-        assertThrows(RuntimeException.class, () -> useCase.execute(memberId));
+        assertThrows(RuntimeException.class, () -> useCase.execute(accountId, memberId));
+        verify(members, never()).deleteById(any());
+    }
+    @Test
+    void cannotRemoveTheAccountOwner() {
+        Member member = mock(Member.class);
+        when(member.isAccountOwner()).thenReturn(true);
+        when(members.findByIdAndAccountId(memberId, accountId)).thenReturn(Optional.of(member));
+
+        assertThrows(ProtectedAccountOwnerException.class, () -> useCase.execute(accountId, memberId));
+        verifyNoInteractions(cards, deleteCard);
         verify(members, never()).deleteById(any());
     }
 }

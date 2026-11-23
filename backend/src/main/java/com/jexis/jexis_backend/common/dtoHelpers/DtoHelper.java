@@ -60,7 +60,8 @@ public class DtoHelper {
                 user.getRoles(),
                 user.getIsActivated(),
                 user.getCreatedAt(),
-                user.getUpdatedAt());
+                user.getUpdatedAt(),
+                user.getPublicId());
     }
 
     public AccountResponseDto toAccountDto(Account account) {
@@ -132,7 +133,7 @@ public class DtoHelper {
                 member.getId(),
                 toAccountDto(member.getAccount()),
                 toUserDto(member.getUser()),
-                member.getRole());
+                member.getRole(), member.getDisplayName(), member.getEffectiveDisplayName());
     }
 
     public TransactionResponseDto toTransactionDto(Transaction transaction) {
@@ -296,7 +297,7 @@ public class DtoHelper {
                 member.getId(),
                 toAccountAdminDto(member.getAccount()),
                 toUserAdminDto(member.getUser()),
-                member.getRole().toString());
+                member.getRole().toString(), member.getDisplayName(), member.getEffectiveDisplayName());
     }
 
     public TransactionAdminResponseDto toTransactionAdminDto(Transaction transaction) {

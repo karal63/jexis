@@ -1,12 +1,14 @@
 package com.jexis.jexis_backend.member.application.useCases;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.JpaSort;
 import org.springframework.stereotype.Service;
 
 import com.jexis.jexis_backend.member.domain.entities.Member;
@@ -36,18 +38,26 @@ public class GetAccountMembersUseCase {
                 ? Sort.Direction.DESC
                 : Sort.Direction.fromString(sortDirection);
 
-        String property = switch (sortBy == null ? "" : sortBy.trim().toLowerCase()) {
-            case "firstname", "firstName" -> "user.firstName";
-            case "lastname", "lastName" -> "user.lastName";
+        String key = sortBy == null ? "" : sortBy.trim().toLowerCase(Locale.ROOT);
+        if (key.equals("name")) {
+            return JpaSort.unsafe(direction,
+                    "lower(coalesce(m.displayName, trim(concat(m.user.firstName, ' ', m.user.lastName))))")
+                    .and(Sort.by("id"));
+        }
+
+        String property = switch (key) {
+            case "firstname" -> "user.firstName";
+            case "lastname" -> "user.lastName";
             case "email" -> "user.email";
             case "role" -> "role";
             default -> "id";
         };
 
-        return Sort.by(direction, property);
+        Sort sort = Sort.by(direction, property);
+        return property.equals("id") ? sort : sort.and(Sort.by("id"));
     }
 
     private String normalize(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
+        return value == null || value.isBlank() ? null : value.strip().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 }
