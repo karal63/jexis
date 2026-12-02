@@ -23,7 +23,7 @@ export function WorkspaceNavbar({
     );
 }
 
-type WorkspaceLink = { to?: string; label: string; icon: LucideIcon };
+type WorkspaceLink = { to?: string; matchChildren?: boolean; label: string; icon: LucideIcon };
 
 const sidebarItem = "flex min-h-10 items-center gap-2.5 rounded-md px-3 text-sm font-medium";
 
@@ -88,12 +88,12 @@ export function WorkspaceSidebar({
                             </p>
                         )}
                         <ul className="grid grid-cols-2 gap-1 md:grid-cols-1">
-                            {links.map(({ to, label, icon: Icon }) => (
+                            {links.map(({ to, label, icon: Icon, matchChildren }) => (
                                 <li key={label}>
                                     {to ? (
                                         <NavLink
                                             to={to}
-                                            end
+                                            end={!matchChildren}
                                             title={collapsed ? label : undefined}
                                             className={({ isActive }) =>
                                                 cn(

@@ -7,15 +7,18 @@ import com.jexis.jexis_backend.member.application.dto.MemberPageResponseDto;
 import com.jexis.jexis_backend.member.application.dto.MemberPageAdminResponseDto;
 import com.jexis.jexis_backend.member.domain.enums.Role;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
+import com.jexis.jexis_backend.common.web.error.ErrorResponse;
 import com.jexis.jexis_backend.member.application.dto.CreateMemberDto;
 import com.jexis.jexis_backend.member.application.dto.EditMemberDto;
+import com.jexis.jexis_backend.member.application.dto.EditMemberDisplayNameDto;
 import com.jexis.jexis_backend.member.application.dto.MemberResponseDto;
 import com.jexis.jexis_backend.member.application.useCases.AddMemberUseCase;
 import com.jexis.jexis_backend.member.application.useCases.EditMemberUseCase;
@@ -30,6 +33,9 @@ import com.jexis.jexis_backend.account.application.dto.AccountResponseDto;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Pattern;
 
 @RestController
 @RequestMapping("/")
@@ -60,7 +66,7 @@ public class MemberController {
     }
 
     @PostMapping("/members/add")
-    @PreAuthorize("@memberAuthorization.canCreate(authentication.principal.id(), #body.accountId)")
+    @PreAuthorize("@memberAuthorization.canManage(authentication.principal.id(), #body.accountId)")
     public MemberResponseDto add(@Valid @RequestBody CreateMemberDto body) {
         Member member = addMemberUseCase.execute(body);
         return dtoHelper.toMemberDto(member);
@@ -83,23 +89,18 @@ public class MemberController {
     }
 
     @GetMapping("/accounts/{id}/members")
-    @PreAuthorize("@memberAuthorization.canView(authentication.principal.id(), #id)")
+    @PreAuthorize("@memberAuthorization.canManage(authentication.principal.id(), #id)")
     public MemberPageResponseDto getMembersByAccount(@PathVariable UUID id,
-            @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(defaultValue = "1") @Min(1) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int pageSize,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) Role role,
             @RequestParam(required = false) String sortBy,
-            @RequestParam(required = false) String sortDirection) {
+            @RequestParam(required = false) @Pattern(regexp = "(?i)asc|desc") String sortDirection) {
         Page<Member> membersPage = getAccountMembersUseCase.execute(id,
                 page, pageSize, search, role, sortBy, sortDirection);
 
-        List<MemberResponseDto> items = membersPage.getContent().stream()
-                .map(dtoHelper::toMemberDto)
-                .toList();
-
-        return new MemberPageResponseDto(items, page, pageSize,
-                membersPage.getTotalElements(), membersPage.getTotalPages());
+        return mapToPageResponse(membersPage, page, pageSize);
     }
 
     @GetMapping("/accounts/me")
@@ -123,22 +124,35 @@ public class MemberController {
     }
 
     @GetMapping("/accounts/{id}/members/{memberId}")
-    @PreAuthorize("@memberAuthorization.canView(authentication.principal.id(), #id, #memberId)")
+    @PreAuthorize("@memberAuthorization.canView(authentication.principal.id(), #id)")
     public MemberResponseDto get(@PathVariable UUID id, @PathVariable UUID memberId) {
-        Member member = getMemberUseCase.execute(memberId);
+        Member member = getMemberUseCase.execute(id, memberId);
         return dtoHelper.toMemberDto(member);
     }
 
     @PatchMapping("/accounts/{id}/members/{memberId}/edit")
     @PreAuthorize("@memberAuthorization.canEdit(authentication.principal.id(), #id)")
     public MemberResponseDto edit(@PathVariable UUID id, @PathVariable UUID memberId, @Valid @RequestBody EditMemberDto body) {
-        Member member = editMemberUseCase.execute(memberId, body);
+        Member member = editMemberUseCase.execute(id, memberId, body);
         return dtoHelper.toMemberDto(member);
+    }
+
+    @PutMapping("/accounts/{id}/members/{memberId}/display-name")
+    @PreAuthorize("@memberAuthorization.canManage(authentication.principal.id(), #id)")
+    public MemberResponseDto editDisplayName(@PathVariable UUID id, @PathVariable UUID memberId,
+            @Valid @RequestBody EditMemberDisplayNameDto body) {
+        return dtoHelper.toMemberDto(editMemberUseCase.editDisplayName(id, memberId, body));
     }
 
     @PostMapping("/accounts/{id}/members/{memberId}/remove")
     @PreAuthorize("@memberAuthorization.canDelete(authentication.principal.id(), #id, #memberId)")
     public void remove(@PathVariable UUID id, @PathVariable UUID memberId) {
-        removeMemberUseCase.execute(memberId);
+        removeMemberUseCase.execute(id, memberId);
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ErrorResponse> invalidQuery(HandlerMethodValidationException ex) {
+        return ResponseEntity.badRequest().body(
+                new ErrorResponse(400, "INVALID_QUERY", "Invalid pagination, filter or sort parameter"));
     }
 }

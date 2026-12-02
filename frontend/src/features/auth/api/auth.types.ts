@@ -1,5 +1,6 @@
 export interface AuthUser {
     id: string;
+    publicId?: string;
     firstName: string;
     lastName: string;
     email: string;

@@ -1,3 +1,4 @@
+import { useAccountPermissions } from "@/features/accounts/model/useAccountPermissions";
 import { loadConnectAndInitialize } from "@stripe/connect-js/pure";
 import { ConnectAccountManagement, ConnectComponentsProvider } from "@stripe/react-connect-js";
 import { ArrowLeft } from "lucide-react";
@@ -12,6 +13,7 @@ import { Button } from "@/shared/ui/button";
 export default function AccountSettingsPage() {
     const { accountId = "" } = useParams();
     const { t } = useI18n();
+    const { can } = useAccountPermissions(accountId);
     const onboarding = useAccountOnboardingQuery(accountId, { skip: !accountId });
     const status = onboarding.currentData;
     const accountPath = `/app/accounts/${accountId}`;
@@ -25,7 +27,8 @@ export default function AccountSettingsPage() {
     }
     if (
         !onboarding.error &&
-        (status?.status !== "COMPLETED" || (status.canOnboard && status.externalAccountRequired))
+        (status?.status !== "COMPLETED" ||
+            (can("account.onboarding.manage") && status.externalAccountRequired))
     ) {
         return <Navigate to={accountPath} replace />;
     }
@@ -58,16 +61,12 @@ export default function AccountSettingsPage() {
                             {t("accounts.retry")}
                         </Button>
                     </>
-                ) : status?.canOnboard ? (
-                    <StripeAccountSettings key={accountId} accountId={accountId} />
                 ) : (
-                    <p className="text-sm text-muted-foreground">
-                        {t("accounts.settingsContactAdmin")}
-                    </p>
+                    <StripeAccountSettings key={accountId} accountId={accountId} />
                 )}
             </div>
 
-            {!onboarding.error && status?.canDelete && (
+            {!onboarding.error && can("account.delete") && (
                 <AccountDeletionSection key={accountId} accountId={accountId} />
             )}
         </section>

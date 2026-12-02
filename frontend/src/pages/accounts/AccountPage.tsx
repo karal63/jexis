@@ -1,3 +1,4 @@
+import { useAccountPermissions } from "@/features/accounts/model/useAccountPermissions";
 import { useEffect } from "react";
 import { Navigate, useParams } from "react-router-dom";
 import {
@@ -35,6 +36,7 @@ function AccountOverview({
     bankAccountSetup: boolean;
 }) {
     const { t } = useI18n();
+    const { can } = useAccountPermissions(accountId);
     const userId = useAppSelector((state) => state.session.user?.id);
     const {
         data: account,
@@ -72,8 +74,8 @@ function AccountOverview({
     }
 
     const status = onboarding.currentData?.status;
-    const canOnboard = onboarding.currentData?.canOnboard;
-    const canDelete = onboarding.currentData?.canDelete ?? false;
+    const canOnboard = can("account.onboarding.manage");
+    const canDelete = can("account.delete");
     const notStarted = status === "NOT_STARTED";
     const accountError = error ?? onboarding.error;
 

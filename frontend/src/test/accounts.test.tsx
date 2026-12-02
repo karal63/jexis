@@ -78,6 +78,7 @@ describe("app entry", () => {
 
     it("opens the only account directly and remembers it for the next visit", async () => {
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            if (new URL((input as Request).url).pathname.endsWith("/permissions")) return json([]);
             const pathname = new URL((input as Request).url).pathname;
             if (pathname.endsWith("/accounts/me"))
                 return json({ items: [accounts[0]], totalItems: 1, totalPages: 1 });
@@ -96,6 +97,7 @@ describe("app entry", () => {
     it("opens the remembered account when several accounts exist", async () => {
         localStorage.setItem("lastVisitedAccount:user-1", "account-2");
         const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            if (new URL((input as Request).url).pathname.endsWith("/permissions")) return json([]);
             const pathname = new URL((input as Request).url).pathname;
             if (pathname.endsWith("/accounts/account-2/onboarding"))
                 return json({ status: "COMPLETED", canOnboard: false });
@@ -114,6 +116,7 @@ describe("app entry", () => {
     it("falls back to the list and clears an unavailable account", async () => {
         localStorage.setItem("lastVisitedAccount:user-1", "deleted-account");
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            if (new URL((input as Request).url).pathname.endsWith("/permissions")) return json([]);
             const pathname = new URL((input as Request).url).pathname;
             if (pathname.endsWith("/accounts/deleted-account")) return json({}, 404);
             if (pathname.endsWith("/accounts/me"))
@@ -141,6 +144,8 @@ describe("all accounts", () => {
         let created = false;
         let onboardingStatus = "NOT_STARTED";
         const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            if (new URL((input as Request).url).pathname.endsWith("/permissions"))
+                return json(["account.settings.manage", "account.onboarding.manage"]);
             const request = input as Request;
             const url = new URL(request.url);
             if (url.pathname.endsWith("/accounts/create")) {
@@ -213,6 +218,8 @@ describe("all accounts", () => {
     it("shows creation errors and lets the user retry", async () => {
         let attempts = 0;
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            if (new URL((input as Request).url).pathname.endsWith("/permissions"))
+                return json(["account.settings.manage", "account.onboarding.manage"]);
             const url = new URL((input as Request).url);
             if (url.pathname.endsWith("/accounts/create")) {
                 attempts++;
@@ -275,6 +282,12 @@ describe("all accounts", () => {
                 }),
         );
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            if (new URL((input as Request).url).pathname.endsWith("/permissions"))
+                return json([
+                    "account.settings.manage",
+                    "account.onboarding.manage",
+                    "account.delete",
+                ]);
             const request = input as Request;
             const { pathname } = new URL(request.url);
             if (pathname.endsWith("/accounts/account-1/delete") && request.method === "POST")
@@ -321,9 +334,9 @@ describe("all accounts", () => {
             expect(screen.getByRole("alertdialog")).toBeInTheDocument();
             await browser.click(pending);
             expect(deleteRequest).toHaveBeenCalledTimes(1);
-            finishDeletion(json({ code: "FORBIDDEN" }, 403));
+            finishDeletion(json({ message: "Temporary deletion failure" }, 500));
             expect(await confirmation.findByRole("alert")).toHaveTextContent(
-                "You don’t have permission to do that.",
+                "Something went wrong. Please try again.",
             );
 
             await browser.click(confirmation.getByRole("button", { name: "Delete account" }));
@@ -351,6 +364,12 @@ describe("all accounts", () => {
         "uses deletion permission in %s (bank setup %s, can delete %s)",
         async (status, externalAccountRequired, canDelete) => {
             vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+                if (new URL((input as Request).url).pathname.endsWith("/permissions"))
+                    return json([
+                        "account.settings.manage",
+                        "account.onboarding.manage",
+                        ...(canDelete ? ["account.delete"] : []),
+                    ]);
                 const { pathname } = new URL((input as Request).url);
                 if (pathname.endsWith("/accounts/account-1")) return json(accounts[0]);
                 if (pathname.endsWith("/onboarding"))
@@ -409,6 +428,7 @@ describe("all accounts", () => {
 
     it("loads memberships and opens the selected account", async () => {
         const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            if (new URL((input as Request).url).pathname.endsWith("/permissions")) return json([]);
             const url = new URL((input as Request).url);
             if (url.pathname.endsWith("/accounts/me"))
                 return json({
@@ -451,6 +471,7 @@ describe("all accounts", () => {
 
     it("switches between available accounts from the sidebar", async () => {
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            if (new URL((input as Request).url).pathname.endsWith("/permissions")) return json([]);
             const url = new URL((input as Request).url);
             if (url.pathname.endsWith("/accounts/me"))
                 return json({
@@ -477,6 +498,7 @@ describe("all accounts", () => {
 
     it("signs out from the profile menu", async () => {
         const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            if (new URL((input as Request).url).pathname.endsWith("/permissions")) return json([]);
             const request = input as Request;
             const url = new URL(request.url);
             if (url.pathname.endsWith("/auth/logout")) return new Response(null, { status: 204 });
@@ -508,6 +530,7 @@ describe("all accounts", () => {
 
     it("shows logout errors in the profile menu and keeps the session", async () => {
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            if (new URL((input as Request).url).pathname.endsWith("/permissions")) return json([]);
             const url = new URL((input as Request).url);
             if (url.pathname.endsWith("/auth/logout")) return json({}, 503);
             if (url.pathname.endsWith("/accounts/account-1")) return json(accounts[0]);
@@ -530,6 +553,8 @@ describe("all accounts", () => {
 
     it("changes theme from the profile menu and returns from user settings", async () => {
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            if (new URL((input as Request).url).pathname.endsWith("/permissions"))
+                return json(["account.settings.manage", "account.onboarding.manage"]);
             const url = new URL((input as Request).url);
             if (url.pathname.endsWith("/accounts/account-1")) return json(accounts[0]);
             if (url.pathname.endsWith("/accounts/account-1/onboarding")) {
@@ -612,6 +637,8 @@ describe("all accounts", () => {
             return { update } as unknown as ReturnType<typeof loadConnectAndInitialize>;
         });
         const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            if (new URL((input as Request).url).pathname.endsWith("/permissions"))
+                return json(["account.settings.manage", "account.onboarding.manage"]);
             const url = new URL((input as Request).url);
             if (url.pathname.endsWith("/accounts/account-1")) return json(accounts[0]);
             if (url.pathname.endsWith("/onboarding"))
@@ -707,7 +734,9 @@ describe("all accounts", () => {
     it("redirects old bank management links to account settings with permission checks", async () => {
         vi.stubEnv("VITE_STRIPE_PUBLISHABLE_KEY", "pk_test_example");
         const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            if (new URL((input as Request).url).pathname.endsWith("/permissions")) return json([]);
             const url = new URL((input as Request).url);
+            if (url.pathname.endsWith("/accounts/account-1")) return json(accounts[0]);
             if (url.pathname.endsWith("/accounts/account-1/onboarding")) {
                 return json({ status: "COMPLETED", canOnboard: false, url: null });
             }
@@ -716,7 +745,7 @@ describe("all accounts", () => {
         try {
             mount("/app/accounts/account-1/bank-accounts");
             expect(
-                await screen.findByText("Ask an account owner or admin to manage Stripe settings."),
+                await screen.findByRole("heading", { name: "North Studio" }),
             ).toBeInTheDocument();
             expect(
                 screen.getByRole("navigation", { name: "Account overview" }),
@@ -748,6 +777,8 @@ describe("all accounts", () => {
         } as unknown as Awaited<ReturnType<typeof loadStripe>>);
         let externalAccountRequired = true;
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            if (new URL((input as Request).url).pathname.endsWith("/permissions"))
+                return json(["account.settings.manage", "account.onboarding.manage"]);
             const url = new URL((input as Request).url);
             if (url.pathname.endsWith("/accounts/account-1")) return json(accounts[0]);
             if (url.pathname.endsWith("/onboarding"))
@@ -787,6 +818,7 @@ describe("all accounts", () => {
     it("searches all memberships through the server and paginates results", async () => {
         const requests: string[] = [];
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            if (new URL((input as Request).url).pathname.endsWith("/permissions")) return json([]);
             const url = new URL((input as Request).url);
             requests.push(url.search);
             const search = url.searchParams.get("search");

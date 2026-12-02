@@ -2,29 +2,36 @@ package com.jexis.jexis_backend.member.application.useCases;
 
 import java.util.UUID;
 
-import org.springframework.stereotype.Service;
-
+import com.jexis.jexis_backend.account.application.useCases.LockAccountUseCase;
+import com.jexis.jexis_backend.member.application.dto.EditMemberDisplayNameDto;
 import com.jexis.jexis_backend.member.application.dto.EditMemberDto;
 import com.jexis.jexis_backend.member.domain.entities.Member;
-import com.jexis.jexis_backend.member.domain.exceptions.MemberNotFoundException;
-import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
+import com.jexis.jexis_backend.member.domain.exceptions.ProtectedAccountOwnerException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class EditMemberUseCase {
-    private final MemberRepository repo;
+    private final GetMemberUseCase getMember;
+    private final LockAccountUseCase lockAccount;
 
-    public EditMemberUseCase(MemberRepository repo) {
-        this.repo = repo;
+    @Transactional
+    public Member execute(UUID accountId, UUID memberId, EditMemberDto body) {
+        lockAccount.execute(accountId);
+        Member member = getMember.execute(accountId, memberId);
+        if (member.isAccountOwner()) throw new ProtectedAccountOwnerException();
+
+        member.setRole(body.role());
+        return member;
     }
 
-    public Member execute(UUID id, EditMemberDto body) {
-        Member member = repo.findById(id).orElseThrow(MemberNotFoundException::new);
-
-        if (body.role() != null) {
-            member.setRole(body.role());
-        }
-
-        return repo.save(member);
+    @Transactional
+    public Member editDisplayName(UUID accountId, UUID memberId, EditMemberDisplayNameDto body) {
+        lockAccount.execute(accountId);
+        Member member = getMember.execute(accountId, memberId);
+        member.setDisplayName(body.displayName());
+        return member;
     }
-
 }

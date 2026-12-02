@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/features/accounts/ui/AccountPermissionGuard";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
     ArrowLeft,
@@ -18,7 +19,12 @@ import {
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useMatch, useParams } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
-import { accountName, useAccountOnboardingQuery, useAccountQuery } from "@/features/accounts";
+import {
+    accountName,
+    useAccountOnboardingQuery,
+    useAccountPermissions,
+    useAccountQuery,
+} from "@/features/accounts";
 import { setLastVisitedAccount } from "@/features/accounts/model/lastVisitedAccount";
 import { useLogoutMutation } from "@/features/auth";
 import { setTheme, type Theme } from "@/features/theme/store/themeSlice";
@@ -45,6 +51,9 @@ export default function AccountWorkspaceLayout() {
     });
     const name = account && (accountName(account) || t("accounts.untitled"));
     const accountPath = `/app/accounts/${accountId}`;
+    const { can } = useAccountPermissions(accountId);
+    const canManageMembers = can("account.members.manage");
+    const teamOpen = useMatch(`${accountPath}/members/*`);
     const settingsOpen = useMatch(`${accountPath}/settings`);
     const initials =
         [user?.firstName?.[0], user?.lastName?.[0]].filter(Boolean).join("").toUpperCase() ||
@@ -82,12 +91,14 @@ export default function AccountWorkspaceLayout() {
         [],
     );
 
-    if (onboarding?.status !== "COMPLETED") return <Outlet />;
+    if (onboarding?.status !== "COMPLETED" && !teamOpen) return <Outlet />;
 
     return (
         <WorkspaceShell
             sidebarToggleLabel={t("accounts.toggleSidebar")}
-            navbar={t(settingsOpen ? "settings.title" : "accounts.home")}
+            navbar={t(
+                teamOpen ? "accounts.navTeam" : settingsOpen ? "settings.title" : "accounts.home",
+            )}
             navbarActions={
                 <div className="relative">
                     <Dialog.Root
@@ -124,15 +135,20 @@ export default function AccountWorkspaceLayout() {
                                     {t("accounts.userSettings")}
                                 </Link>
                             </Dialog.Close>
-                            <Dialog.Close asChild>
-                                <Link
-                                    to={`${accountPath}/settings`}
-                                    className="flex min-h-8 items-center gap-2.5 rounded-md px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-                                >
-                                    <Settings aria-hidden="true" size={16} />
-                                    {t("accounts.accountSettings")}
-                                </Link>
-                            </Dialog.Close>
+                            <PermissionGate
+                                accountId={accountId}
+                                permission="account.settings.manage"
+                            >
+                                <Dialog.Close asChild>
+                                    <Link
+                                        to={`${accountPath}/settings`}
+                                        className="flex min-h-8 items-center gap-2.5 rounded-md px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                                    >
+                                        <Settings aria-hidden="true" size={16} />
+                                        {t("accounts.accountSettings")}
+                                    </Link>
+                                </Dialog.Close>
+                            </PermissionGate>
                             <div role="separator" className="my-1 border-t border-border" />
                             <div
                                 className="relative"
@@ -253,10 +269,21 @@ export default function AccountWorkspaceLayout() {
                                 { label: t("accounts.navReports"), icon: ChartNoAxesColumn },
                             ],
                         },
-                        {
-                            label: t("accounts.navManagement"),
-                            links: [{ label: t("accounts.navTeam"), icon: Users }],
-                        },
+                        ...(canManageMembers
+                            ? [
+                                  {
+                                      label: t("accounts.navManagement"),
+                                      links: [
+                                          {
+                                              to: `${accountPath}/members`,
+                                              label: t("accounts.navTeam"),
+                                              icon: Users,
+                                              matchChildren: true,
+                                          },
+                                      ],
+                                  },
+                              ]
+                            : []),
                     ]}
                 />
             )}

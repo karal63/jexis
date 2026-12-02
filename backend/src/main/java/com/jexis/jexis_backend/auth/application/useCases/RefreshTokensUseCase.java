@@ -34,7 +34,7 @@ public class RefreshTokensUseCase {
         User user = result.user();
         UserResponseDto response = new UserResponseDto(user.getId(), user.getFirstName(),
                 user.getLastName(), user.getEmail(), user.getPhoneNumber(), user.getRoles(),
-                user.getIsActivated(), user.getCreatedAt(), user.getUpdatedAt());
+                user.getIsActivated(), user.getCreatedAt(), user.getUpdatedAt(), user.getPublicId());
         return new LoginResult(response, result.tokens());
     }
 }

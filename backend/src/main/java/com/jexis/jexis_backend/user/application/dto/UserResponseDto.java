@@ -15,6 +15,7 @@ public record UserResponseDto(
         List<UserRole> roles,
         Boolean isActivated,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt) {
+        LocalDateTime updatedAt,
+        String publicId) {
 
 }

@@ -1,0 +1,133 @@
+import { baseApi } from "@/shared/api/baseApi";
+import type { ListPage, ListQuery } from "@/shared/lib/useServerList";
+
+export type MemberRole = "OWNER" | "ADMIN" | "MEMBER";
+export type AssignableRole = Exclude<MemberRole, "OWNER">;
+export interface Member {
+    id: string;
+    account: { id: string; owner: { id: string } };
+    user: { id: string; email: string; firstName: string; lastName: string };
+    role: MemberRole;
+    displayName: string | null;
+    effectiveDisplayName: string;
+}
+
+export interface FinancialRecord {
+    id: string;
+    status: string;
+    createdAt: string;
+}
+
+interface Payment extends FinancialRecord {
+    amount: number;
+    currency: string;
+}
+
+export interface Card extends FinancialRecord {
+    last4: string;
+    brand: string;
+    type: string;
+    cardHolder: { name: string } | null;
+    treasuryAccount: { name: string } | null;
+}
+export interface Transaction extends Payment {
+    merchantName: string | null;
+    bankName: string | null;
+    type: string;
+    direction: string;
+}
+export interface Authorization extends Payment {
+    approved: boolean | null;
+    merchantName: string | null;
+    merchantCategory: string | null;
+    merchantCity: string | null;
+    merchantCountry: string | null;
+}
+export interface Dispute extends Payment {
+    reason: string | null;
+    resolvedAt: string | null;
+    wallet: { name: string } | null;
+}
+
+export type MemberKey = { accountId: string; memberId: string };
+type AccountList = { accountId: string; params: ListQuery };
+type ResourceList = MemberKey & { params: ListQuery };
+
+const accountMembers = (accountId: string) => `/accounts/${accountId}/members`;
+const memberPath = ({ accountId, memberId }: MemberKey) =>
+    `${accountMembers(accountId)}/${memberId}`;
+const tags = (accountId: string) => [{ type: "AccountMembers" as const, id: accountId }];
+
+const membersApi = baseApi.injectEndpoints({
+    endpoints: (builder) => ({
+        accountMembers: builder.query<ListPage<Member>, AccountList>({
+            query: ({ accountId, params }) => ({ url: accountMembers(accountId), params }),
+            providesTags: (_result, _error, { accountId }) => tags(accountId),
+        }),
+        accountMember: builder.query<Member, MemberKey>({
+            query: memberPath,
+            providesTags: (_result, _error, { accountId }) => tags(accountId),
+        }),
+        addMember: builder.mutation<
+            Member,
+            { accountId: string; publicId: string; role: AssignableRole }
+        >({
+            query: (body) => ({ url: "/members/add", method: "POST", body }),
+            invalidatesTags: (_result, error, { accountId }) => (error ? [] : tags(accountId)),
+        }),
+        editMemberDisplayName: builder.mutation<Member, MemberKey & { displayName: string | null }>(
+            {
+                query: ({ displayName, ...member }) => ({
+                    url: `${memberPath(member)}/display-name`,
+                    method: "PUT",
+                    body: { displayName },
+                }),
+                invalidatesTags: (_result, error, { accountId }) => (error ? [] : tags(accountId)),
+            },
+        ),
+        editMemberRole: builder.mutation<Member, MemberKey & { role: AssignableRole }>({
+            query: ({ role, ...member }) => ({
+                url: `${memberPath(member)}/edit`,
+                method: "PATCH",
+                body: { role },
+            }),
+            invalidatesTags: (_result, error, { accountId }) => (error ? [] : tags(accountId)),
+        }),
+        removeMember: builder.mutation<void, MemberKey>({
+            query: (member) => ({ url: `${memberPath(member)}/remove`, method: "POST" }),
+            invalidatesTags: (_result, error, { accountId }) =>
+                error ? [] : [...tags(accountId), { type: "AccountPermissions", id: accountId }],
+        }),
+        memberCards: builder.query<ListPage<Card>, ResourceList>({
+            query: ({ params, ...member }) => ({ url: `${memberPath(member)}/cards`, params }),
+        }),
+        memberTransactions: builder.query<ListPage<Transaction>, ResourceList>({
+            query: ({ params, ...member }) => ({
+                url: `${memberPath(member)}/transactions`,
+                params,
+            }),
+        }),
+        memberAuthorizations: builder.query<ListPage<Authorization>, ResourceList>({
+            query: ({ params, ...member }) => ({
+                url: `${memberPath(member)}/authorizations`,
+                params,
+            }),
+        }),
+        memberDisputes: builder.query<ListPage<Dispute>, ResourceList>({
+            query: ({ params, ...member }) => ({ url: `${memberPath(member)}/disputes`, params }),
+        }),
+    }),
+});
+
+export const {
+    useAccountMembersQuery,
+    useAccountMemberQuery,
+    useAddMemberMutation,
+    useEditMemberDisplayNameMutation,
+    useEditMemberRoleMutation,
+    useRemoveMemberMutation,
+    useMemberCardsQuery,
+    useMemberTransactionsQuery,
+    useMemberAuthorizationsQuery,
+    useMemberDisputesQuery,
+} = membersApi;

@@ -36,6 +36,9 @@ public class Member {
     @Column(nullable = false)
     private Role role;
 
+    @Column(name = "display_name", length = 100)
+    private String displayName;
+
     public Member() {
     }
 
@@ -59,6 +62,22 @@ public class Member {
 
     public Role getRole() {
         return role;
+    }
+
+    public String getDisplayName() {
+        return displayName;
+    }
+
+    public String getEffectiveDisplayName() {
+        return displayName != null ? displayName : (user.getFirstName() + " " + user.getLastName()).trim();
+    }
+
+    public void setDisplayName(String displayName) {
+        this.displayName = displayName;
+    }
+
+    public boolean isAccountOwner() {
+        return user.getId().equals(account.getOwner().getId());
     }
 
     public void setId(UUID id) {

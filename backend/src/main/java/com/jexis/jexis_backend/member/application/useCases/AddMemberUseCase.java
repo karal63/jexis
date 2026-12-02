@@ -35,12 +35,14 @@ public class AddMemberUseCase {
     @Transactional
     public Member execute(CreateMemberDto body) {
         lockAccount.execute(body.accountId());
-        repo.findByAccountIdAndUserId(body.accountId(), body.userId()).ifPresent(member -> {
+        User user = body.userId() == null
+                ? getUserUseCase.findByPublicId(body.publicId())
+                : getUserUseCase.execute(body.userId());
+        repo.findByAccountIdAndUserId(body.accountId(), user.getId()).ifPresent(member -> {
             throw new MemberExistsException();
         });
 
         Account account = getAccountUseCase.execute(body.accountId());
-        User user = getUserUseCase.execute(body.userId());
 
         checkLimit.requireCapacity(body.accountId(), AccountResource.MEMBERS, 1);
 

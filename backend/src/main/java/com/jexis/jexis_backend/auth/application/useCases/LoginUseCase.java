@@ -67,7 +67,7 @@ public class LoginUseCase {
                 user.getLastName(), user.getEmail(),
                 user.getPhoneNumber(), user.getRoles(), user.getIsActivated(),
                 user.getCreatedAt(),
-                user.getUpdatedAt());
+                user.getUpdatedAt(), user.getPublicId());
 
         logger.info("AUTH", "Login succeeded for user: " + user.getEmail());
         return new LoginResult(userResponse, tokens);

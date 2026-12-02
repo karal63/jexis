@@ -18,6 +18,8 @@ public interface MemberRepository extends JpaRepository<Member, UUID> {
     long countByAccountId(UUID accountId);
     public List<Member> findAllByAccountId(UUID accountId);
 
+    Optional<Member> findByIdAndAccountId(UUID id, UUID accountId);
+
     public Optional<Member> findByAccountIdAndUserId(UUID accountId, UUID userId);
 
     public Boolean existsByUserIdAndAccountId(UUID userId, UUID accountId);
@@ -46,10 +48,10 @@ public interface MemberRepository extends JpaRepository<Member, UUID> {
             WHERE m.account.id = :accountId
               AND (
                   :search IS NULL
-                  OR cast(m.id as string) LIKE concat('%', CAST(:search AS text), '%')
-                  OR lower(m.user.firstName) LIKE concat('%', CAST(:search AS text), '%')
-                  OR lower(m.user.lastName) LIKE concat('%', CAST(:search AS text), '%')
-                  OR lower(m.user.email) LIKE concat('%', CAST(:search AS text), '%')
+                  OR cast(m.id as string) LIKE concat('%', CAST(:search AS text), '%') ESCAPE '!'
+                  OR lower(coalesce(m.displayName, trim(concat(m.user.firstName, ' ', m.user.lastName))))
+                        LIKE concat('%', CAST(:search AS text), '%') ESCAPE '!'
+                  OR lower(m.user.email) LIKE concat('%', CAST(:search AS text), '%') ESCAPE '!'
               )
               AND (:role IS NULL OR m.role = :role)
         """)

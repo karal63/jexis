@@ -1,4 +1,8 @@
 import { lazy, Suspense } from "react";
+import {
+    AccountMembershipBoundary,
+    RequireAccountPermission,
+} from "@/features/accounts/ui/AccountPermissionGuard";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 const LandingPage = lazy(() => import("@/pages/landing/LandingPage"));
 const LoginPage = lazy(() => import("@/pages/auth/LoginPage"));
@@ -10,6 +14,8 @@ const AccountHome = lazy(() => import("@/app/routes/accounts/AccountHome"));
 const AccountPage = lazy(() => import("@/pages/accounts/AccountPage"));
 const AccountSettingsPage = lazy(() => import("@/pages/accounts/AccountSettingsPage"));
 const AccountWorkspaceLayout = lazy(() => import("@/app/routes/accounts/AccountWorkspaceLayout"));
+const MembersPage = lazy(() => import("@/pages/members/MembersPage"));
+const MemberDetailsPage = lazy(() => import("@/pages/members/MemberDetailsPage"));
 const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
 import { ActivationNotice } from "@/features/auth/ui/ActivationNotice";
 import { useAppSelector } from "./hooks";
@@ -57,18 +63,46 @@ export default function Router() {
                     <Route element={<AccountLayout />}>
                         <Route path="/app" element={<AccountHome />} />
                         <Route path="/app/accounts" element={<AllAccountsPage />} />
-                        <Route path="/app/accounts/:accountId" element={<AccountWorkspaceLayout />}>
-                            <Route index element={<AccountPage />} />
-                            <Route path="settings" element={<AccountSettingsPage />} />
+                        <Route
+                            path="/app/accounts/:accountId"
+                            element={<AccountMembershipBoundary />}
+                        >
+                            <Route element={<AccountWorkspaceLayout />}>
+                                <Route index element={<AccountPage />} />
+                                <Route
+                                    element={
+                                        <RequireAccountPermission permission="account.settings.manage" />
+                                    }
+                                >
+                                    <Route path="settings" element={<AccountSettingsPage />} />
+                                </Route>
+                                <Route
+                                    element={
+                                        <RequireAccountPermission permission="account.members.manage" />
+                                    }
+                                >
+                                    <Route path="members" element={<MembersPage />} />
+                                    <Route
+                                        path="members/:memberId/:resource?"
+                                        element={<MemberDetailsPage />}
+                                    />
+                                </Route>
+                            </Route>
+                            <Route
+                                element={
+                                    <RequireAccountPermission permission="account.onboarding.manage" />
+                                }
+                            >
+                                <Route
+                                    path="external-account"
+                                    element={<AccountPage bankAccountSetup />}
+                                />
+                            </Route>
+                            <Route
+                                path="bank-accounts"
+                                element={<Navigate to="../settings" relative="path" replace />}
+                            />
                         </Route>
-                        <Route
-                            path="/app/accounts/:accountId/external-account"
-                            element={<AccountPage bankAccountSetup />}
-                        />
-                        <Route
-                            path="/app/accounts/:accountId/bank-accounts"
-                            element={<Navigate to="../settings" relative="path" replace />}
-                        />
                     </Route>
                     <Route path="/app/settings" element={<SettingsPage />} />
                 </Route>

@@ -21,10 +21,6 @@ public class GetMemberUseCase {
         return member;
     }
     public Member execute(UUID accountId, UUID memberId) {
-        Member member = execute(memberId);
-        if (!member.getAccount().getId().equals(accountId)) {
-            throw new MemberNotFoundException();
-        }
-        return member;
+        return repo.findByIdAndAccountId(memberId, accountId).orElseThrow(MemberNotFoundException::new);
     }
 }
