@@ -149,7 +149,6 @@ export const pl: Record<TranslationKey, string> = {
     "accounts.navManagement": "Zarządzanie",
     "accounts.navTeam": "Zespół",
     "list.search": "Szukaj",
-    "list.apply": "Zastosuj",
     "list.clear": "Wyczyść filtry",
     "list.all": "Wszystkie",
     "list.noMatches": "Brak wyników pasujących do filtrów.",

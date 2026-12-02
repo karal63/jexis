@@ -31,12 +31,15 @@ export function ServerList<Row extends { id: string }>({
     searchPlaceholder,
     columns,
     filters = [],
-    state: { query, change },
+    state: { query, change, textValue, changeText, hasPendingText },
     result: { currentData, isFetching, error, refetch },
 }: Omit<ServerListProps<Row>, "defaultSort">) {
     const { t, locale } = useI18n();
-    const formKey = JSON.stringify([query.search, ...filters.map(({ name }) => query[name])]);
     const hasFilters = !!query.search || filters.some(({ name }) => !!query[name]);
+    const canClear =
+        hasFilters ||
+        !!textValue("search") ||
+        filters.some(({ name, options }) => !options && !!textValue(name));
     const total = currentData?.totalItems ?? 0;
     const first = total ? (query.page - 1) * query.pageSize + 1 : 0;
     const last = Math.min(query.page * query.pageSize, total);
@@ -45,21 +48,7 @@ export function ServerList<Row extends { id: string }>({
 
     return (
         <div className="space-y-4">
-            <form
-                key={formKey}
-                role="search"
-                aria-label={label}
-                className="flex flex-wrap items-end gap-2.5"
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    const data = new FormData(event.currentTarget);
-                    change(
-                        Object.fromEntries(
-                            [...data].map(([key, value]) => [key, String(value).trim()]),
-                        ),
-                    );
-                }}
-            >
+            <div role="search" aria-label={label} className="flex flex-wrap items-end gap-2.5">
                 <label className="min-w-48 flex-1">
                     <span className="sr-only">{t("list.search")}</span>
                     <span className="relative block">
@@ -71,7 +60,8 @@ export function ServerList<Row extends { id: string }>({
                         <input
                             type="search"
                             name="search"
-                            defaultValue={query.search}
+                            value={textValue("search")}
+                            onChange={(event) => changeText("search", event.target.value)}
                             placeholder={searchPlaceholder ?? t("list.search")}
                             className={listFieldClass + " pl-9"}
                         />
@@ -83,7 +73,8 @@ export function ServerList<Row extends { id: string }>({
                         {options ? (
                             <select
                                 name={name}
-                                defaultValue={query[name] ?? ""}
+                                value={query[name] ?? ""}
+                                onChange={(event) => change({ [name]: event.target.value })}
                                 className={listFieldClass}
                             >
                                 <option value="">{t("list.all")}</option>
@@ -96,16 +87,14 @@ export function ServerList<Row extends { id: string }>({
                         ) : (
                             <input
                                 name={name}
-                                defaultValue={query[name] ?? ""}
+                                value={textValue(name)}
+                                onChange={(event) => changeText(name, event.target.value)}
                                 className={listFieldClass}
                             />
                         )}
                     </label>
                 ))}
-                <Button type="submit" size="small" variant="secondary">
-                    {t("list.apply")}
-                </Button>
-                {hasFilters && (
+                {canClear && (
                     <Button
                         size="small"
                         variant="secondary"
@@ -123,7 +112,7 @@ export function ServerList<Row extends { id: string }>({
                         {t("list.clear")}
                     </Button>
                 )}
-            </form>
+            </div>
             <div className="overflow-hidden rounded-xl border border-border bg-card">
                 <div className="overflow-x-auto">
                     <table
@@ -256,7 +245,7 @@ export function ServerList<Row extends { id: string }>({
                                 size="small"
                                 variant="secondary"
                                 aria-label={t("accounts.previous")}
-                                disabled={query.page <= 1 || isFetching}
+                                disabled={query.page <= 1 || isFetching || hasPendingText}
                                 onClick={() =>
                                     change({
                                         page: Math.min(
@@ -272,7 +261,11 @@ export function ServerList<Row extends { id: string }>({
                                 size="small"
                                 variant="secondary"
                                 aria-label={t("accounts.next")}
-                                disabled={query.page >= currentData.totalPages || isFetching}
+                                disabled={
+                                    query.page >= currentData.totalPages ||
+                                    isFetching ||
+                                    hasPendingText
+                                }
                                 onClick={() => change({ page: query.page + 1 })}
                             >
                                 <ChevronRight size={15} aria-hidden="true" />

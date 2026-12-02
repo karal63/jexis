@@ -115,10 +115,15 @@ describe("account Team", () => {
         });
         await user.click(await screen.findByRole("link", { name: "Team" }));
         await screen.findByRole("link", { name: "Jane at Acme" });
-        await user.type(screen.getByRole("searchbox"), "Jane");
         await user.selectOptions(screen.getByRole("combobox", { name: "Role" }), "MEMBER");
-        await user.click(screen.getByRole("button", { name: "Apply" }));
+        await waitFor(() => expect(queries.at(-1)?.searchParams.get("role")).toBe("MEMBER"));
+        const search = screen.getByRole("searchbox");
+        await user.type(search, "Jane");
         await waitFor(() => expect(queries.at(-1)?.searchParams.get("search")).toBe("Jane"));
+        expect(queries.map((url) => url.searchParams.get("search")).filter(Boolean)).toEqual([
+            "Jane",
+        ]);
+        expect(search).toHaveFocus();
         expect(queries.at(-1)?.searchParams.get("role")).toBe("MEMBER");
         await user.click(screen.getByRole("button", { name: "Email address" }));
         await waitFor(() => expect(queries.at(-1)?.searchParams.get("sortBy")).toBe("email"));
@@ -148,6 +153,29 @@ describe("account Team", () => {
         await user.click(screen.getByRole("link", { name: "Back to members" }));
         await screen.findByRole("link", { name: "Jane at Acme" });
         expect(screen.getByRole("searchbox")).toHaveValue("Jane");
+    });
+
+    it("resets pagination when a text filter changes and clears it without submitting", async () => {
+        const user = userEvent.setup();
+        const queries: URLSearchParams[] = [];
+        mount(appPath + "/members/m-1?page=2", teamGrant, (_request, url) => {
+            if (url.pathname === memberPath) return json(member);
+            if (url.pathname === memberPath + "/cards") {
+                queries.push(url.searchParams);
+                return page([], Number(url.searchParams.get("page")), 2);
+            }
+        });
+        const brand = await screen.findByRole("textbox", { name: "Card brand" });
+        await waitFor(() => expect(queries.at(-1)?.get("page")).toBe("2"));
+        await user.type(brand, "visa");
+        await waitFor(() => expect(queries.at(-1)?.get("brand")).toBe("visa"));
+        expect(queries.at(-1)?.get("page")).toBe("1");
+        expect(brand).toHaveFocus();
+
+        await user.type(brand, "card");
+        await user.click(screen.getByRole("button", { name: "Clear filters" }));
+        await waitFor(() => expect(queries.at(-1)?.get("brand")).toBeNull());
+        expect(brand).toHaveValue("");
     });
 
     it("adds members by public ID and saves an account display name", async () => {

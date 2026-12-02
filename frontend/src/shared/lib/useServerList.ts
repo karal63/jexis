@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
 
 export const pageSizes = [20, 50, 100];
+const textFilterDelay = 300;
 export interface ListPage<Row> {
     items: Row[];
     page: number;
@@ -39,6 +40,16 @@ export interface ListOptions<Row> {
 
 export function useServerList<Row>({ columns, filters = [], defaultSort }: ListOptions<Row>) {
     const [params, setParams] = useSearchParams();
+    const location = useLocation();
+    const [draft, setDraft] = useState<{ locationKey: string; values: Record<string, string> }>();
+    const textEdits = draft?.locationKey === location.key ? draft.values : undefined;
+    if (draft && !textEdits) setDraft(undefined);
+    const pendingText = Object.fromEntries(
+        Object.entries(textEdits ?? {}).filter(
+            ([name, value]) => value.trim() !== (params.get(name) ?? "").trim(),
+        ),
+    );
+    const hasPendingText = Object.keys(pendingText).length > 0;
     const page = Number(params.get("page"));
     const pageSize = Number(params.get("pageSize"));
     const sortBy = params.get("sortBy");
@@ -61,15 +72,36 @@ export function useServerList<Row>({ columns, filters = [], defaultSort }: ListO
         }
     }
 
-    function change(values: Record<string, string | number | undefined>) {
-        const next = new URLSearchParams(params);
-        next.delete("page");
-        for (const [key, value] of Object.entries(values)) {
-            if (value !== undefined && value !== "") next.set(key, String(value));
-            else next.delete(key);
-        }
-        setParams(next);
+    function textValue(name: string) {
+        return textEdits?.[name] ?? params.get(name) ?? "";
     }
 
-    return { query, change };
+    function changeText(name: string, value: string) {
+        setDraft({ locationKey: location.key, values: { ...textEdits, [name]: value } });
+    }
+
+    function change(values: Record<string, string | number | undefined>, replace = false) {
+        const next = new URLSearchParams(params);
+        next.delete("page");
+        for (const [key, value] of Object.entries({ ...pendingText, ...values })) {
+            if (value !== undefined && String(value).trim()) next.set(key, String(value));
+            else next.delete(key);
+        }
+        if (next.toString() === params.toString()) {
+            setDraft(undefined);
+            return;
+        }
+        setParams(next, { replace, state: location.state });
+    }
+
+    const applyText = useEffectEvent(() => {
+        if (hasPendingText) change({}, true);
+    });
+    useEffect(() => {
+        if (!hasPendingText) return;
+        const timer = window.setTimeout(() => applyText(), textFilterDelay);
+        return () => window.clearTimeout(timer);
+    }, [textEdits, hasPendingText]);
+
+    return { query, change, textValue, changeText, hasPendingText };
 }

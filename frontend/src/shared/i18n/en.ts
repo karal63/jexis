@@ -149,7 +149,6 @@ export const en = {
     "accounts.navManagement": "Management",
     "accounts.navTeam": "Team",
     "list.search": "Search",
-    "list.apply": "Apply",
     "list.clear": "Clear filters",
     "list.all": "All",
     "list.noMatches": "No results match these filters.",
