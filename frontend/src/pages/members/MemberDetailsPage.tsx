@@ -148,7 +148,11 @@ function MemberDetails({
                             accountId={accountId}
                             action={action}
                             onClose={() => setAction(null)}
-                            onRemoved={() => navigate(directory, { replace: true })}
+                            onSuccess={
+                                action.type === "remove"
+                                    ? () => navigate(directory, { replace: true })
+                                    : undefined
+                            }
                         />
                     )}
                 </>

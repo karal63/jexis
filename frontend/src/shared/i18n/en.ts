@@ -171,6 +171,11 @@ export const en = {
     "team.action.name": "Edit display name",
     "team.action.role": "Change role",
     "team.action.remove": "Remove member",
+    "team.actions": "Actions",
+    "team.actionsFor": "Actions for {{name}}",
+    "team.success.name": "Display name updated.",
+    "team.success.role": "Role updated for {{name}}.",
+    "team.success.remove": "{{name}} was removed from this account.",
     "team.dialog.add": "Enter the public ID the user shared from their profile.",
     "team.dialog.name":
         "Choose how {{name}} appears in this account. Clear the field to use their profile name.",

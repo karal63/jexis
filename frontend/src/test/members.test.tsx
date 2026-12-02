@@ -225,6 +225,82 @@ describe("account Team", () => {
         expect(nameBody).toEqual({ displayName: "J. Doe" });
         expect(screen.getByRole("button", { name: "Change role" })).toBeVisible();
     });
+
+    it("changes a role from the row menu and confirms it when the row leaves the filter", async () => {
+        const user = userEvent.setup();
+        let currentMember = member;
+        mount(
+            appPath + "/members?role=MEMBER",
+            [...teamGrant, "account.members.roles.edit"],
+            async (request, url) => {
+                if (url.pathname === memberPath + "/edit" && request.method === "PATCH") {
+                    const { role } = await request.json();
+                    currentMember = { ...member, role };
+                    return json(currentMember);
+                }
+                if (url.pathname === "/accounts/acme/members") {
+                    return page(
+                        url.searchParams.get("role") === currentMember.role ? [currentMember] : [],
+                    );
+                }
+            },
+        );
+        const actions = await screen.findByRole("button", { name: "Actions for Jane at Acme" });
+        actions.focus();
+        await user.keyboard("{Enter}");
+        await user.click(await screen.findByRole("menuitem", { name: "Change role" }));
+        const dialog = screen.getByRole("dialog", { name: "Change role" });
+        await user.selectOptions(within(dialog).getByRole("combobox", { name: "Role" }), "ADMIN");
+        await user.click(within(dialog).getByRole("button", { name: "Save role" }));
+
+        expect(await screen.findByText("Role updated for Jane at Acme.")).toBeVisible();
+        await screen.findByText("No results match these filters.");
+        expect(screen.queryByRole("link", { name: "Jane at Acme" })).toBeNull();
+    });
+
+    it("lets an admin remove a member from the directory and protects the account owner", async () => {
+        const user = userEvent.setup();
+        const owner = {
+            ...member,
+            id: "m-owner",
+            user: { ...member.user, id: "owner", email: "owner@example.com" },
+            role: "OWNER",
+            effectiveDisplayName: "Account Owner",
+        };
+        let removed = false;
+        mount(appPath + "/members", teamGrant, (request, url) => {
+            if (url.pathname === memberPath + "/remove" && request.method === "POST") {
+                removed = true;
+                return new Response(null, { status: 204 });
+            }
+            if (url.pathname === "/accounts/acme/members")
+                return page(removed ? [owner] : [owner, member]);
+        });
+
+        const ownerActions = await screen.findByRole("button", {
+            name: "Actions for Account Owner",
+        });
+        await user.click(ownerActions);
+        expect(screen.getByRole("menuitem", { name: "Edit display name" })).toBeVisible();
+        expect(screen.queryByRole("menuitem", { name: "Remove member" })).toBeNull();
+        await user.keyboard("{Escape}");
+        expect(ownerActions).toHaveFocus();
+
+        await user.click(screen.getByRole("button", { name: "Actions for Jane at Acme" }));
+        expect(screen.queryByRole("menuitem", { name: "Change role" })).toBeNull();
+        await user.click(screen.getByRole("menuitem", { name: "Remove member" }));
+        const dialog = screen.getByRole("alertdialog", { name: "Remove member" });
+        await user.click(within(dialog).getByRole("button", { name: "Remove member" }));
+
+        expect(
+            await screen.findByText("Jane at Acme was removed from this account."),
+        ).toBeVisible();
+        await waitFor(() =>
+            expect(screen.queryByRole("link", { name: "Jane at Acme" })).toBeNull(),
+        );
+        expect(screen.getByRole("link", { name: "Account Owner" })).toBeVisible();
+    });
+
     it("keeps the member visible if removing them fails", async () => {
         const user = userEvent.setup();
         mount(appPath + "/members/m-1", teamGrant, (_request, url) => {

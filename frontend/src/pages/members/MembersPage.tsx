@@ -1,10 +1,16 @@
 import { useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
+import { useAccountPermissions } from "@/features/accounts";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
 import { ServerList } from "@/shared/ui/server-list";
 import { useServerList, type ListColumn } from "@/shared/lib/useServerList";
-import { MemberActionDialog, MemberActionIcon } from "@/features/members/MemberActionDialog";
+import {
+    MemberActionDialog,
+    MemberActionIcon,
+    type MemberAction,
+} from "@/features/members/MemberActionDialog";
+import { MemberActionsMenu } from "@/features/members/MemberActionsMenu";
 import { memberRoles, roleLabel } from "@/features/members/memberRoles";
 import { useAccountMembersQuery, type Member } from "@/features/members/membersApi";
 
@@ -12,7 +18,15 @@ export default function MembersPage() {
     const { t } = useI18n();
     const { accountId = "" } = useParams();
     const location = useLocation();
-    const [adding, setAdding] = useState(false);
+    const { can } = useAccountPermissions(accountId);
+    const [action, setAction] = useState<MemberAction | null>(null);
+    const [success, setSuccess] = useState<Exclude<MemberAction, { type: "add" }> | null>(null);
+
+    function openAction(nextAction: MemberAction) {
+        setSuccess(null);
+        setAction(nextAction);
+    }
+
     const columns: ListColumn<Member>[] = [
         {
             id: "name",
@@ -44,6 +58,17 @@ export default function MembersPage() {
                 </span>
             ),
         },
+        {
+            id: "actions",
+            label: t("team.actions"),
+            render: (member) => (
+                <MemberActionsMenu
+                    member={member}
+                    canEditRole={can("account.members.roles.edit")}
+                    onSelect={openAction}
+                />
+            ),
+        },
     ];
     const filters = [
         {
@@ -68,11 +93,20 @@ export default function MembersPage() {
                 <h1 className="font-display text-2xl font-bold tracking-tight">
                     {t("team.members")}
                 </h1>
-                <Button onClick={() => setAdding(true)}>
+                <Button onClick={() => openAction({ type: "add" })}>
                     <MemberActionIcon type="add" />
                     {t("team.action.add")}
                 </Button>
             </header>
+            <div role="status" className={success ? undefined : "sr-only"}>
+                {success && (
+                    <p className="rounded-md border border-border bg-accent px-4 py-2.5 text-sm text-accent-foreground">
+                        {t(`team.success.${success.type}`, {
+                            name: success.member.effectiveDisplayName || success.member.user.email,
+                        })}
+                    </p>
+                )}
+            </div>
             <ServerList
                 label={t("team.members")}
                 columns={columns}
@@ -82,11 +116,14 @@ export default function MembersPage() {
                 searchPlaceholder={t("team.search")}
                 empty={t("team.empty")}
             />
-            {adding && (
+            {action && (
                 <MemberActionDialog
                     accountId={accountId}
-                    action={{ type: "add" }}
-                    onClose={() => setAdding(false)}
+                    action={action}
+                    onClose={() => setAction(null)}
+                    onSuccess={() => {
+                        if (action.type !== "add") setSuccess(action);
+                    }}
                 />
             )}
         </section>

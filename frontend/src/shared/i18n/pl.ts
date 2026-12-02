@@ -171,6 +171,11 @@ export const pl: Record<TranslationKey, string> = {
     "team.action.name": "Edytuj nazwę wyświetlaną",
     "team.action.role": "Zmień rolę",
     "team.action.remove": "Usuń członka",
+    "team.actions": "Działania",
+    "team.actionsFor": "Działania dla użytkownika {{name}}",
+    "team.success.name": "Zaktualizowano nazwę wyświetlaną.",
+    "team.success.role": "Zaktualizowano rolę użytkownika {{name}}.",
+    "team.success.remove": "Usunięto użytkownika {{name}} z tego konta.",
     "team.dialog.add":
         "Wpisz identyfikator publiczny udostępniony przez użytkownika z jego profilu.",
     "team.dialog.name":

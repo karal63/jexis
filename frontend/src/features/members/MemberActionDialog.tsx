@@ -34,12 +34,12 @@ export function MemberActionDialog({
     accountId,
     action,
     onClose,
-    onRemoved,
+    onSuccess,
 }: {
     accountId: string;
     action: MemberAction;
     onClose: () => void;
-    onRemoved?: () => void;
+    onSuccess?: () => void;
 }) {
     const { t } = useI18n();
     const [add, addResult] = useAddMemberMutation();
@@ -78,10 +78,10 @@ export function MemberActionDialog({
                         break;
                     case "remove":
                         await remove(key).unwrap();
-                        onRemoved?.();
                         break;
                 }
             }
+            onSuccess?.();
             onClose();
         } catch (failure) {
             setError(failure);
