@@ -20,12 +20,6 @@ export default function MembersPage() {
     const location = useLocation();
     const { can } = useAccountPermissions(accountId);
     const [action, setAction] = useState<MemberAction | null>(null);
-    const [success, setSuccess] = useState<Exclude<MemberAction, { type: "add" }> | null>(null);
-
-    function openAction(nextAction: MemberAction) {
-        setSuccess(null);
-        setAction(nextAction);
-    }
 
     const columns: ListColumn<Member>[] = [
         {
@@ -65,7 +59,7 @@ export default function MembersPage() {
                 <MemberActionsMenu
                     member={member}
                     canEditRole={can("account.members.roles.edit")}
-                    onSelect={openAction}
+                    onSelect={setAction}
                 />
             ),
         },
@@ -93,20 +87,11 @@ export default function MembersPage() {
                 <h1 className="font-display text-2xl font-bold tracking-tight">
                     {t("team.members")}
                 </h1>
-                <Button onClick={() => openAction({ type: "add" })}>
+                <Button onClick={() => setAction({ type: "add" })}>
                     <MemberActionIcon type="add" />
                     {t("team.action.add")}
                 </Button>
             </header>
-            <div role="status" className={success ? undefined : "sr-only"}>
-                {success && (
-                    <p className="rounded-md border border-border bg-accent px-4 py-2.5 text-sm text-accent-foreground">
-                        {t(`team.success.${success.type}`, {
-                            name: success.member.effectiveDisplayName || success.member.user.email,
-                        })}
-                    </p>
-                )}
-            </div>
             <ServerList
                 label={t("team.members")}
                 columns={columns}
@@ -121,9 +106,6 @@ export default function MembersPage() {
                     accountId={accountId}
                     action={action}
                     onClose={() => setAction(null)}
-                    onSuccess={() => {
-                        if (action.type !== "add") setSuccess(action);
-                    }}
                 />
             )}
         </section>

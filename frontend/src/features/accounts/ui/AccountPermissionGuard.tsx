@@ -1,4 +1,4 @@
-    import { useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Navigate, Outlet, useParams } from "react-router-dom";
 import { useAccountPermissions } from "../model/useAccountPermissions";
 import type { AccountPermission } from "../model/account.types";

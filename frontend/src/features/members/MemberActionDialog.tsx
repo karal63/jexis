@@ -2,6 +2,7 @@ import { Pencil, ShieldCheck, UserRoundMinus, UserRoundPlus } from "lucide-react
 import { useState } from "react";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
+import { useNotify } from "@/shared/lib/notifications";
 import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
 import { listFieldClass } from "@/shared/ui/server-list";
@@ -42,6 +43,7 @@ export function MemberActionDialog({
     onSuccess?: () => void;
 }) {
     const { t } = useI18n();
+    const notify = useNotify();
     const [add, addResult] = useAddMemberMutation();
     const [editName, nameResult] = useEditMemberDisplayNameMutation();
     const [editRole, roleResult] = useEditMemberRoleMutation();
@@ -58,8 +60,9 @@ export function MemberActionDialog({
         setError(null);
         try {
             const role: AssignableRole = data.get("role") === "ADMIN" ? "ADMIN" : "MEMBER";
+            let affectedMember = member;
             if (action.type === "add") {
-                await add({
+                affectedMember = await add({
                     accountId,
                     publicId: String(data.get("publicId")).trim(),
                     role,
@@ -68,19 +71,25 @@ export function MemberActionDialog({
                 const key = { accountId, memberId: action.member.id };
                 switch (action.type) {
                     case "name":
-                        await editName({
+                        affectedMember = await editName({
                             ...key,
                             displayName: String(data.get("displayName")).trim() || null,
                         }).unwrap();
                         break;
                     case "role":
-                        await editRole({ ...key, role }).unwrap();
+                        affectedMember = await editRole({ ...key, role }).unwrap();
                         break;
                     case "remove":
                         await remove(key).unwrap();
                         break;
                 }
             }
+            notify({
+                tone: "success",
+                message: t(`team.success.${action.type}`, {
+                    name: affectedMember?.effectiveDisplayName || affectedMember?.user.email || "",
+                }),
+            });
             onSuccess?.();
             onClose();
         } catch (failure) {

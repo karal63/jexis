@@ -224,6 +224,9 @@ describe("account Team", () => {
         await screen.findByRole("heading", { name: "J. Doe" });
         expect(nameBody).toEqual({ displayName: "J. Doe" });
         expect(screen.getByRole("button", { name: "Change role" })).toBeVisible();
+        const notices = within(await screen.findByRole("region", { name: "Notifications (F8)" }));
+        expect(notices.getByText("Jane at Acme was added to this account.")).toBeVisible();
+        expect(notices.getByText("Display name updated.")).toBeVisible();
     });
 
     it("changes a role from the row menu and confirms it when the row leaves the filter", async () => {
@@ -253,9 +256,13 @@ describe("account Team", () => {
         await user.selectOptions(within(dialog).getByRole("combobox", { name: "Role" }), "ADMIN");
         await user.click(within(dialog).getByRole("button", { name: "Save role" }));
 
-        expect(await screen.findByText("Role updated for Jane at Acme.")).toBeVisible();
+        const notices = within(await screen.findByRole("region", { name: "Notifications (F8)" }));
+        expect(await notices.findByText("Role updated for Jane at Acme.")).toBeVisible();
         await screen.findByText("No results match these filters.");
         expect(screen.queryByRole("link", { name: "Jane at Acme" })).toBeNull();
+        notices.getByRole("button", { name: "Dismiss notification" }).focus();
+        await user.keyboard("{Enter}");
+        expect(screen.queryByRole("region", { name: "Notifications (F8)" })).toBeNull();
     });
 
     it("lets an admin remove a member from the directory and protects the account owner", async () => {
@@ -292,13 +299,35 @@ describe("account Team", () => {
         const dialog = screen.getByRole("alertdialog", { name: "Remove member" });
         await user.click(within(dialog).getByRole("button", { name: "Remove member" }));
 
+        const notices = within(await screen.findByRole("region", { name: "Notifications (F8)" }));
         expect(
-            await screen.findByText("Jane at Acme was removed from this account."),
+            await notices.findByText("Jane at Acme was removed from this account."),
         ).toBeVisible();
         await waitFor(() =>
             expect(screen.queryByRole("link", { name: "Jane at Acme" })).toBeNull(),
         );
         expect(screen.getByRole("link", { name: "Account Owner" })).toBeVisible();
+    });
+
+    it("keeps the removal notification visible when returning from member details", async () => {
+        const user = userEvent.setup();
+        mount(appPath + "/members/m-1", teamGrant, (request, url) => {
+            if (url.pathname === memberPath) return json(member);
+            if (url.pathname === memberPath + "/cards") return page([]);
+            if (url.pathname === memberPath + "/remove" && request.method === "POST") {
+                return new Response(null, { status: 204 });
+            }
+            if (url.pathname === "/accounts/acme/members") return page([]);
+        });
+        await user.click(await screen.findByRole("button", { name: "Remove member" }));
+        const dialog = screen.getByRole("alertdialog", { name: "Remove member" });
+        await user.click(within(dialog).getByRole("button", { name: "Remove member" }));
+        await screen.findByRole("heading", { name: "Members" });
+
+        const notices = within(await screen.findByRole("region", { name: "Notifications (F8)" }));
+        expect(
+            await notices.findByText("Jane at Acme was removed from this account."),
+        ).toBeVisible();
     });
 
     it("keeps the member visible if removing them fails", async () => {
@@ -316,6 +345,7 @@ describe("account Team", () => {
         expect(await within(dialog).findByRole("alert")).toHaveTextContent(
             "Complete the pending replacement first.",
         );
+        expect(screen.queryByText("Jane at Acme was removed from this account.")).toBeNull();
         await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
         expect(screen.getByRole("heading", { name: "Jane at Acme" })).toBeVisible();
     });
