@@ -1,11 +1,10 @@
-import { UserRoundPlus } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
 import { ServerList } from "@/shared/ui/server-list";
 import { useServerList, type ListColumn } from "@/shared/lib/useServerList";
-import { MemberActionDialog } from "@/features/members/MemberActionDialog";
+import { MemberActionDialog, MemberActionIcon } from "@/features/members/MemberActionDialog";
 import { memberRoles, roleLabel } from "@/features/members/memberRoles";
 import { useAccountMembersQuery, type Member } from "@/features/members/membersApi";
 
@@ -70,7 +69,8 @@ export default function MembersPage() {
                     {t("team.members")}
                 </h1>
                 <Button onClick={() => setAdding(true)}>
-                    <UserRoundPlus size={17} aria-hidden="true" /> {t("team.action.add")}
+                    <MemberActionIcon type="add" />
+                    {t("team.action.add")}
                 </Button>
             </header>
             <ServerList

@@ -1,7 +1,11 @@
 import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
-import { MemberActionDialog, type MemberAction } from "@/features/members/MemberActionDialog";
+import {
+    MemberActionDialog,
+    MemberActionIcon,
+    type MemberAction,
+} from "@/features/members/MemberActionDialog";
 import { roleLabel } from "@/features/members/memberRoles";
 import { useAccountMemberQuery } from "@/features/members/membersApi";
 import { useAccountPermissions } from "@/features/accounts";
@@ -90,14 +94,17 @@ function MemberDetails({
                                 variant="secondary"
                                 onClick={() => setAction({ type: "name", member })}
                             >
+                                <MemberActionIcon type="name" />
                                 {t("team.action.name")}
                             </Button>
                             {!isOwner && can("account.members.roles.edit") && (
                                 <Button
                                     size="small"
-                                    variant="secondary"
+                                    variant="inverse"
+                                    className="text-brand-leaf"
                                     onClick={() => setAction({ type: "role", member })}
                                 >
+                                    <MemberActionIcon type="role" />
                                     {t("team.action.role")}
                                 </Button>
                             )}
@@ -105,8 +112,10 @@ function MemberDetails({
                                 <Button
                                     size="small"
                                     variant="secondary"
+                                    className="border-danger-line bg-danger-bg text-danger hover:border-danger hover:bg-danger-bg"
                                     onClick={() => setAction({ type: "remove", member })}
                                 >
+                                    <MemberActionIcon type="remove" />
                                     {t("team.action.remove")}
                                 </Button>
                             )}

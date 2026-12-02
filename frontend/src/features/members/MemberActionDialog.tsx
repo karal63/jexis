@@ -1,3 +1,4 @@
+import { Pencil, ShieldCheck, UserRoundMinus, UserRoundPlus } from "lucide-react";
 import { useState } from "react";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
@@ -16,6 +17,18 @@ import {
 import { assignableRoles, roleLabel } from "./memberRoles";
 
 export type MemberAction = { type: "add" } | { type: "name" | "role" | "remove"; member: Member };
+
+const actionIcons = {
+    add: UserRoundPlus,
+    name: Pencil,
+    role: ShieldCheck,
+    remove: UserRoundMinus,
+};
+
+export function MemberActionIcon({ type }: { type: MemberAction["type"] }) {
+    const Icon = actionIcons[type];
+    return <Icon size={16} className="shrink-0" aria-hidden="true" />;
+}
 
 export function MemberActionDialog({
     accountId,
@@ -152,10 +165,11 @@ export function MemberActionDialog({
                         disabled={pending}
                         className={
                             action.type === "remove"
-                                ? "bg-danger text-white hover:bg-danger/85"
+                                ? "bg-destructive text-card hover:bg-destructive/85"
                                 : undefined
                         }
                     >
+                        {!pending && <MemberActionIcon type={action.type} />}
                         {pending ? t("common.wait") : t(`team.confirm.${action.type}`)}
                     </Button>
                 </div>
