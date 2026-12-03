@@ -13,6 +13,7 @@ import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
 import com.jexis.jexis_backend.subscription.domain.exceptions.PendingSubscriptionOperationConflictException;
 import com.jexis.jexis_backend.subscription.infrastructure.PendingSubscriptionOperationRepository;
 import com.jexis.jexis_backend.subscription.infrastructure.SubscriptionRepository;
+import com.jexis.jexis_backend.user.application.useCases.GetUserUseCase;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,7 +27,7 @@ class SubscriptionOperationCommandsTest {
         SubscriptionRepository subscriptions = mock(SubscriptionRepository.class);
         LockAccountUseCase lockAccount = mock(LockAccountUseCase.class);
         SubscriptionOperationCommands commands = new SubscriptionOperationCommands(
-                operations, subscriptions, lockAccount);
+                operations, subscriptions, lockAccount, mock(GetUserUseCase.class));
         UUID accountId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
         UUID planId = UUID.randomUUID();
@@ -59,7 +60,7 @@ class SubscriptionOperationCommandsTest {
         SubscriptionRepository subscriptions = mock(SubscriptionRepository.class);
         LockAccountUseCase lockAccount = mock(LockAccountUseCase.class);
         SubscriptionOperationCommands commands = new SubscriptionOperationCommands(
-                operations, subscriptions, lockAccount);
+                operations, subscriptions, lockAccount, mock(GetUserUseCase.class));
         UUID accountId = UUID.randomUUID();
         PendingSubscriptionOperation pending = new PendingSubscriptionOperation();
         pending.setId(UUID.randomUUID());
@@ -80,7 +81,8 @@ class SubscriptionOperationCommandsTest {
     void incompletePaidSubscriptionCannotStartASecondCheckout() {
         var operations = mock(PendingSubscriptionOperationRepository.class);
         var subscriptions = mock(SubscriptionRepository.class);
-        var commands = new SubscriptionOperationCommands(operations, subscriptions, mock(LockAccountUseCase.class));
+        var commands = new SubscriptionOperationCommands(
+                operations, subscriptions, mock(LockAccountUseCase.class), mock(GetUserUseCase.class));
         UUID accountId = UUID.randomUUID();
         var existing = new Subscription();
         existing.setStatus(SubscriptionStatus.INCOMPLETE);

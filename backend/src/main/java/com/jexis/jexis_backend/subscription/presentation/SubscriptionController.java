@@ -26,6 +26,7 @@ import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionChangeType;
 import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
 import com.jexis.jexis_backend.subscription.domain.exceptions.PlansNotComparableException;
 import com.jexis.jexis_backend.subscription.domain.entities.SubscriptionEntitlement;
+import com.jexis.jexis_backend.user.application.dto.PaymentMethodResponseDto;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.data.domain.Page;
@@ -54,6 +55,7 @@ public class SubscriptionController {
     private final GetAccountBillingSubscriptionUseCase getAccountBillingSubscriptionUseCase;
     private final GetPublicPlansUseCase getPublicPlansUseCase;
     private final GetSubscriptionInvoicesUseCase getSubscriptionInvoicesUseCase;
+    private final GetSubscriptionPaymentMethodUseCase getSubscriptionPaymentMethodUseCase;
 
     @GetMapping("/admin/subscriptions")
     @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
@@ -103,6 +105,14 @@ public class SubscriptionController {
         createSubscriptionUseCase.execute(dto, user.id());
     }
 
+    @GetMapping("/subscriptions/{id}/payment-method")
+    @PreAuthorize("@subscriptionAuthorization.canView(authentication.principal.id(), #id)")
+    public ResponseEntity<PaymentMethodResponseDto> getPaymentMethod(@PathVariable UUID id) {
+        var subscription = getSubscriptionUseCase.execute(id);
+        var method = getSubscriptionPaymentMethodUseCase.execute(subscription);
+        return method == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(method);
+    }
+
     @PostMapping("/subscriptions/{id}/payment-method")
     @PreAuthorize("@subscriptionAuthorization.canUpdate(authentication.principal.id(), #id)")
     public void changePaymentMethod(@PathVariable UUID id, @Valid @RequestBody SetSubscriptionPaymentMethodDto dto, @AuthenticationPrincipal AuthUser user) {
@@ -137,14 +147,15 @@ public class SubscriptionController {
 
     @GetMapping("/accounts/{accountId}/active-subscription")
     @PreAuthorize("@subscriptionAuthorization.canViewActive(authentication.principal.id(), #accountId)")
-    public ResponseEntity<AccountSubscriptionPlanResponseDto> getAccountSubscription(@PathVariable UUID accountId) {
+    public ResponseEntity<AccountSubscriptionPlanResponseDto> getAccountSubscription(
+            @PathVariable UUID accountId, @AuthenticationPrincipal AuthUser user) {
         return getAccountBillingSubscriptionUseCase.execute(accountId)
-                .map(this::toAccountSubscriptionPlan)
+                .map(subscription -> toAccountSubscriptionPlan(subscription, user))
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
-    private AccountSubscriptionPlanResponseDto toAccountSubscriptionPlan(Subscription subscription) {
+    private AccountSubscriptionPlanResponseDto toAccountSubscriptionPlan(Subscription subscription, AuthUser user) {
         var plan = subscription.getPlan();
         var periodEnd = subscription.getCurrentPeriodEnd();
         var currentPrice = subscription.getPrice();
@@ -157,6 +168,10 @@ public class SubscriptionController {
                     .findLatestOpenInvoiceId(subscription.getId()).orElse(null);
             default -> null;
         };
+        boolean hasBillingCustomer = subscription.getStripeSubscriptionId() != null
+                && subscription.getUser() != null;
+        boolean canChangePaymentMethod = hasBillingCustomer && user != null
+                && user.id().equals(subscription.getUser().getId());
         return new AccountSubscriptionPlanResponseDto(
                 plan.getId(),
                 plan.getName(),
@@ -170,7 +185,8 @@ public class SubscriptionController {
                 currentPrice == null ? null : currentPrice.getId(),
                 currentPrice == null ? null : currentPrice.getInterval(),
                 changes.prices(),
-                payableInvoiceId
+                payableInvoiceId,
+                canChangePaymentMethod
         );
     }
 

@@ -1,13 +1,16 @@
-import { CalendarDays, LoaderCircle, ReceiptText } from "lucide-react";
+import { CalendarDays, CreditCard, LoaderCircle, ReceiptText } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { paymentMethodLabel } from "@/features/paymentMethods/paymentMethodLabel";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
+import { ChangeSubscriptionPaymentMethodDialog } from "./ChangeSubscriptionPaymentMethodDialog";
 import {
     useCancelSubscriptionMutation,
     usePaySubscriptionInvoiceMutation,
+    useSubscriptionPaymentMethodQuery,
     type AccountSubscriptionPlan,
 } from "./subscriptionsApi";
 
@@ -26,6 +29,11 @@ export function CurrentSubscription({
 }) {
     const { t, locale } = useI18n();
     const [action, setAction] = useState<BillingAction | null>(null);
+    const [changingMethod, setChangingMethod] = useState(false);
+    const [methodSaved, setMethodSaved] = useState(false);
+    const billingMethod = useSubscriptionPaymentMethodQuery(subscription.subscriptionId, {
+        refetchOnMountOrArgChange: true,
+    });
     const [cancelSubscription, cancellation] = useCancelSubscriptionMutation();
     const [payInvoice, payment] = usePaySubscriptionInvoiceMutation();
     const planTitle = useRef<HTMLHeadingElement>(null);
@@ -209,6 +217,61 @@ export function CurrentSubscription({
                         </>
                     )}
                 </div>
+            )}
+            {(billingMethod.currentData || subscription.canChangePaymentMethod) && (
+                <div className="flex w-full flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                    <div className="flex items-center gap-2.5">
+                        <CreditCard
+                            size={18}
+                            aria-hidden="true"
+                            className="text-muted-foreground"
+                        />
+                        <div>
+                            <p className="text-xs font-medium text-muted-foreground">
+                                {t("subscriptions.billingMethod")}
+                            </p>
+                            <p className="text-sm font-semibold">
+                                {billingMethod.currentData
+                                    ? paymentMethodLabel(billingMethod.currentData, t)
+                                    : t(
+                                          billingMethod.isLoading
+                                              ? "subscriptions.loadingMethod"
+                                              : "subscriptions.billingMethodUnavailable",
+                                      )}
+                            </p>
+                        </div>
+                    </div>
+                    {subscription.canChangePaymentMethod && (
+                        <Button
+                            size="small"
+                            variant="secondary"
+                            onClick={() => {
+                                setMethodSaved(false);
+                                setChangingMethod(true);
+                            }}
+                            disabled={billingMethod.isFetching}
+                        >
+                            {t("subscriptions.changeMethod")}
+                        </Button>
+                    )}
+                    {methodSaved && (
+                        <p role="status" className="w-full text-sm">
+                            {t("subscriptions.methodSaved")}
+                        </p>
+                    )}
+                </div>
+            )}
+            {changingMethod && subscription.canChangePaymentMethod && (
+                <ChangeSubscriptionPaymentMethodDialog
+                    accountId={accountId}
+                    subscriptionId={subscription.subscriptionId}
+                    currentMethodId={billingMethod.currentData?.id}
+                    onClose={() => setChangingMethod(false)}
+                    onSaved={() => {
+                        setChangingMethod(false);
+                        setMethodSaved(true);
+                    }}
+                />
             )}
             {action && (
                 <Dialog

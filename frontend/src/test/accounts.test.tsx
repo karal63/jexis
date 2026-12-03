@@ -268,6 +268,84 @@ describe("subscription plans", () => {
         ]);
     });
 
+    it.each([
+        ["link", "Stripe Link"],
+        ["amazon_pay", "Amazon Pay"],
+    ])(
+        "changes a paid subscription to %s and refreshes the billing summary",
+        async (type, label) => {
+            const firstCard = {
+                id: "pm_visa",
+                type: "card",
+                brand: "visa",
+                last4: "4242",
+                expMonth: "5",
+                expYear: "2029",
+            };
+            const wallet = { id: "pm_wallet", type, createdAt: "2026-12-03T19:00:00Z" };
+            let currentMethod: typeof firstCard | typeof wallet = firstCard;
+            const updates: unknown[] = [];
+            const growth = {
+                id: "growth",
+                name: "Growth",
+                code: "growth",
+                defaultPrice: {
+                    id: "growth-month",
+                    currency: "usd",
+                    unitAmount: 3900,
+                    interval: "month",
+                    intervalCount: 1,
+                },
+            };
+            vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+                const request = input as Request;
+                const { pathname } = new URL(request.url);
+                if (pathname.endsWith("/permissions")) return json(["account.settings.manage"]);
+                if (pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
+                if (pathname.endsWith("/plans")) return json([growth]);
+                if (pathname.endsWith("/me/payment-methods"))
+                    return json([firstCard, wallet, { id: "pm_blik", type: "blik" }]);
+                if (pathname.endsWith("/subscriptions/subscription-1/payment-method")) {
+                    if (request.method === "GET") return json(currentMethod);
+                    updates.push(await request.json());
+                    currentMethod = wallet;
+                    return new Response(null, { status: 204 });
+                }
+                if (pathname.endsWith("/accounts/account-1/active-subscription")) {
+                    return json({
+                        ...growth,
+                        subscriptionId: "subscription-1",
+                        status: "ACTIVE",
+                        canCancel: true,
+                        canChangePaymentMethod: true,
+                    });
+                }
+                return pathname.endsWith("/accounts/account-1") ? json(accounts[0]) : json({}, 404);
+            });
+
+            mount("/app/accounts/account-1/subscription");
+            const browser = userEvent.setup();
+            const summary = await screen.findByRole("region", { name: "Current plan" });
+            expect(await within(summary).findByText("Visa •••• 4242")).toBeInTheDocument();
+            await browser.click(
+                within(summary).getByRole("button", { name: "Change payment method" }),
+            );
+            const dialog = screen.getByRole("dialog", { name: "Change payment method" });
+            const select = await within(dialog).findByRole("combobox", {
+                name: "Saved payment method",
+            });
+            expect(within(select).queryByRole("option", { name: /Visa/ })).toBeNull();
+            expect(within(select).queryByRole("option", { name: /BLIK/ })).toBeNull();
+            await browser.selectOptions(select, "pm_wallet");
+            expect(updates).toEqual([]);
+            await browser.click(
+                within(dialog).getByRole("button", { name: "Save payment method" }),
+            );
+            expect(await within(summary).findByText(label)).toBeInTheDocument();
+            expect(updates).toEqual([{ paymentMethodId: "pm_wallet" }]);
+        },
+    );
+
     it("retries the outstanding invoice and restores cancellation after payment confirmation", async () => {
         let attempts = 0;
         let confirmed = false;

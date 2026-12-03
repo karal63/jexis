@@ -10,16 +10,12 @@ import com.jexis.jexis_backend.plan.domain.entities.Price;
 import com.jexis.jexis_backend.plan.domain.exceptions.PlanNotPublishedException;
 import com.jexis.jexis_backend.plan.domain.exceptions.PlanRequiresContactException;
 import com.jexis.jexis_backend.plan.domain.exceptions.PriceNotFoundException;
-import com.jexis.jexis_backend.stripe.application.useCases.CreateStripeCustomerUseCase;
 import com.jexis.jexis_backend.stripe.application.useCases.subscription.CreateStripeCheckoutUseCase;
 import com.jexis.jexis_backend.subscription.application.dto.CreateCheckoutDto;
 import com.jexis.jexis_backend.subscription.application.dto.CreateCheckoutResult;
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
 import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionOperationType;
-import com.jexis.jexis_backend.user.application.useCases.GetUserUseCase;
-import com.jexis.jexis_backend.user.domain.entities.User;
-import com.jexis.jexis_backend.user.infrastructure.UserRepository;
-import com.stripe.model.Customer;
+import com.jexis.jexis_backend.user.application.useCases.GetOrCreateStripeCustomerUseCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -32,9 +28,7 @@ public class CreateCheckoutUseCase {
     private final GetPlanUseCase getPlanUseCase;
     private final GetPlanPriceUseCase getPlanPriceUseCase;
     private final GetAccountUseCase getAccountUseCase;
-    private final CreateStripeCustomerUseCase createStripeCustomerUseCase;
-    private final GetUserUseCase getUserUseCase;
-    private final UserRepository userRepository;
+    private final GetOrCreateStripeCustomerUseCase getOrCreateStripeCustomerUseCase;
     private final HandleExistingSubscriptionUseCase handleExistingSubscriptionUseCase;
     private final SubscriptionOperationCommands subscriptionOperationCommands;
 
@@ -71,21 +65,12 @@ public class CreateCheckoutUseCase {
             if (operation.getCheckoutUrl() != null) {
                 return CreateCheckoutResult.checkoutCreated(operation.getCheckoutUrl());
             }
-            User user = getUserUseCase.execute(userId);
-
-            if (user.getStripeCustomerId() == null) {
-                Customer customer = createStripeCustomerUseCase.execute(
-                        user, "subscription-customer-" + operation.getId());
-                user.setStripeCustomerId(customer.getId());
-                userRepository.save(user);
-            }
-
             String checkoutUrl = createStripeCheckoutUseCase.execute(
                     plan.getId(),
                     price.getStripePriceId(),
                     userId,
                     account.getId(),
-                    user.getStripeCustomerId(),
+                    getOrCreateStripeCustomerUseCase.execute(userId),
                     "subscription-checkout-" + operation.getId()
             );
             subscriptionOperationCommands.completeCheckout(operation.getId(), checkoutUrl);

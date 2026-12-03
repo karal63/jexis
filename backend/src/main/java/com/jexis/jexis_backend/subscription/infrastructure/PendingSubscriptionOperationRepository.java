@@ -8,4 +8,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface PendingSubscriptionOperationRepository
         extends JpaRepository<PendingSubscriptionOperation, UUID> {
     Optional<PendingSubscriptionOperation> findByAccountId(UUID accountId);
+    boolean existsByUserIdAndPaymentMethodIdAndStripeSubscriptionIdIsNull(UUID userId, String paymentMethodId);
 }

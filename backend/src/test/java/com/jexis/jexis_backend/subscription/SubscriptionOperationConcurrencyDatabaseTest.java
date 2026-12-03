@@ -11,7 +11,9 @@ import com.jexis.jexis_backend.subscription.application.useCases.SubscriptionOpe
 import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionOperationType;
 import com.jexis.jexis_backend.subscription.infrastructure.PendingSubscriptionOperationRepository;
 import com.jexis.jexis_backend.subscription.infrastructure.SubscriptionRepository;
+import com.jexis.jexis_backend.user.application.useCases.GetUserUseCase;
 import com.jexis.jexis_backend.user.domain.entities.User;
+import com.jexis.jexis_backend.user.infrastructure.UserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceContext;
@@ -48,9 +50,10 @@ class SubscriptionOperationConcurrencyDatabaseTest {
     @EnableJpaRepositories(basePackageClasses = {
             AccountRepository.class,
             SubscriptionRepository.class,
-            PendingSubscriptionOperationRepository.class
+            PendingSubscriptionOperationRepository.class,
+            UserRepository.class
     })
-    @Import({LockAccountUseCase.class, SubscriptionOperationCommands.class})
+    @Import({LockAccountUseCase.class, GetUserUseCase.class, SubscriptionOperationCommands.class})
     static class Config {
         @Bean
         DataSource dataSource() {
@@ -129,5 +132,13 @@ class SubscriptionOperationConcurrencyDatabaseTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void directReservationIsVisibleToCardRemoval() {
+        commands.prepare(accountId, userId, planId, SubscriptionOperationType.DIRECT, "pm_reserved");
+
+        assertThat(operations.existsByUserIdAndPaymentMethodIdAndStripeSubscriptionIdIsNull(userId, "pm_reserved"))
+                .isTrue();
     }
 }

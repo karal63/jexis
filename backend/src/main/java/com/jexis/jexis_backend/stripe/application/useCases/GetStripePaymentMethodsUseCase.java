@@ -3,7 +3,9 @@ package com.jexis.jexis_backend.stripe.application.useCases;
 import com.stripe.StripeClient;
 import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentMethod;
-import com.stripe.model.StripeCollection;
+import com.stripe.param.CustomerPaymentMethodListParams;
+import java.util.List;
+import java.util.stream.StreamSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -12,9 +14,13 @@ import org.springframework.stereotype.Service;
 public class GetStripePaymentMethodsUseCase {
     private final StripeClient client;
 
-    public StripeCollection<PaymentMethod> execute(String customerId) {
+    public List<PaymentMethod> execute(String customerId) {
         try {
-            return client.v1().customers().paymentMethods().list(customerId);
+            var params = CustomerPaymentMethodListParams.builder()
+                    .setLimit(100L)
+                    .build();
+            var methods = client.v1().customers().paymentMethods().list(customerId, params);
+            return StreamSupport.stream(methods.autoPagingIterable().spliterator(), false).toList();
         } catch (StripeException e) {
             throw new RuntimeException("Failed to retrieve payment methods", e);
         }

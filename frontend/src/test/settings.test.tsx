@@ -22,12 +22,12 @@ const accountUser = {
     updatedAt: "",
 };
 
-function mount(user = accountUser) {
+function mount(user = accountUser, path = "/app/settings") {
     const store = createAppStore();
     store.dispatch(sessionReceived(user));
     render(
         <Provider store={store}>
-            <MemoryRouter initialEntries={["/app/settings"]}>
+            <MemoryRouter initialEntries={[path]}>
                 <App />
             </MemoryRouter>
         </Provider>,
@@ -111,7 +111,7 @@ describe("settings", () => {
         expect(profile).toHaveAttribute("aria-selected", "true");
         expect(screen.getByRole("heading", { name: "Personal info" })).toBeInTheDocument();
         expect(screen.queryByRole("heading", { name: "Preferences" })).not.toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Billing" })).toBeDisabled();
+        expect(screen.getByRole("tab", { name: "Billing" })).toBeEnabled();
         expect(screen.getByRole("button", { name: "Sessions" })).toBeDisabled();
 
         await browser.click(appearance);
@@ -123,6 +123,98 @@ describe("settings", () => {
         expect(screen.getByRole("heading", { name: "Change password" })).toBeInTheDocument();
         await browser.keyboard("{Home}");
         expect(profile).toHaveAttribute("aria-selected", "true");
+    });
+
+    it("opens Billing directly and refreshes the saved cards after a confirmed removal", async () => {
+        let removalAllowed = false;
+        let removed = false;
+        const card = {
+            id: "pm_saved",
+            type: "card",
+            brand: "visa",
+            last4: "4242",
+            expMonth: "5",
+            expYear: "2029",
+        };
+        const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            const request = input as Request;
+            if (request.url.endsWith("/me/payment-methods"))
+                return Response.json(removed ? [] : [card]);
+            if (
+                request.url.endsWith("/me/payment-methods/pm_saved") &&
+                request.method === "DELETE"
+            ) {
+                if (!removalAllowed)
+                    return Response.json({ code: "PAYMENT_METHOD_IN_USE" }, { status: 409 });
+                removed = true;
+                return new Response(null, { status: 204 });
+            }
+            return new Response(null, { status: 404 });
+        });
+        mount(accountUser, "/app/settings?tab=billing");
+        const browser = userEvent.setup();
+
+        expect(await screen.findByRole("heading", { name: "Payment methods" })).toBeInTheDocument();
+        expect(screen.getByRole("tab", { name: "Billing" })).toHaveAttribute(
+            "aria-selected",
+            "true",
+        );
+        expect(await screen.findByText("Expires 05/2029")).toBeInTheDocument();
+        await browser.click(screen.getByRole("button", { name: "Remove Visa •••• 4242" }));
+        const dialog = screen.getByRole("alertdialog", { name: "Remove this payment method?" });
+        expect(fetch).toHaveBeenCalledTimes(1);
+        const confirm = within(dialog).getByRole("button", { name: "Remove" });
+        await browser.click(confirm);
+        expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+            "still used for billing",
+        );
+        expect(screen.getByText("Visa •••• 4242")).toBeInTheDocument();
+
+        removalAllowed = true;
+        await browser.click(confirm);
+        expect(await screen.findByText("You have no saved payment methods.")).toBeInTheDocument();
+        expect(screen.getByText("Payment method removed.")).toBeInTheDocument();
+    });
+
+    it("shows direct cards, wallets, bank accounts, and unknown Stripe payment method types", async () => {
+        vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+            (input as Request).url.endsWith("/me/payment-methods")
+                ? Response.json([
+                      { id: "pm_link", type: "link", createdAt: "2026-12-03T19:00:00Z" },
+                      { id: "pm_amazon", type: "amazon_pay", createdAt: "2026-12-03T19:01:00Z" },
+                      { id: "pm_bank", type: "sepa_debit", createdAt: "2026-12-03T19:02:00Z" },
+                      { id: "pm_future", type: "future_wallet", createdAt: "2026-12-03T19:03:00Z" },
+                      {
+                          id: "pm_google",
+                          type: "card",
+                          walletType: "google_pay",
+                          brand: "visa",
+                          last4: "4242",
+                          expMonth: "6",
+                          expYear: "2030",
+                      },
+                      {
+                          id: "pm_card",
+                          type: "card",
+                          brand: "mastercard",
+                          last4: "4444",
+                          expMonth: "6",
+                          expYear: "2030",
+                      },
+                  ])
+                : new Response(null, { status: 404 }),
+        );
+        mount(accountUser, "/app/settings?tab=billing");
+
+        const wallet = (await screen.findByText("Stripe Link")).closest("li")!;
+        expect(within(wallet).getByText(/^Added /)).toBeInTheDocument();
+        expect(within(wallet).getByRole("button", { name: "Remove Stripe Link" })).toBeEnabled();
+        expect(within(wallet).queryByText(/Expires|Mastercard/)).toBeNull();
+        expect(screen.getByRole("button", { name: "Remove Amazon Pay" })).toBeEnabled();
+        expect(screen.getByText("SEPA Direct Debit")).toBeInTheDocument();
+        expect(screen.getByText("Future Wallet")).toBeInTheDocument();
+        expect(screen.getByText("Google Pay · Visa •••• 4242")).toBeInTheDocument();
+        expect(screen.getByText("Mastercard •••• 4444")).toBeInTheDocument();
     });
 
     it("navigates in rendered tab order with wraparound", async () => {

@@ -93,6 +93,8 @@ export const baseApi = createApi({
         "AccountPermissions",
         "AccountMembers",
         "AccountSubscription",
+        "SubscriptionPaymentMethod",
+        "PaymentMethods",
     ],
     endpoints: () => ({}),
 });

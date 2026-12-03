@@ -1,7 +1,6 @@
 package com.jexis.jexis_backend.user.application.useCases;
 
 import com.jexis.jexis_backend.stripe.application.useCases.GetStripePaymentMethodUseCase;
-import com.jexis.jexis_backend.user.application.dto.PaymentMethodResponseDto;
 import com.stripe.model.PaymentMethod;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -13,5 +12,10 @@ public class GetPaymentMethodUseCase {
 
     public PaymentMethod execute(String customerId, String paymentMethodId) {
         return getStripePaymentMethodUseCase.execute(customerId, paymentMethodId);
+    }
+
+    public static boolean isSupportedForSubscription(PaymentMethod method) {
+        return method != null && (method.getCard() != null
+                || "link".equals(method.getType()) || "amazon_pay".equals(method.getType()));
     }
 }

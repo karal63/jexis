@@ -19,6 +19,7 @@ public record AccountSubscriptionPlanResponseDto(
         UUID priceId,
         String priceInterval,
         Map<UUID, SubscriptionChangeType> priceChanges,
-        UUID payableInvoiceId
+        UUID payableInvoiceId,
+        boolean canChangePaymentMethod
 ) {
 }

@@ -1,4 +1,5 @@
 import { baseApi } from "@/shared/api/baseApi";
+import type { SavedPaymentMethod } from "@/features/paymentMethods/paymentMethodsApi";
 
 export interface PlanPrice {
     id?: string;
@@ -34,6 +35,7 @@ export interface AccountSubscriptionPlan {
     priceInterval?: PlanPrice["interval"] | null;
     priceChanges?: Partial<Record<string, PlanChange>>;
     payableInvoiceId?: string | null;
+    canChangePaymentMethod?: boolean;
 }
 
 const subscriptionsApi = baseApi.injectEndpoints({
@@ -76,6 +78,24 @@ const subscriptionsApi = baseApi.injectEndpoints({
                 return error.status === 403 ? [{ type: "AccountPermissions", id: accountId }] : [];
             },
         }),
+        subscriptionPaymentMethod: builder.query<SavedPaymentMethod | null, string>({
+            query: (id) => ({ url: `/subscriptions/${id}/payment-method`, cache: "no-store" }),
+            providesTags: (_result, _error, id) => [{ type: "SubscriptionPaymentMethod", id }],
+        }),
+        changeSubscriptionPaymentMethod: builder.mutation<
+            void,
+            { accountId: string; subscriptionId: string; paymentMethodId: string }
+        >({
+            query: ({ subscriptionId, paymentMethodId }) => ({
+                url: `/subscriptions/${subscriptionId}/payment-method`,
+                method: "POST",
+                body: { paymentMethodId },
+            }),
+            invalidatesTags: (_result, error, { accountId, subscriptionId }) => {
+                if (!error) return [{ type: "SubscriptionPaymentMethod", id: subscriptionId }];
+                return error.status === 403 ? [{ type: "AccountPermissions", id: accountId }] : [];
+            },
+        }),
         paySubscriptionInvoice: builder.mutation<void, { accountId: string; invoiceId: string }>({
             query: ({ invoiceId }) => ({
                 url: `/invoices/pay/${invoiceId}`,
@@ -94,5 +114,7 @@ export const {
     useAccountSubscriptionPlanQuery,
     useStartSubscriptionCheckoutMutation,
     useCancelSubscriptionMutation,
+    useSubscriptionPaymentMethodQuery,
+    useChangeSubscriptionPaymentMethodMutation,
     usePaySubscriptionInvoiceMutation,
 } = subscriptionsApi;
