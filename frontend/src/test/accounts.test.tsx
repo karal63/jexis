@@ -182,10 +182,10 @@ describe("subscription plans", () => {
             ).toBeDisabled();
             expect(within(planCards[1]).getByText("$19.00")).toBeInTheDocument();
             expect(
-                within(planCards[1]).getByRole("button", { name: "Choose Starter" }),
+                within(planCards[1]).getByRole("button", { name: "Upgrade to Starter" }),
             ).toBeEnabled();
             expect(
-                within(planCards[2]).getByRole("button", { name: "Choose Growth" }),
+                within(planCards[2]).getByRole("button", { name: "Upgrade to Growth" }),
             ).toBeEnabled();
             expect(within(planCards[3]).getByText("Custom pricing")).toBeInTheDocument();
 
@@ -237,22 +237,22 @@ describe("subscription plans", () => {
 
         mount("/app/accounts/account-2/subscription");
         const browser = userEvent.setup();
-        await browser.click(await screen.findByRole("button", { name: "Choose Growth" }));
+        await browser.click(await screen.findByRole("button", { name: "Upgrade to Growth" }));
         expect(await screen.findByRole("alert")).toHaveTextContent(
             "A subscription change is already in progress.",
         );
-        await browser.click(screen.getByRole("button", { name: "Choose Growth" }));
+        await browser.click(screen.getByRole("button", { name: "Upgrade to Growth" }));
         expect(
             await screen.findByRole("heading", { name: "Subscription", level: 1 }),
         ).toBeInTheDocument();
-        expect(screen.getByRole("heading", { name: "Growth" })).toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: "Growth", level: 2 })).toBeInTheDocument();
         expect(posted).toEqual([
             { accountId: "account-2", planId: "growth" },
             { accountId: "account-2", planId: "growth" },
         ]);
     });
 
-    it("shows account-specific renewal details and schedules cancellation only after confirmation", async () => {
+    it("shows the paid plan above the catalog and confirms billing changes for the selected account", async () => {
         const periodEnd = "2027-01-15T12:00:00Z";
         const paid = {
             id: "growth",
@@ -261,13 +261,38 @@ describe("subscription plans", () => {
             subscriptionId: "subscription-2",
             status: "ACTIVE",
             currentPeriodEnd: periodEnd,
+            planChanges: { starter: "DOWNGRADE", scale: "UPGRADE" },
         };
+        const catalogPlan = (id: string, name: string, unitAmount: number) => ({
+            id,
+            name,
+            code: id,
+            defaultPrice: { currency: "usd", unitAmount, interval: "month", intervalCount: 1 },
+        });
+        const postedChanges: unknown[] = [];
         let scheduled = false;
         const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
             const request = input as Request;
             const { pathname } = new URL(request.url);
             if (pathname.endsWith("/permissions")) return json(["account.settings.manage"]);
             if (pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
+            if (pathname.endsWith("/plans"))
+                return json([
+                    {
+                        id: "enterprise",
+                        name: "Enterprise",
+                        code: "enterprise",
+                        defaultPrice: null,
+                    },
+                    catalogPlan("growth", "Growth", 3900),
+                    catalogPlan("free", "Free", 0),
+                    catalogPlan("starter", "Starter", 1900),
+                    catalogPlan("scale", "Scale", 5900),
+                ]);
+            if (pathname.endsWith("/subscriptions/checkout") && request.method === "POST") {
+                postedChanges.push(await request.json());
+                return new Response(null, { status: 204 });
+            }
             if (pathname.endsWith("/accounts/me"))
                 return json({ items: accounts, totalItems: 2, totalPages: 1 });
             if (pathname.endsWith("/accounts/account-1/subscription-plan"))
@@ -279,6 +304,7 @@ describe("subscription plans", () => {
                     subscriptionId: "subscription-1",
                     currentPeriodEnd: null,
                     canCancel: true,
+                    planChanges: { growth: "UPGRADE", scale: "UPGRADE" },
                 });
             if (pathname.endsWith("/accounts/account-2/subscription-plan"))
                 return json({ ...paid, cancelAtPeriodEnd: scheduled, canCancel: !scheduled });
@@ -295,24 +321,50 @@ describe("subscription plans", () => {
 
         mount("/app/accounts/account-1/subscription");
         const browser = userEvent.setup();
-        await screen.findByRole("heading", { name: "Starter" });
+        await screen.findByRole("heading", { name: "Starter", level: 2 });
         expect(screen.queryByText("Next billing date")).not.toBeInTheDocument();
         await browser.click(screen.getByRole("button", { name: "Switch account" }));
         const switcher = screen.getByRole("dialog", { name: "Switch account" });
         await browser.click(await within(switcher).findByRole("link", { name: "West Works" }));
-        await screen.findByRole("heading", { name: "Growth" });
-        expect(screen.queryByRole("heading", { name: "Starter" })).not.toBeInTheDocument();
-        expect(screen.queryByRole("list", { name: "Available plans" })).not.toBeInTheDocument();
-        expect(fetch.mock.calls.some(([input]) => (input as Request).url.endsWith("/plans"))).toBe(
-            false,
+        const summary = await screen.findByRole("region", { name: "Current plan" });
+        expect(within(summary).getByRole("heading", { name: "Growth" })).toBeInTheDocument();
+        const plans = await screen.findByRole("list", { name: "Available plans" });
+        expect(
+            summary.compareDocumentPosition(plans) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        const cards = within(plans).getAllByRole("listitem");
+        expect(cards.map((card) => within(card).getByRole("heading").textContent)).toEqual([
+            "Free",
+            "Starter",
+            "Growth",
+            "Scale",
+            "Enterprise",
+        ]);
+        expect(within(cards[0]).getByRole("button", { name: "Unavailable" })).toBeDisabled();
+        expect(within(cards[2]).getByRole("button", { name: "Current plan" })).toBeDisabled();
+        expect(within(cards[3]).getByRole("button", { name: "Upgrade to Scale" })).toHaveClass(
+            "bg-brand-green",
         );
+        expect(within(cards[4]).getByRole("button", { name: "Contact sales" })).toBeEnabled();
         expect(screen.getByText("Next billing date")).toBeInTheDocument();
         const dateLabel = new Intl.DateTimeFormat("en", { dateStyle: "long" }).format(
             new Date(periodEnd),
         );
         expect(screen.getByText(dateLabel)).toHaveAttribute("datetime", periodEnd);
 
+        const downgrade = within(plans).getByRole("button", { name: "Downgrade to Starter" });
+        expect(downgrade).toHaveClass("bg-transparent");
+        await browser.click(downgrade);
+        const planChange = screen.getByRole("dialog", { name: "Switch to Starter?" });
+        await browser.click(within(planChange).getByRole("button", { name: "Keep current plan" }));
+        expect(postedChanges).toEqual([]);
+        await browser.click(downgrade);
+        await browser.click(screen.getByRole("button", { name: "Confirm plan change" }));
+        expect(await screen.findByText("Your plan change was submitted.")).toBeInTheDocument();
+        expect(postedChanges).toEqual([{ accountId: "account-2", planId: "starter" }]);
+
         const cancel = screen.getByRole("button", { name: "Cancel subscription" });
+        await waitFor(() => expect(cancel).toBeEnabled());
         await browser.click(cancel);
         const confirmation = screen.getByRole("alertdialog", { name: "Cancel this subscription?" });
         await browser.click(
@@ -334,7 +386,7 @@ describe("subscription plans", () => {
                 fetch.mock.calls.filter(([input]) =>
                     (input as Request).url.endsWith("/accounts/account-2/subscription-plan"),
                 ),
-            ).toHaveLength(2),
+            ).toHaveLength(3),
         );
     });
 });

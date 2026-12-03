@@ -21,6 +21,7 @@ export default function SubscriptionPlansPage() {
     const currentPlan = subscription.error ? undefined : subscription.currentData;
     const subscriptionError = subscription.error && getApiError(subscription.error, t);
     const noSubscription = subscriptionError?.code === "SUBSCRIPTION_NOT_FOUND";
+    const showCatalog = !!currentPlan || noSubscription;
     const paidSubscription = currentPlan?.code === "free" ? undefined : currentPlan;
     const name = account && (accountName(account) || t("accounts.untitled"));
     const checkout = search.get("checkout");
@@ -77,15 +78,17 @@ export default function SubscriptionPlansPage() {
                 </div>
             )}
 
-            {paidSubscription ? (
+            {paidSubscription && (
                 <CurrentSubscription
                     key={paidSubscription.subscriptionId}
                     accountId={accountId}
                     subscription={paidSubscription}
                     refreshing={subscription.isFetching}
                 />
-            ) : noSubscription || currentPlan ? (
-                <PlanCatalog accountId={accountId} />
+            )}
+
+            {showCatalog ? (
+                <PlanCatalog accountId={accountId} currentSubscription={paidSubscription} />
             ) : subscriptionError ? (
                 <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
                     <p role="alert" className="text-sm text-danger">

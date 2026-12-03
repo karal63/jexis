@@ -1,11 +1,14 @@
 package com.jexis.jexis_backend.subscription.presentation;
 
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
+import com.jexis.jexis_backend.plan.application.useCases.GetPublicPlansUseCase;
 import com.jexis.jexis_backend.subscription.application.dto.AccountSubscriptionPlanResponseDto;
 import com.jexis.jexis_backend.subscription.application.dto.SetSubscriptionPaymentMethodDto;
 import com.jexis.jexis_backend.subscription.application.dto.SubscriptionPageAdminResponseDto;
@@ -18,6 +21,8 @@ import com.jexis.jexis_backend.subscription.application.dto.CreateSubscriptionDt
 import com.jexis.jexis_backend.subscription.application.dto.SaveSubscriptionEntitlementDto;
 import com.jexis.jexis_backend.subscription.application.useCases.*;
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
+import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionChangeType;
+import com.jexis.jexis_backend.subscription.domain.exceptions.PlansNotComparableException;
 import com.jexis.jexis_backend.subscription.domain.exceptions.SubscriptionNotFoundException;
 import com.jexis.jexis_backend.subscription.domain.entities.SubscriptionEntitlement;
 import jakarta.validation.Valid;
@@ -46,6 +51,7 @@ public class SubscriptionController {
     private final DtoHelper dtoHelper;
     private final GetMySubscriptionsUseCase getMySubscriptionsUseCase;
     private final GetActiveAccountSubscriptionUseCase getActiveAccountSubscriptionUseCase;
+    private final GetPublicPlansUseCase getPublicPlansUseCase;
 
     @GetMapping("/admin/subscriptions")
     @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
@@ -153,8 +159,32 @@ public class SubscriptionController {
                 subscription.getStatus(),
                 periodEnd == null ? null : periodEnd.toInstant(ZoneOffset.UTC),
                 subscription.isCancelAtPeriodEnd(),
-                subscription.getStripeSubscriptionId() != null && !subscription.isCancelAtPeriodEnd()
+                subscription.getStripeSubscriptionId() != null && !subscription.isCancelAtPeriodEnd(),
+                getPlanChanges(subscription)
         );
+    }
+
+    private Map<UUID, SubscriptionChangeType> getPlanChanges(Subscription subscription) {
+        var current = subscription.getPlan();
+        if (subscription.getStripeSubscriptionId() == null || current.isFreePlan()) {
+            return Map.of();
+        }
+
+        Map<UUID, SubscriptionChangeType> changes = new HashMap<>();
+        for (var candidate : getPublicPlansUseCase.execute()) {
+            var price = candidate.getDefaultPrice();
+            if (candidate.getId().equals(current.getId()) || candidate.isFreePlan()
+                    || candidate.isEnterprisePlan() || price == null || !price.isActive()
+                    || price.getStripePriceId() == null) {
+                continue;
+            }
+            try {
+                changes.put(candidate.getId(), subscription.determineChange(candidate));
+            } catch (PlansNotComparableException ignored) {
+                // This plan has no checkout action for the current subscription.
+            }
+        }
+        return changes;
     }
 
     private Subscription requireAccountSubscription(UUID accountId) {

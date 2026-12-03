@@ -32,6 +32,8 @@ export function CurrentSubscription({
         periodEnd && !Number.isNaN(periodEnd.getTime())
             ? new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(periodEnd)
             : null;
+    const showBillingDate = periodEndLabel && (endsThisPeriod || hasRenewal);
+    const canCancel = subscription.canCancel && !endsThisPeriod;
 
     useEffect(() => {
         if (isSuccess && !confirming) planTitle.current?.focus();
@@ -57,67 +59,81 @@ export function CurrentSubscription({
     }
 
     return (
-        <section className="max-w-3xl overflow-hidden rounded-2xl border bg-card shadow-sm">
-            <div className="border-b bg-linear-to-br from-brand-leaf/10 via-card to-card px-6 py-7 sm:px-8 sm:py-9">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                    <span className="grid size-12 place-items-center rounded-xl border border-brand-leaf/20 bg-card text-brand-leaf">
-                        <ReceiptText aria-hidden="true" size={23} strokeWidth={1.7} />
-                    </span>
-                    <span
-                        role="status"
-                        className={cn(
-                            "rounded-full px-3 py-1 text-xs font-semibold",
-                            endsThisPeriod
-                                ? "bg-secondary text-secondary-foreground"
-                                : "bg-brand-leaf/12 text-brand-leaf",
-                        )}
-                    >
-                        {t(
-                            endsThisPeriod
-                                ? "subscriptions.cancellationScheduled"
-                                : `subscriptions.status.${subscription.status}`,
-                        )}
-                    </span>
+        <section
+            aria-label={t("subscriptions.currentPlan")}
+            className="flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-4 rounded-xl border bg-card px-4 py-4 shadow-sm sm:px-6"
+        >
+            <div className="flex min-w-0 items-center gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-brand-leaf/20 bg-card text-brand-leaf">
+                    <ReceiptText aria-hidden="true" size={20} strokeWidth={1.7} />
+                </span>
+                <div className="min-w-0">
+                    <p className="text-xs font-medium text-muted-foreground">
+                        {t("subscriptions.currentPlan")}
+                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <h2
+                            ref={planTitle}
+                            tabIndex={-1}
+                            className="wrap-anywhere font-display text-xl leading-tight font-bold tracking-tight outline-none"
+                        >
+                            {subscription.name}
+                        </h2>
+                        <span
+                            role="status"
+                            className={cn(
+                                "rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                                endsThisPeriod
+                                    ? "bg-secondary text-secondary-foreground"
+                                    : "bg-brand-leaf/12 text-brand-leaf",
+                            )}
+                        >
+                            {t(
+                                endsThisPeriod
+                                    ? "subscriptions.cancellationScheduled"
+                                    : `subscriptions.status.${subscription.status}`,
+                            )}
+                        </span>
+                    </div>
                 </div>
-                <p className="mt-6 text-sm font-medium text-muted-foreground">
-                    {t("subscriptions.currentPlan")}
-                </p>
-                <h2
-                    ref={planTitle}
-                    tabIndex={-1}
-                    className="mt-1 wrap-anywhere font-display text-4xl font-extrabold tracking-[-.055em] outline-none"
-                >
-                    {subscription.name}
-                </h2>
             </div>
-            {periodEndLabel && (endsThisPeriod || hasRenewal) && (
-                <dl className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 px-6 py-5 sm:px-8">
-                    <dt className="flex items-center gap-2.5 text-sm font-medium text-muted-foreground">
-                        <CalendarDays aria-hidden="true" size={17} className="text-brand-leaf" />
-                        {t(
-                            endsThisPeriod
-                                ? "subscriptions.endsOn"
-                                : "subscriptions.nextBillingDate",
-                        )}
-                    </dt>
-                    <dd className="text-sm font-semibold">
-                        <time dateTime={subscription.currentPeriodEnd ?? undefined}>
-                            {periodEndLabel}
-                        </time>
-                    </dd>
-                </dl>
-            )}
-            {subscription.canCancel && !endsThisPeriod && (
-                <div className="flex justify-start border-t px-6 py-4 sm:px-8">
-                    <Button
-                        variant="secondary"
-                        aria-haspopup="dialog"
-                        className="border-danger-line text-danger hover:bg-danger-bg"
-                        disabled={refreshing}
-                        onClick={() => setConfirming(true)}
-                    >
-                        {t("subscriptions.cancel")}
-                    </Button>
+            {(showBillingDate || canCancel) && (
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+                    {showBillingDate && (
+                        <div className="flex items-center gap-2.5">
+                            <CalendarDays
+                                aria-hidden="true"
+                                size={17}
+                                className="shrink-0 text-brand-leaf"
+                            />
+                            <dl>
+                                <dt className="text-xs font-medium text-muted-foreground">
+                                    {t(
+                                        endsThisPeriod
+                                            ? "subscriptions.endsOn"
+                                            : "subscriptions.nextBillingDate",
+                                    )}
+                                </dt>
+                                <dd className="text-sm font-semibold">
+                                    <time dateTime={subscription.currentPeriodEnd ?? undefined}>
+                                        {periodEndLabel}
+                                    </time>
+                                </dd>
+                            </dl>
+                        </div>
+                    )}
+                    {canCancel && (
+                        <Button
+                            size="small"
+                            variant="secondary"
+                            aria-haspopup="dialog"
+                            className="border-danger-line text-danger hover:bg-danger-bg"
+                            disabled={refreshing}
+                            onClick={() => setConfirming(true)}
+                        >
+                            {t("subscriptions.cancel")}
+                        </Button>
+                    )}
                 </div>
             )}
             {confirming && (

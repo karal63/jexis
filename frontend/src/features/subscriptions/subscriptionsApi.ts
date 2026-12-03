@@ -25,6 +25,7 @@ export interface AccountSubscriptionPlan {
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
     canCancel: boolean;
+    planChanges: Partial<Record<string, "UPGRADE" | "DOWNGRADE">>;
 }
 
 const subscriptionsApi = baseApi.injectEndpoints({

@@ -9,6 +9,7 @@ import { Dialog } from "@/shared/ui/dialog";
 import {
     useStartSubscriptionCheckoutMutation,
     useSubscriptionPlansQuery,
+    type AccountSubscriptionPlan,
     type PlanPrice,
     type SubscriptionPlan,
 } from "./subscriptionsApi";
@@ -53,9 +54,16 @@ function sortedCatalog(plans: SubscriptionPlan[], locale: string) {
         );
 }
 
-export function PlanCatalog({ accountId }: { accountId: string }) {
+export function PlanCatalog({
+    accountId,
+    currentSubscription,
+}: {
+    accountId: string;
+    currentSubscription?: AccountSubscriptionPlan;
+}) {
     const { t, locale } = useI18n();
     const [contactOpen, setContactOpen] = useState(false);
+    const [planToConfirm, setPlanToConfirm] = useState<SubscriptionPlan | null>(null);
     const catalog = useSubscriptionPlansQuery(undefined, { refetchOnMountOrArgChange: true });
     const [startCheckout, checkout] = useStartSubscriptionCheckoutMutation();
     const checkoutUrl =
@@ -63,10 +71,33 @@ export function PlanCatalog({ accountId }: { accountId: string }) {
             ? new URL(checkout.data)
             : null;
     const redirectUrl = checkoutUrl?.protocol === "https:" ? checkoutUrl.href : null;
+    const checkoutError = checkout.error && getApiError(checkout.error, t).message;
+    const PlanHeading = currentSubscription ? "h3" : "h2";
 
     useEffect(() => {
         if (redirectUrl) window.location.assign(redirectUrl);
     }, [redirectUrl]);
+
+    function choosePlan(plan: SubscriptionPlan) {
+        if (currentSubscription) {
+            checkout.reset();
+            setPlanToConfirm(plan);
+        } else {
+            void startCheckout({ accountId, planId: plan.id });
+        }
+    }
+
+    function dismissPlanChange() {
+        if (checkout.isLoading) return;
+        checkout.reset();
+        setPlanToConfirm(null);
+    }
+
+    async function confirmPlanChange() {
+        if (!planToConfirm || checkout.isLoading) return;
+        const result = await startCheckout({ accountId, planId: planToConfirm.id });
+        if ("data" in result) setPlanToConfirm(null);
+    }
 
     if (catalog.error) {
         return (
@@ -98,13 +129,18 @@ export function PlanCatalog({ accountId }: { accountId: string }) {
     }
 
     return (
-        <>
-            {checkout.error && (
+        <section className="space-y-4">
+            {currentSubscription && (
+                <h2 className="font-display text-xl font-bold tracking-tight">
+                    {t("subscriptions.availablePlans")}
+                </h2>
+            )}
+            {checkoutError && !planToConfirm && (
                 <p
                     role="alert"
                     className="rounded-xl border border-danger-line bg-danger-bg p-4 text-sm text-danger"
                 >
-                    {getApiError(checkout.error, t).message}
+                    {checkoutError}
                 </p>
             )}
             {checkout.isSuccess && checkout.data === null && (
@@ -142,9 +178,9 @@ export function PlanCatalog({ accountId }: { accountId: string }) {
                                         <Building2 aria-hidden="true" size={22} strokeWidth={1.7} />
                                     </span>
                                     <div className="min-w-0 space-y-2">
-                                        <h2 className="wrap-anywhere font-display text-2xl font-extrabold tracking-tight">
+                                        <PlanHeading className="wrap-anywhere font-display text-2xl font-extrabold tracking-tight">
                                             {plan.name}
-                                        </h2>
+                                        </PlanHeading>
                                         <p className="text-sm font-semibold text-brand-lime">
                                             {t("subscriptions.customPrice")}
                                         </p>
@@ -169,7 +205,17 @@ export function PlanCatalog({ accountId }: { accountId: string }) {
                     }
 
                     const free = plan.code === "free";
-                    const available = !!plan.defaultPrice && plan.defaultPrice.active !== false;
+                    const isCurrent = currentSubscription
+                        ? plan.id === currentSubscription.id
+                        : free;
+                    const change = currentSubscription
+                        ? currentSubscription.planChanges?.[plan.id]
+                        : "UPGRADE";
+                    const available =
+                        !free &&
+                        !!plan.defaultPrice &&
+                        plan.defaultPrice.active !== false &&
+                        change !== undefined;
                     const openingCheckout =
                         checkout.isLoading && checkout.originalArgs?.planId === plan.id;
                     const PlanIcon = free ? Sprout : Layers3;
@@ -178,28 +224,28 @@ export function PlanCatalog({ accountId }: { accountId: string }) {
                             key={plan.id}
                             className={cn(
                                 "flex min-w-0 flex-[1_1_16rem] flex-col overflow-hidden rounded-2xl border bg-card shadow-sm",
-                                free && "border-brand-leaf/50",
+                                isCurrent && "border-brand-leaf/50",
                             )}
                         >
                             <div
                                 className={cn(
                                     "flex-1 p-6",
-                                    free && "bg-linear-to-br from-brand-leaf/10 to-card",
+                                    isCurrent && "bg-linear-to-br from-brand-leaf/10 to-card",
                                 )}
                             >
                                 <span
                                     className={cn(
                                         "grid size-11 shrink-0 place-items-center rounded-xl border",
-                                        free
+                                        isCurrent
                                             ? "border-brand-leaf/20 bg-card text-brand-leaf"
                                             : "bg-secondary text-muted-foreground",
                                     )}
                                 >
                                     <PlanIcon aria-hidden="true" size={22} strokeWidth={1.7} />
                                 </span>
-                                <h2 className="mt-5 wrap-anywhere font-display text-xl font-bold tracking-tight">
+                                <PlanHeading className="mt-5 wrap-anywhere font-display text-xl font-bold tracking-tight">
                                     {plan.name}
-                                </h2>
+                                </PlanHeading>
                                 <p
                                     className={cn(
                                         "mt-3 wrap-anywhere font-display font-extrabold",
@@ -225,27 +271,39 @@ export function PlanCatalog({ accountId }: { accountId: string }) {
                                 <Button
                                     className={cn(
                                         "w-full",
-                                        free && "bg-accent text-brand-leaf disabled:opacity-100",
+                                        isCurrent &&
+                                            "bg-accent text-brand-leaf disabled:opacity-100",
                                     )}
-                                    variant={free ? "secondary" : "primary"}
-                                    disabled={free || !available || checkout.isLoading}
-                                    aria-busy={openingCheckout}
-                                    onClick={() =>
-                                        void startCheckout({ accountId, planId: plan.id })
+                                    variant={
+                                        !isCurrent && available && change === "UPGRADE"
+                                            ? "primary"
+                                            : "secondary"
                                     }
+                                    disabled={isCurrent || !available || checkout.isLoading}
+                                    aria-busy={openingCheckout}
+                                    aria-haspopup={
+                                        currentSubscription && available && !isCurrent
+                                            ? "dialog"
+                                            : undefined
+                                    }
+                                    onClick={() => choosePlan(plan)}
                                 >
-                                    {free && <CircleCheck aria-hidden="true" size={16} />}
+                                    {isCurrent && <CircleCheck aria-hidden="true" size={16} />}
                                     {t(
-                                        free
+                                        isCurrent
                                             ? "subscriptions.currentPlan"
                                             : !available
                                               ? "subscriptions.planUnavailable"
                                               : openingCheckout
-                                                ? "subscriptions.openingCheckout"
-                                                : "subscriptions.choosePlan",
+                                                ? currentSubscription
+                                                    ? "subscriptions.changingPlan"
+                                                    : "subscriptions.openingCheckout"
+                                                : change === "DOWNGRADE"
+                                                  ? "subscriptions.downgradePlan"
+                                                  : "subscriptions.upgradePlan",
                                         { plan: plan.name },
                                     )}
-                                    {!free && available && !openingCheckout && (
+                                    {!currentSubscription && available && !openingCheckout && (
                                         <ArrowUpRight aria-hidden="true" size={16} />
                                     )}
                                 </Button>
@@ -254,6 +312,40 @@ export function PlanCatalog({ accountId }: { accountId: string }) {
                     );
                 })}
             </ul>
+
+            {planToConfirm && (
+                <Dialog
+                    title={t("subscriptions.changePlanTitle", { plan: planToConfirm.name })}
+                    description={t("subscriptions.changePlanDescription")}
+                    onClose={dismissPlanChange}
+                >
+                    {checkoutError && (
+                        <p role="alert" className="mt-4 text-sm text-danger">
+                            {checkoutError}
+                        </p>
+                    )}
+                    <div className="mt-6 flex flex-wrap justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            onClick={dismissPlanChange}
+                            disabled={checkout.isLoading}
+                        >
+                            {t("subscriptions.keepPlan")}
+                        </Button>
+                        <Button
+                            onClick={() => void confirmPlanChange()}
+                            disabled={checkout.isLoading}
+                            aria-busy={checkout.isLoading}
+                        >
+                            {t(
+                                checkout.isLoading
+                                    ? "subscriptions.changingPlan"
+                                    : "subscriptions.confirmPlanChange",
+                            )}
+                        </Button>
+                    </div>
+                </Dialog>
+            )}
 
             {contactOpen && (
                 <Dialog
@@ -268,6 +360,6 @@ export function PlanCatalog({ accountId }: { accountId: string }) {
                     </div>
                 </Dialog>
             )}
-        </>
+        </section>
     );
 }
