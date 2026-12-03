@@ -1,6 +1,7 @@
 package com.jexis.jexis_backend.subscription.presentation;
 
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
+import com.jexis.jexis_backend.invoice.application.useCases.GetSubscriptionInvoicesUseCase;
 import com.jexis.jexis_backend.plan.application.useCases.GetPublicPlansUseCase;
 import com.jexis.jexis_backend.plan.domain.entities.Plan;
 import com.jexis.jexis_backend.plan.domain.entities.Price;
@@ -38,6 +39,8 @@ class SubscriptionControllerTest {
     @Mock
     private GetPublicPlansUseCase getPublicPlansUseCase;
     @Mock
+    private GetSubscriptionInvoicesUseCase getSubscriptionInvoicesUseCase;
+    @Mock
     private DtoHelper dtoHelper;
     @InjectMocks
     private SubscriptionController controller;
@@ -73,34 +76,42 @@ class SubscriptionControllerTest {
         assertThat(controller.getAccountSubscription(accountId).getBody())
                 .isEqualTo(new AccountSubscriptionPlanResponseDto(
                         plan.getId(), "Growth", "growth", subscription.getId(), SubscriptionStatus.ACTIVE,
-                        Instant.parse("2027-01-15T12:00:00Z"), false, true, Map.of(), null, null, Map.of()
+                        Instant.parse("2027-01-15T12:00:00Z"), false, true, Map.of(), null, null, Map.of(), null
                 ));
         subscription.setCancelAtPeriodEnd(true);
         var scheduled = controller.getAccountSubscription(accountId).getBody();
         assertThat(scheduled.cancelAtPeriodEnd()).isTrue();
         assertThat(scheduled.canCancel()).isFalse();
-        verifyNoInteractions(dtoHelper);
+        verifyNoInteractions(dtoHelper, getSubscriptionInvoicesUseCase);
     }
 
     @Test
-    void returnsPastDuePlanWithoutPlanChangesWhenBillingPeriodHasNotStarted() throws Exception {
+    void offersDowngradeOnPastDueSubscriptionInAFutureStripeBillingPeriod() throws Exception {
         UUID accountId = UUID.randomUUID();
+        UUID invoiceId = UUID.randomUUID();
         var subscription = new Subscription();
-        subscription.setPlan(pricedPlan("growth", "usd", 3900, "month"));
+        subscription.setId(UUID.randomUUID());
+        var proPlus = pricedPlan("pro-plus", "usd", 2999, "month");
+        var megaPro = pricedPlan("mega-pro", "usd", 1199, "month");
+        subscription.setPlan(proPlus);
+        subscription.setPrice(proPlus.getDefaultPrice());
         subscription.setStatus(SubscriptionStatus.PAST_DUE);
         subscription.setStripeSubscriptionId("sub_growth");
         subscription.setCurrentPeriodStart(LocalDateTime.now(ZoneOffset.UTC).plusDays(1));
         subscription.setCurrentPeriodEnd(subscription.getCurrentPeriodStart().plusMonths(1));
         when(getAccountBillingSubscriptionUseCase.execute(accountId)).thenReturn(Optional.of(subscription));
+        when(getPublicPlansUseCase.execute()).thenReturn(List.of(proPlus, megaPro));
+        when(getSubscriptionInvoicesUseCase.findLatestOpenInvoiceId(subscription.getId())).thenReturn(Optional.of(invoiceId));
 
         MockMvcBuilders.standaloneSetup(controller).build()
                 .perform(get("/accounts/{accountId}/active-subscription", accountId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PAST_DUE"))
-                .andExpect(jsonPath("$.planChanges").isEmpty())
+                .andExpect(jsonPath("$.payableInvoiceId").value(invoiceId.toString()))
+                .andExpect(jsonPath("$.priceChanges['" + megaPro.getDefaultPrice().getId() + "']").value("DOWNGRADE"))
                 .andExpect(jsonPath("$.user").doesNotExist())
                 .andExpect(jsonPath("$.account").doesNotExist());
-        verifyNoInteractions(getPublicPlansUseCase, dtoHelper);
+        verifyNoInteractions(dtoHelper);
     }
 
     @Test

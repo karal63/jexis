@@ -284,6 +284,8 @@ export const en = {
     "subscriptions.switchInterval": "Switch billing period",
     "subscriptions.intervalChangeDescription":
         "Your billing period will change at the next renewal.",
+    "subscriptions.upgrade": "Upgrade",
+    "subscriptions.downgrade": "Downgrade",
     "subscriptions.upgradePlan": "Upgrade to {{plan}}",
     "subscriptions.downgradePlan": "Downgrade to {{plan}}",
     "subscriptions.changePlanTitle": "Switch to {{plan}}?",
@@ -317,6 +319,17 @@ export const en = {
     "subscriptions.nextBillingDate": "Next billing date",
     "subscriptions.endsOn": "Access ends on",
     "subscriptions.cancellationScheduled": "Cancellation scheduled",
+    "subscriptions.pay": "Pay",
+    "subscriptions.payTitle": "Pay the outstanding invoice?",
+    "subscriptions.payDescription":
+        "Retry payment for this subscription’s outstanding invoice using the payment method on file.",
+    "subscriptions.confirmPayment": "Pay invoice",
+    "subscriptions.paying": "Paying…",
+    "subscriptions.paymentSubmitted": "Payment submitted. Waiting for confirmation.",
+    "subscriptions.invoicePending": "Waiting for invoice details.",
+    "subscriptions.paymentFailed": "Payment failed. You can try again.",
+    "subscriptions.billingStatusChanged":
+        "Billing status changed. Close this dialog to see the available action.",
     "subscriptions.cancel": "Cancel subscription",
     "subscriptions.cancelTitle": "Cancel this subscription?",
     "subscriptions.cancelDescription":

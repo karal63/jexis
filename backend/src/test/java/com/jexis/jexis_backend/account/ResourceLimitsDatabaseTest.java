@@ -24,6 +24,10 @@ import com.jexis.jexis_backend.cardholder.domain.entities.CardHolder;
 import com.jexis.jexis_backend.cardholder.domain.enums.CardHolderStatus;
 import com.jexis.jexis_backend.entitlement.domain.entities.Entitlement;
 import com.jexis.jexis_backend.entitlement.infrastructure.EntitlementRepository;
+import com.jexis.jexis_backend.invoice.application.useCases.GetSubscriptionInvoicesUseCase;
+import com.jexis.jexis_backend.invoice.domain.entities.Invoice;
+import com.jexis.jexis_backend.invoice.domain.enums.InvoiceStatus;
+import com.jexis.jexis_backend.invoice.infrastructure.InvoiceRepository;
 import com.jexis.jexis_backend.member.application.dto.CreateMemberDto;
 import com.jexis.jexis_backend.member.application.useCases.AddMemberUseCase;
 import com.jexis.jexis_backend.member.domain.entities.Member;
@@ -36,6 +40,7 @@ import com.jexis.jexis_backend.plan.infrastructure.PlanRepository;
 import com.jexis.jexis_backend.stripe.application.useCases.*;
 import com.jexis.jexis_backend.subscription.application.useCases.*;
 import com.jexis.jexis_backend.subscription.domain.entities.*;
+import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionOperationType;
 import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
 import com.jexis.jexis_backend.subscription.infrastructure.SubscriptionRepository;
 import com.jexis.jexis_backend.user.application.useCases.GetUserUseCase;
@@ -73,10 +78,12 @@ class ResourceLimitsDatabaseTest {
     @TestConfiguration @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = {AccountRepository.class, CardRepository.class,
             MemberRepository.class, SubscriptionRepository.class, PlanEntitlementRepository.class,
-            EntitlementRepository.class, UserRepository.class, CardHolderRepository.class, WalletRepository.class})
+            EntitlementRepository.class, InvoiceRepository.class, UserRepository.class,
+            CardHolderRepository.class, WalletRepository.class})
     @Import({LockAccountUseCase.class, GetAccountUseCase.class, GetUserUseCase.class,
             GetSubscriptionUseCase.class, GetActiveAccountSubscriptionUseCase.class,
             GetAccountBillingSubscriptionUseCase.class, GetEffectiveSubscriptionEntitlementsUseCase.class,
+            SubscriptionOperationCommands.class, GetSubscriptionInvoicesUseCase.class,
             CheckAccountResourceLimitUseCase.class, AddMemberUseCase.class, GetLockedCardUseCase.class,
             CardReplacementTransactions.class, ReplaceCardUseCase.class, CreateCardUseCase.class,
             GetCardHolderUseCase.class, GetWalletUseCase.class, CanAccessUseCase.class,
@@ -109,6 +116,8 @@ class ResourceLimitsDatabaseTest {
     @Autowired SubscriptionRepository subscriptions;
     @Autowired PlanRepository plans;
     @Autowired GetAccountBillingSubscriptionUseCase billingSubscription;
+    @Autowired SubscriptionOperationCommands billingOperations;
+    @Autowired GetSubscriptionInvoicesUseCase subscriptionInvoices;
     @Autowired CardRepository cards;
     @Autowired ReplaceCardUseCase replaceCard;
     @Autowired CreateCardUseCase createCard;
@@ -181,7 +190,32 @@ class ResourceLimitsDatabaseTest {
                         .containsExactlyInAnyOrder(100L, 1000L));
     }
 
-    @Test void pastDueSubscriptionInFutureStripePeriodIsVisibleForBillingOnly() {
+    @Test void billingOffersOnlyTheLatestOpenInvoiceForTheSelectedSubscription() {
+        UUID payableInvoice = tx.execute(status -> {
+            var subscription = em.find(Subscription.class, subscriptionId);
+            var older = new Invoice(subscription, UUID.randomUUID().toString(), 0L, "usd", InvoiceStatus.OPEN, null, null);
+            var latest = new Invoice(subscription, UUID.randomUUID().toString(), 0L, "usd", InvoiceStatus.OPEN, null, null);
+            var paid = new Invoice(subscription, UUID.randomUUID().toString(), 100L, "usd", InvoiceStatus.PAID, null, null);
+            em.persist(older);
+            em.persist(latest);
+            em.persist(paid);
+            em.flush();
+            em.createQuery("UPDATE Invoice i SET i.createdAt = :date WHERE i.id = :id")
+                    .setParameter("date", LocalDateTime.now().minusMonths(1))
+                    .setParameter("id", older.getId())
+                    .executeUpdate();
+            em.createQuery("UPDATE Invoice i SET i.createdAt = :date WHERE i.id = :id")
+                    .setParameter("date", LocalDateTime.now().plusMonths(1))
+                    .setParameter("id", paid.getId())
+                    .executeUpdate();
+            return latest.getId();
+        });
+
+        assertThat(subscriptionInvoices.findLatestOpenInvoiceId(subscriptionId)).contains(payableInvoice);
+        assertThat(subscriptionInvoices.findLatestOpenInvoiceId(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test void pastDueSubscriptionInFutureStripePeriodIsAvailableForBillingWithoutGrantingAccess() {
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         tx.executeWithoutResult(s -> {
             Subscription subscription = em.find(Subscription.class, subscriptionId);
@@ -195,6 +229,10 @@ class ResourceLimitsDatabaseTest {
             assertThat(subscription.getId()).isEqualTo(subscriptionId);
             assertThat(subscription.getStatus()).isEqualTo(SubscriptionStatus.PAST_DUE);
         });
+        var planChange = billingOperations.prepare(accountId, userId, UUID.randomUUID(),
+                SubscriptionOperationType.CHECKOUT, null, UUID.randomUUID());
+        assertThat(planChange.existingPaidSubscription().getId()).isEqualTo(subscriptionId);
+        assertThat(planChange.operation()).isNull();
         assertThat(checker.execute(accountId, AccountResource.MEMBERS, 1).allowed()).isFalse();
 
         tx.executeWithoutResult(s -> em.find(Subscription.class, subscriptionId)

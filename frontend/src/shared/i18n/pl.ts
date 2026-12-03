@@ -286,8 +286,10 @@ export const pl: Record<TranslationKey, string> = {
     "subscriptions.switchInterval": "Zmień okres rozliczeniowy",
     "subscriptions.intervalChangeDescription":
         "Okres rozliczeniowy zmieni się przy następnym odnowieniu.",
-    "subscriptions.upgradePlan": "Przejdź na wyższy plan {{plan}}",
-    "subscriptions.downgradePlan": "Przejdź na niższy plan {{plan}}",
+    "subscriptions.upgrade": "Podwyższ plan",
+    "subscriptions.downgrade": "Obniż plan",
+    "subscriptions.upgradePlan": "Podwyższ plan do {{plan}}",
+    "subscriptions.downgradePlan": "Obniż plan do {{plan}}",
     "subscriptions.changePlanTitle": "Przejść na plan {{plan}}?",
     "subscriptions.changePlanDescription":
         "Przejście na wyższy plan następuje od razu i może wiązać się z proporcjonalną opłatą. Przejście na niższy plan następuje z końcem okresu rozliczeniowego.",
@@ -320,6 +322,17 @@ export const pl: Record<TranslationKey, string> = {
     "subscriptions.nextBillingDate": "Data następnej płatności",
     "subscriptions.endsOn": "Dostęp do",
     "subscriptions.cancellationScheduled": "Anulowanie zaplanowane",
+    "subscriptions.pay": "Zapłać",
+    "subscriptions.payTitle": "Opłacić zaległą fakturę?",
+    "subscriptions.payDescription":
+        "Ponów płatność za zaległą fakturę tej subskrypcji, korzystając z zapisanej metody płatności.",
+    "subscriptions.confirmPayment": "Opłać fakturę",
+    "subscriptions.paying": "Trwa płatność…",
+    "subscriptions.paymentSubmitted": "Zlecono płatność. Czekamy na potwierdzenie.",
+    "subscriptions.invoicePending": "Czekamy na dane faktury.",
+    "subscriptions.paymentFailed": "Płatność nie powiodła się. Możesz spróbować ponownie.",
+    "subscriptions.billingStatusChanged":
+        "Stan rozliczeń się zmienił. Zamknij okno, aby zobaczyć dostępną akcję.",
     "subscriptions.cancel": "Anuluj subskrypcję",
     "subscriptions.cancelTitle": "Anulować tę subskrypcję?",
     "subscriptions.cancelDescription":

@@ -1,6 +1,5 @@
 package com.jexis.jexis_backend.subscription.presentation;
 
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
@@ -9,6 +8,7 @@ import java.util.UUID;
 
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
+import com.jexis.jexis_backend.invoice.application.useCases.GetSubscriptionInvoicesUseCase;
 import com.jexis.jexis_backend.plan.application.useCases.GetPublicPlansUseCase;
 import com.jexis.jexis_backend.subscription.application.dto.AccountSubscriptionPlanResponseDto;
 import com.jexis.jexis_backend.subscription.application.dto.SetSubscriptionPaymentMethodDto;
@@ -53,6 +53,7 @@ public class SubscriptionController {
     private final GetMySubscriptionsUseCase getMySubscriptionsUseCase;
     private final GetAccountBillingSubscriptionUseCase getAccountBillingSubscriptionUseCase;
     private final GetPublicPlansUseCase getPublicPlansUseCase;
+    private final GetSubscriptionInvoicesUseCase getSubscriptionInvoicesUseCase;
 
     @GetMapping("/admin/subscriptions")
     @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
@@ -151,6 +152,11 @@ public class SubscriptionController {
         boolean canCancel = subscription.getStripeSubscriptionId() != null
                 && subscription.getStatus() != SubscriptionStatus.INCOMPLETE
                 && !subscription.isCancelAtPeriodEnd();
+        UUID payableInvoiceId = subscription.getStripeSubscriptionId() == null ? null : switch (subscription.getStatus()) {
+            case INCOMPLETE, PAST_DUE, UNPAID -> getSubscriptionInvoicesUseCase
+                    .findLatestOpenInvoiceId(subscription.getId()).orElse(null);
+            default -> null;
+        };
         return new AccountSubscriptionPlanResponseDto(
                 plan.getId(),
                 plan.getName(),
@@ -163,7 +169,8 @@ public class SubscriptionController {
                 changes.plans(),
                 currentPrice == null ? null : currentPrice.getId(),
                 currentPrice == null ? null : currentPrice.getInterval(),
-                changes.prices()
+                changes.prices(),
+                payableInvoiceId
         );
     }
 
@@ -172,12 +179,8 @@ public class SubscriptionController {
     private AvailableChanges getAvailableChanges(Subscription subscription) {
         var current = subscription.getPlan();
         var currentPrice = subscription.getPrice();
-        var now = LocalDateTime.now(ZoneOffset.UTC);
-        var periodEnd = subscription.getCurrentPeriodEnd();
         if (subscription.getStripeSubscriptionId() == null || current.isFreePlan() || currentPrice == null
-                || subscription.getStatus() == SubscriptionStatus.INCOMPLETE
-                || subscription.getCurrentPeriodStart().isAfter(now)
-                || (periodEnd != null && !periodEnd.isAfter(now))) {
+                || subscription.getStatus() == SubscriptionStatus.INCOMPLETE) {
             return new AvailableChanges(Map.of(), Map.of());
         }
 

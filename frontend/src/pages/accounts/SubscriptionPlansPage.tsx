@@ -81,6 +81,7 @@ export default function SubscriptionPlansPage() {
                     accountId={accountId}
                     subscription={paidSubscription}
                     refreshing={subscription.isFetching}
+                    refreshSubscription={refreshSubscription}
                 />
             )}
 

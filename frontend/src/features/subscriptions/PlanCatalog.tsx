@@ -345,6 +345,7 @@ export function PlanCatalog({
                         const changingInterval =
                             plan.id === currentSubscription?.id &&
                             price?.interval !== currentSubscription.priceInterval;
+                        const downgrade = change === "DOWNGRADE";
                         return (
                             <li
                                 key={plan.id}
@@ -394,6 +395,16 @@ export function PlanCatalog({
                                                 variant="secondary"
                                                 disabled={!available || checkout.isLoading}
                                                 aria-busy={submitting}
+                                                aria-label={
+                                                    available && !submitting && !changingInterval
+                                                        ? t(
+                                                              downgrade
+                                                                  ? "subscriptions.downgradePlan"
+                                                                  : "subscriptions.upgradePlan",
+                                                              { plan: plan.name },
+                                                          )
+                                                        : undefined
+                                                }
                                                 aria-haspopup={
                                                     currentSubscription && available
                                                         ? "dialog"
@@ -419,10 +430,9 @@ export function PlanCatalog({
                                                                 : "subscriptions.openingCheckout"
                                                             : changingInterval
                                                               ? "subscriptions.switchInterval"
-                                                              : change === "DOWNGRADE"
-                                                                ? "subscriptions.downgradePlan"
-                                                                : "subscriptions.upgradePlan",
-                                                    { plan: plan.name },
+                                                              : downgrade
+                                                                ? "subscriptions.downgrade"
+                                                                : "subscriptions.upgrade",
                                                 )}
                                             </Button>
                                         )}

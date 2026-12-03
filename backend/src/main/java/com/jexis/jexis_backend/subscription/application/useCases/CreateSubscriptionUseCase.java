@@ -49,11 +49,10 @@ public class CreateSubscriptionUseCase {
         }
         var preparation = subscriptionOperationCommands.prepare(account.getId(), userId, plan.getId(),
                 SubscriptionOperationType.DIRECT, dto.getPaymentMethodId());
-        Subscription activeSubscription = preparation.activePaidSubscription();
+        Subscription existingSubscription = preparation.existingPaidSubscription();
 
-        // check if account has active subscription with the same plan
-        if (activeSubscription != null) {
-            handleExistingSubscriptionUseCase.execute(activeSubscription, plan);
+        if (existingSubscription != null) {
+            handleExistingSubscriptionUseCase.execute(existingSubscription, plan);
         } else {
             var operation = preparation.operation();
             if (operation.getStripeSubscriptionId() != null) {

@@ -201,12 +201,82 @@ describe("subscription plans", () => {
         },
     );
 
-    it("shows a past-due subscription instead of falling back to Free after payment failure", async () => {
+    it("shows the past-due plan and lets the user confirm its downgrade", async () => {
+        const proPlus = {
+            id: "pro-plus",
+            name: "PRO+",
+            code: "pro-plus",
+            defaultPrice: {
+                id: "pro-plus-month",
+                currency: "usd",
+                unitAmount: 2999,
+                interval: "month",
+                intervalCount: 1,
+            },
+        };
+        const megaPro = {
+            id: "mega-pro",
+            name: "Mega PRO",
+            code: "mega-pro",
+            defaultPrice: { ...proPlus.defaultPrice, id: "mega-pro-month", unitAmount: 1200 },
+        };
+        const posted: unknown[] = [];
+        vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            const request = input as Request;
+            const { pathname } = new URL(request.url);
+            if (pathname.endsWith("/permissions")) return json(["account.settings.manage"]);
+            if (pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
+            if (pathname.endsWith("/plans")) return json([proPlus, megaPro]);
+            if (pathname.endsWith("/subscriptions/checkout") && request.method === "POST") {
+                posted.push(await request.json());
+                return new Response(null, { status: 204 });
+            }
+            if (pathname.endsWith("/accounts/account-1/active-subscription"))
+                return json({
+                    ...proPlus,
+                    subscriptionId: "subscription-1",
+                    status: "PAST_DUE",
+                    currentPeriodEnd: "2027-02-03T06:46:53Z",
+                    cancelAtPeriodEnd: false,
+                    canCancel: true,
+                    payableInvoiceId: "past-due-invoice",
+                    priceId: proPlus.defaultPrice.id,
+                    priceChanges: { [megaPro.defaultPrice.id]: "DOWNGRADE" },
+                });
+            return pathname.endsWith("/accounts/account-1") ? json(accounts[0]) : json({}, 404);
+        });
+
+        mount("/app/accounts/account-1/subscription");
+        const summary = await screen.findByRole("region", { name: "Current plan" });
+        expect(within(summary).getByRole("heading", { name: "PRO+" })).toBeInTheDocument();
+        expect(within(summary).getByRole("status")).toHaveTextContent("Past due");
+        expect(within(summary).getByRole("button", { name: "Pay" })).toBeEnabled();
+        expect(
+            within(summary).queryByRole("button", { name: "Cancel subscription" }),
+        ).not.toBeInTheDocument();
+        expect(screen.queryByText("Next billing date")).not.toBeInTheDocument();
+        const plans = await screen.findByRole("list", { name: "Available plans" });
+        expect(within(plans).getByRole("button", { name: "Current plan" })).toBeDisabled();
+        const browser = userEvent.setup();
+        await browser.click(within(plans).getByRole("button", { name: "Downgrade to Mega PRO" }));
+        const dialog = screen.getByRole("dialog", { name: "Switch to Mega PRO?" });
+        expect(posted).toEqual([]);
+        await browser.click(within(dialog).getByRole("button", { name: "Confirm plan change" }));
+        expect(await screen.findByText("Your plan change was submitted.")).toBeInTheDocument();
+        expect(posted).toEqual([
+            { accountId: "account-1", planId: megaPro.id, priceId: megaPro.defaultPrice.id },
+        ]);
+    });
+
+    it("retries the outstanding invoice and restores cancellation after payment confirmation", async () => {
+        let attempts = 0;
+        let confirmed = false;
         const growth = {
             id: "growth",
             name: "Growth",
             code: "growth",
             defaultPrice: {
+                id: "growth-month",
                 currency: "usd",
                 unitAmount: 3900,
                 interval: "month",
@@ -214,30 +284,53 @@ describe("subscription plans", () => {
             },
         };
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-            const { pathname } = new URL((input as Request).url);
+            const request = input as Request;
+            const { pathname } = new URL(request.url);
             if (pathname.endsWith("/permissions")) return json(["account.settings.manage"]);
             if (pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
             if (pathname.endsWith("/plans")) return json([growth]);
+            if (pathname.endsWith("/invoices/pay/past-due-invoice") && request.method === "POST") {
+                attempts++;
+                return attempts === 1 ? json({}, 500) : new Response(null, { status: 204 });
+            }
             if (pathname.endsWith("/accounts/account-1/active-subscription"))
                 return json({
                     ...growth,
+                    priceId: growth.defaultPrice.id,
                     subscriptionId: "subscription-1",
-                    status: "PAST_DUE",
-                    currentPeriodEnd: "2027-02-03T06:46:53Z",
+                    status: confirmed ? "ACTIVE" : "PAST_DUE",
+                    payableInvoiceId: confirmed ? null : "past-due-invoice",
                     cancelAtPeriodEnd: false,
                     canCancel: true,
-                    planChanges: {},
                 });
             return pathname.endsWith("/accounts/account-1") ? json(accounts[0]) : json({}, 404);
         });
 
         mount("/app/accounts/account-1/subscription");
+        const browser = userEvent.setup();
         const summary = await screen.findByRole("region", { name: "Current plan" });
-        expect(within(summary).getByRole("heading", { name: "Growth" })).toBeInTheDocument();
-        expect(within(summary).getByRole("status")).toHaveTextContent("Past due");
-        expect(screen.queryByText("Next billing date")).not.toBeInTheDocument();
-        const plans = await screen.findByRole("list", { name: "Available plans" });
-        expect(within(plans).getByRole("button", { name: "Current plan" })).toBeDisabled();
+        await browser.click(within(summary).getByRole("button", { name: "Pay" }));
+        const dialog = screen.getByRole("alertdialog", { name: "Pay the outstanding invoice?" });
+        expect(attempts).toBe(0);
+        const payInvoice = within(dialog).getByRole("button", { name: "Pay invoice" });
+        await browser.click(payInvoice);
+        expect(await within(dialog).findByRole("alert")).toHaveTextContent("Payment failed");
+        await browser.click(payInvoice);
+        expect(await screen.findByText("Payment submitted. Waiting for confirmation.")).toHaveClass(
+            "sr-only",
+        );
+        expect(within(summary).getByRole("button", { name: "Pay" })).toBeDisabled();
+        expect(attempts).toBe(2);
+
+        confirmed = true;
+        await waitFor(() =>
+            expect(within(summary).getByRole("button", { name: "Refresh status" })).toBeEnabled(),
+        );
+        await browser.click(within(summary).getByRole("button", { name: "Refresh status" }));
+        expect(
+            await within(summary).findByRole("button", { name: "Cancel subscription" }),
+        ).toBeInTheDocument();
+        expect(within(summary).queryByRole("button", { name: "Pay" })).not.toBeInTheDocument();
     });
 
     it("checks out the displayed yearly price and refreshes the account after a direct change", async () => {
@@ -429,6 +522,9 @@ describe("subscription plans", () => {
         expect(within(cards[3]).getByRole("button", { name: "Upgrade to Scale" })).toHaveClass(
             "text-brand-leaf",
         );
+        expect(
+            within(cards[3]).getByRole("button", { name: "Upgrade to Scale" }),
+        ).toHaveTextContent(/^Upgrade$/);
         expect(within(cards[4]).getByRole("button", { name: "Contact sales" })).toBeEnabled();
         expect(screen.getByText("Next billing date")).toBeInTheDocument();
         const dateLabel = new Intl.DateTimeFormat("en", { dateStyle: "long" }).format(
@@ -447,6 +543,7 @@ describe("subscription plans", () => {
         await browser.click(within(toggle).getByRole("button", { name: "Monthly" }));
 
         const downgrade = within(plans).getByRole("button", { name: "Downgrade to Starter" });
+        expect(downgrade).toHaveTextContent(/^Downgrade$/);
         expect(downgrade).toHaveClass("bg-transparent");
         await browser.click(downgrade);
         const planChange = screen.getByRole("dialog", { name: "Switch to Starter?" });

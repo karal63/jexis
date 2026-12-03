@@ -61,10 +61,10 @@ public class CreateCheckoutUseCase {
 
         var preparation = subscriptionOperationCommands.prepare(account.getId(), userId, plan.getId(),
                 SubscriptionOperationType.CHECKOUT, null, priceId);
-        Subscription activeSubscription = preparation.activePaidSubscription();
+        Subscription existingSubscription = preparation.existingPaidSubscription();
 
-        if (activeSubscription != null) {
-            handleExistingSubscriptionUseCase.execute(activeSubscription, plan, price);
+        if (existingSubscription != null) {
+            handleExistingSubscriptionUseCase.execute(existingSubscription, plan, price);
             return CreateCheckoutResult.changedSubscription();
         } else {
             var operation = preparation.operation();

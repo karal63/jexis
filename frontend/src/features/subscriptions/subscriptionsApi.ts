@@ -33,6 +33,7 @@ export interface AccountSubscriptionPlan {
     priceId?: string | null;
     priceInterval?: PlanPrice["interval"] | null;
     priceChanges?: Partial<Record<string, PlanChange>>;
+    payableInvoiceId?: string | null;
 }
 
 const subscriptionsApi = baseApi.injectEndpoints({
@@ -75,6 +76,16 @@ const subscriptionsApi = baseApi.injectEndpoints({
                 return error.status === 403 ? [{ type: "AccountPermissions", id: accountId }] : [];
             },
         }),
+        paySubscriptionInvoice: builder.mutation<void, { accountId: string; invoiceId: string }>({
+            query: ({ invoiceId }) => ({
+                url: `/invoices/pay/${invoiceId}`,
+                method: "POST",
+            }),
+            invalidatesTags: (_result, error, { accountId }) => {
+                if (!error) return [{ type: "AccountSubscription", id: accountId }];
+                return error.status === 403 ? [{ type: "AccountPermissions", id: accountId }] : [];
+            },
+        }),
     }),
 });
 
@@ -83,4 +94,5 @@ export const {
     useAccountSubscriptionPlanQuery,
     useStartSubscriptionCheckoutMutation,
     useCancelSubscriptionMutation,
+    usePaySubscriptionInvoiceMutation,
 } = subscriptionsApi;
