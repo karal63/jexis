@@ -1,6 +1,6 @@
 import { Leaf, PanelLeft, Zap, type LucideIcon } from "lucide-react";
 import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
-import { NavLink } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import { cn } from "@/shared/lib/utils";
 
 export function WorkspaceNavbar({
@@ -41,14 +41,14 @@ export function WorkspaceSidebar({
     label,
     comingSoon,
     accountSwitcher,
-    upgradeLabel,
+    upgrade,
     groups,
     collapsed = false,
 }: {
     label: string;
     comingSoon: string;
     accountSwitcher?: ReactNode;
-    upgradeLabel: string;
+    upgrade?: { to: string; label: string };
     groups: { label?: string; links: WorkspaceLink[] }[];
     collapsed?: boolean;
 }) {
@@ -142,16 +142,18 @@ export function WorkspaceSidebar({
                     </div>
                 ))}
             </nav>
-            <button
-                type="button"
-                className={cn(
-                    "mt-4 flex min-h-10 w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-brand-green-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                    collapsed && "md:px-0",
-                )}
-            >
-                <Zap aria-hidden="true" size={16} />
-                <span className={cn(collapsed && "md:sr-only")}>{upgradeLabel}</span>
-            </button>
+            {upgrade && (
+                <Link
+                    to={upgrade.to}
+                    className={cn(
+                        "mt-4 flex min-h-10 w-full shrink-0 items-center justify-center gap-2 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-brand-green-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                        collapsed && "md:px-0",
+                    )}
+                >
+                    <Zap aria-hidden="true" size={16} />
+                    <span className={cn(collapsed && "md:sr-only")}>{upgrade.label}</span>
+                </Link>
+            )}
         </aside>
     );
 }

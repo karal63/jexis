@@ -1,6 +1,7 @@
 package com.jexis.jexis_backend.subscription.application.useCases;
 
 import com.jexis.jexis_backend.plan.domain.entities.Plan;
+import com.jexis.jexis_backend.plan.domain.entities.Price;
 import com.jexis.jexis_backend.stripe.application.useCases.subscription.ScheduleStripeSubscriptionDowngradeUseCase;
 import com.jexis.jexis_backend.stripe.application.useCases.subscription.UpgradeStripeSubscriptionUseCase;
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
@@ -22,13 +23,20 @@ public class HandleExistingSubscriptionUseCase {
         if (activeSubscription.getPlan().getId().equals(plan.getId())) {
             throw new SubscriptionExistsForAccountException();
         }
+        execute(activeSubscription, plan, plan.getDefaultPrice());
+    }
 
-        SubscriptionChangeType changeType = activeSubscription.determineChange(plan);
+    public void execute(Subscription activeSubscription, Plan plan, Price price) {
+        if (price.getId().equals(activeSubscription.getPrice().getId())) {
+            throw new SubscriptionExistsForAccountException();
+        }
 
-        if (changeType == SubscriptionChangeType.DOWNGRADE) {
+        SubscriptionChangeType changeType = activeSubscription.determineChange(price);
+
+        if (changeType != SubscriptionChangeType.UPGRADE) {
             SubscriptionSchedule schedule = scheduleStripeSubscriptionDowngradeUseCase.execute(
                     activeSubscription.getStripeSubscriptionId(),
-                    plan.getDefaultPrice().getStripePriceId()
+                    price.getStripePriceId()
             );
             activeSubscription.setScheduledPlan(plan);
             if (schedule != null) {
@@ -38,7 +46,7 @@ public class HandleExistingSubscriptionUseCase {
         } else {
             upgradeStripeSubscriptionUseCase.execute(
                     activeSubscription.getStripeSubscriptionId(),
-                    plan.getDefaultPrice().getStripePriceId()
+                    price.getStripePriceId()
             );
             activeSubscription.setScheduledPlan(null);
             activeSubscription.setStripeScheduleId(null);

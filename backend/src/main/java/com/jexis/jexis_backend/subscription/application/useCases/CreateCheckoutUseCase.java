@@ -4,8 +4,12 @@ import com.jexis.jexis_backend.subscription.domain.exceptions.LocalSubscriptionO
 import com.jexis.jexis_backend.account.application.useCases.GetAccountUseCase;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.plan.application.useCases.GetPlanUseCase;
+import com.jexis.jexis_backend.plan.application.useCases.GetPlanPriceUseCase;
 import com.jexis.jexis_backend.plan.domain.entities.Plan;
+import com.jexis.jexis_backend.plan.domain.entities.Price;
 import com.jexis.jexis_backend.plan.domain.exceptions.PlanNotPublishedException;
+import com.jexis.jexis_backend.plan.domain.exceptions.PlanRequiresContactException;
+import com.jexis.jexis_backend.plan.domain.exceptions.PriceNotFoundException;
 import com.jexis.jexis_backend.stripe.application.useCases.CreateStripeCustomerUseCase;
 import com.jexis.jexis_backend.stripe.application.useCases.subscription.CreateStripeCheckoutUseCase;
 import com.jexis.jexis_backend.subscription.application.dto.CreateCheckoutDto;
@@ -26,6 +30,7 @@ import java.util.UUID;
 public class CreateCheckoutUseCase {
     private final CreateStripeCheckoutUseCase createStripeCheckoutUseCase;
     private final GetPlanUseCase getPlanUseCase;
+    private final GetPlanPriceUseCase getPlanPriceUseCase;
     private final GetAccountUseCase getAccountUseCase;
     private final CreateStripeCustomerUseCase createStripeCustomerUseCase;
     private final GetUserUseCase getUserUseCase;
@@ -38,17 +43,28 @@ public class CreateCheckoutUseCase {
         if (!plan.isPubliclyAvailable()) {
             throw new PlanNotPublishedException();
         }
-        if (plan.isFreePlan() || plan.getDefaultPrice().getStripePriceId() == null) {
+        if (plan.isEnterprisePlan()) {
+            throw new PlanRequiresContactException();
+        }
+        if (plan.isFreePlan()) {
+            throw new LocalSubscriptionOperationException();
+        }
+        UUID priceId = dto.getPriceId();
+        Price price = priceId == null ? plan.getDefaultPrice() : getPlanPriceUseCase.execute(priceId);
+        if (priceId != null && (!plan.getId().equals(price.getPlan().getId()) || !price.isActive())) {
+            throw new PriceNotFoundException();
+        }
+        if (price.getStripePriceId() == null) {
             throw new LocalSubscriptionOperationException();
         }
         Account account = getAccountUseCase.execute(dto.getAccountId());
 
         var preparation = subscriptionOperationCommands.prepare(account.getId(), userId, plan.getId(),
-                SubscriptionOperationType.CHECKOUT, null);
-        Subscription activeSubscription = preparation.activePaidSubscription();
+                SubscriptionOperationType.CHECKOUT, null, priceId);
+        Subscription existingSubscription = preparation.existingPaidSubscription();
 
-        if (activeSubscription != null) {
-            handleExistingSubscriptionUseCase.execute(activeSubscription, plan);
+        if (existingSubscription != null) {
+            handleExistingSubscriptionUseCase.execute(existingSubscription, plan, price);
             return CreateCheckoutResult.changedSubscription();
         } else {
             var operation = preparation.operation();
@@ -66,7 +82,7 @@ public class CreateCheckoutUseCase {
 
             String checkoutUrl = createStripeCheckoutUseCase.execute(
                     plan.getId(),
-                    plan.getDefaultPrice().getStripePriceId(),
+                    price.getStripePriceId(),
                     userId,
                     account.getId(),
                     user.getStripeCustomerId(),

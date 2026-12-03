@@ -25,6 +25,8 @@ public class PendingSubscriptionOperation {
     @Column(nullable = false)
     private UUID planId;
 
+    private UUID priceId;
+
     @Column(nullable = false)
     @Enumerated(EnumType.STRING)
     private SubscriptionOperationType type;

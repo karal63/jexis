@@ -14,4 +14,6 @@ public class CreateCheckoutDto {
 
     @NotNull
     private UUID accountId;
+
+    private UUID priceId;
 }

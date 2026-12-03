@@ -1,0 +1,98 @@
+import { baseApi } from "@/shared/api/baseApi";
+
+export interface PlanPrice {
+    id?: string;
+    currency: string;
+    unitAmount: number;
+    interval: "day" | "week" | "month" | "year";
+    intervalCount: number;
+    active?: boolean;
+}
+
+export interface SubscriptionPlan {
+    id: string;
+    code: string;
+    name: string;
+    description: string | null;
+    defaultPrice: PlanPrice | null;
+    prices?: PlanPrice[];
+}
+
+export type PlanChange = "UPGRADE" | "DOWNGRADE" | "CHANGE_INTERVAL";
+
+export interface AccountSubscriptionPlan {
+    id: string;
+    name: string;
+    code: string;
+    subscriptionId: string;
+    status: "INCOMPLETE" | "ACTIVE" | "TRIALING" | "PAST_DUE" | "UNPAID" | "PAUSED";
+    currentPeriodEnd: string | null;
+    cancelAtPeriodEnd: boolean;
+    canCancel: boolean;
+    planChanges: Partial<Record<string, "UPGRADE" | "DOWNGRADE">>;
+    priceId?: string | null;
+    priceInterval?: PlanPrice["interval"] | null;
+    priceChanges?: Partial<Record<string, PlanChange>>;
+    payableInvoiceId?: string | null;
+}
+
+const subscriptionsApi = baseApi.injectEndpoints({
+    endpoints: (builder) => ({
+        subscriptionPlans: builder.query<SubscriptionPlan[], void>({
+            query: () => "/plans",
+        }),
+        accountSubscriptionPlan: builder.query<AccountSubscriptionPlan | null, string>({
+            query: (accountId) => ({
+                url: `/accounts/${accountId}/active-subscription`,
+                cache: "no-store",
+            }),
+            providesTags: (_result, _error, id) => [{ type: "AccountSubscription", id }],
+        }),
+        startSubscriptionCheckout: builder.mutation<
+            string | null,
+            { accountId: string; planId: string; priceId?: string }
+        >({
+            query: (body) => ({
+                url: "/subscriptions/checkout",
+                method: "POST",
+                body,
+                responseHandler: "content-type",
+            }),
+            transformResponse: (body: string, meta) =>
+                meta?.response?.status === 204 ? null : body,
+            invalidatesTags: (result, error, { accountId }) => {
+                if (!error && result === null)
+                    return [{ type: "AccountSubscription", id: accountId }];
+                return error?.status === 403 ? [{ type: "AccountPermissions", id: accountId }] : [];
+            },
+        }),
+        cancelSubscription: builder.mutation<void, { accountId: string; subscriptionId: string }>({
+            query: ({ subscriptionId }) => ({
+                url: `/subscriptions/${subscriptionId}/cancel`,
+                method: "POST",
+            }),
+            invalidatesTags: (_result, error, { accountId }) => {
+                if (!error) return [{ type: "AccountSubscription", id: accountId }];
+                return error.status === 403 ? [{ type: "AccountPermissions", id: accountId }] : [];
+            },
+        }),
+        paySubscriptionInvoice: builder.mutation<void, { accountId: string; invoiceId: string }>({
+            query: ({ invoiceId }) => ({
+                url: `/invoices/pay/${invoiceId}`,
+                method: "POST",
+            }),
+            invalidatesTags: (_result, error, { accountId }) => {
+                if (!error) return [{ type: "AccountSubscription", id: accountId }];
+                return error.status === 403 ? [{ type: "AccountPermissions", id: accountId }] : [];
+            },
+        }),
+    }),
+});
+
+export const {
+    useSubscriptionPlansQuery,
+    useAccountSubscriptionPlanQuery,
+    useStartSubscriptionCheckoutMutation,
+    useCancelSubscriptionMutation,
+    usePaySubscriptionInvoiceMutation,
+} = subscriptionsApi;

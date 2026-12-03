@@ -4,13 +4,12 @@ import com.jexis.jexis_backend.account.application.useCases.LockAccountUseCase;
 import com.jexis.jexis_backend.subscription.domain.entities.PendingSubscriptionOperation;
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
 import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionOperationType;
+import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
 import com.jexis.jexis_backend.subscription.domain.exceptions.PendingSubscriptionOperationConflictException;
 import com.jexis.jexis_backend.subscription.infrastructure.PendingSubscriptionOperationRepository;
 import com.jexis.jexis_backend.subscription.infrastructure.SubscriptionRepository;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +24,7 @@ public class SubscriptionOperationCommands {
     private final SubscriptionRepository subscriptions;
     private final LockAccountUseCase lockAccount;
 
-    public record Preparation(Subscription activePaidSubscription,
+    public record Preparation(Subscription existingPaidSubscription,
                               PendingSubscriptionOperation operation) {}
 
     // Commit the operation identity before Stripe is contacted, so every retry
@@ -33,20 +32,26 @@ public class SubscriptionOperationCommands {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Preparation prepare(UUID accountId, UUID userId, UUID planId,
             SubscriptionOperationType type, String paymentMethodId) {
+        return prepare(accountId, userId, planId, type, paymentMethodId, null);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Preparation prepare(UUID accountId, UUID userId, UUID planId,
+            SubscriptionOperationType type, String paymentMethodId, UUID priceId) {
         lockAccount.execute(accountId);
 
-        Subscription active = subscriptions
-                .findActiveSubscription(accountId, LocalDateTime.now(ZoneOffset.UTC))
-                .filter(subscription -> subscription.getStripeSubscriptionId() != null)
+        Subscription existing = subscriptions.findNonTerminalPaidSubscriptions(accountId).stream()
+                .findFirst()
                 .orElse(null);
-        if (active != null) {
-            return new Preparation(active, null);
+        if (existing != null && existing.getStatus() != SubscriptionStatus.INCOMPLETE) {
+            return new Preparation(existing, null);
         }
 
         PendingSubscriptionOperation operation = operations.findByAccountId(accountId).orElse(null);
         if (operation != null) {
             if (!operation.getUserId().equals(userId)
                     || !operation.getPlanId().equals(planId)
+                    || !Objects.equals(operation.getPriceId(), priceId)
                     || operation.getType() != type
                     || !Objects.equals(operation.getPaymentMethodId(), paymentMethodId)) {
                 throw new PendingSubscriptionOperationConflictException(
@@ -61,11 +66,18 @@ public class SubscriptionOperationCommands {
             return new Preparation(null, operation);
         }
 
+        if (existing != null) {
+            throw new PendingSubscriptionOperationConflictException(
+                    "SUBSCRIPTION_OPERATION_IN_PROGRESS",
+                    "The account already has an incomplete paid subscription");
+        }
+
         operation = new PendingSubscriptionOperation();
         operation.setId(UUID.randomUUID());
         operation.setAccountId(accountId);
         operation.setUserId(userId);
         operation.setPlanId(planId);
+        operation.setPriceId(priceId);
         operation.setType(type);
         operation.setPaymentMethodId(paymentMethodId);
         operation.setCreatedAt(Instant.now());

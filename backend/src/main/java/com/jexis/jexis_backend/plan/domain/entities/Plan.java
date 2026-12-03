@@ -27,6 +27,11 @@ public class Plan {
         return FREE_CODE.equals(code);
     }
 
+    @JsonIgnore
+    public boolean isEnterprisePlan() {
+        return "enterprise".equalsIgnoreCase(code);
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -58,6 +63,10 @@ public class Plan {
     @JsonIgnore
     private List<PlanEntitlement> entitlements = new ArrayList<>();
 
+    @OneToMany(mappedBy = "plan")
+    @JsonIgnore
+    private List<Price> prices = new ArrayList<>();
+
     @Column(nullable = false, updatable = false)
     @CreationTimestamp
     private LocalDateTime createdAt;
@@ -76,10 +85,17 @@ public class Plan {
     }
 
     public boolean isPublishable() {
-        return this.defaultPrice != null;
+        return this.defaultPrice != null || isEnterprisePlan();
     }
 
     public boolean isPubliclyAvailable() {
-        return this.active && this.defaultPrice != null && (this.status == PlanStatus.PUBLISHED || this.status == null);
+        return this.active && isPublishable() && (this.status == PlanStatus.PUBLISHED || this.status == null);
+    }
+
+    @JsonIgnore
+    public List<Price> getCheckoutPrices() {
+        return !isPubliclyAvailable() || isFreePlan() || isEnterprisePlan() ? List.of() : prices.stream()
+                .filter(p -> p.isActive() && p.getStripePriceId() != null)
+                .toList();
     }
 }

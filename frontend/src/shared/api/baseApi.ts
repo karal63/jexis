@@ -1,10 +1,21 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
-import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from "@reduxjs/toolkit/query";
+import type {
+    BaseQueryFn,
+    FetchArgs,
+    FetchBaseQueryError,
+    FetchBaseQueryMeta,
+} from "@reduxjs/toolkit/query";
 import { env } from "@/shared/config/env";
 import { sessionEnded } from "./sessionEvents";
 
 // A separate coordinator per store also keeps tests and future SSR requests isolated.
-export function createBaseQuery(): BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> {
+export function createBaseQuery(): BaseQueryFn<
+    string | FetchArgs,
+    unknown,
+    FetchBaseQueryError,
+    object,
+    FetchBaseQueryMeta
+> {
     const request = fetchBaseQuery({
         baseUrl: env.apiUrl,
         credentials: "include",
@@ -76,6 +87,12 @@ export function createBaseQuery(): BaseQueryFn<string | FetchArgs, unknown, Fetc
 export const baseApi = createApi({
     reducerPath: "api",
     baseQuery: createBaseQuery(),
-    tagTypes: ["Accounts", "Account", "AccountPermissions", "AccountMembers"],
+    tagTypes: [
+        "Accounts",
+        "Account",
+        "AccountPermissions",
+        "AccountMembers",
+        "AccountSubscription",
+    ],
     endpoints: () => ({}),
 });

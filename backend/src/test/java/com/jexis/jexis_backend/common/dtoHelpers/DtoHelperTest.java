@@ -1,15 +1,18 @@
 package com.jexis.jexis_backend.common.dtoHelpers;
 
+import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.subscription.application.dto.SubscriptionResponseDto;
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
 import com.jexis.jexis_backend.user.application.useCases.GetPaymentMethodUseCase;
 import com.jexis.jexis_backend.user.domain.entities.User;
 import com.stripe.model.PaymentMethod;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Answers.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
@@ -82,6 +85,29 @@ class DtoHelperTest {
 
         assertNull(result.paymentMethod());
         verify(getPaymentMethodUseCase).execute("cus_123", "pm_stale");
+    }
+
+    @Test
+    void detailedSubscriptionJsonOmitsCredentialsFromUserAndAccountOwner() {
+        var user = new User();
+        user.setEmail("owner@example.com");
+        user.setPassword("test-password-hash");
+        user.setActivationTokenHash("test-activation-token-hash");
+        var subscription = new Subscription();
+        subscription.setUser(user);
+        subscription.setAccount(new Account("account@example.com", "acct_test", user));
+        var helper = new DtoHelper(mock(GetPaymentMethodUseCase.class));
+        var response = helper.toSubscriptionDtoWithOptionalPaymentMethod(subscription);
+
+        var json = JsonMapper.builder().build().valueToTree(response);
+        var subscriber = json.path("user");
+        var owner = json.path("account").path("owner");
+        assertEquals("owner@example.com", subscriber.path("email").asString());
+        assertEquals("owner@example.com", owner.path("email").asString());
+        assertFalse(subscriber.has("password"));
+        assertFalse(subscriber.has("activationTokenHash"));
+        assertFalse(owner.has("password"));
+        assertFalse(owner.has("activationTokenHash"));
     }
 
     private Subscription subscriptionWithPaymentMethod(String customerId, String paymentMethodId) {

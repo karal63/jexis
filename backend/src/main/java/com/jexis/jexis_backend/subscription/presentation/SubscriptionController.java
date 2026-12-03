@@ -1,10 +1,16 @@
 package com.jexis.jexis_backend.subscription.presentation;
 
+import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
+import com.jexis.jexis_backend.invoice.application.useCases.GetSubscriptionInvoicesUseCase;
+import com.jexis.jexis_backend.plan.application.useCases.GetPublicPlansUseCase;
+import com.jexis.jexis_backend.subscription.application.dto.AccountSubscriptionPlanResponseDto;
 import com.jexis.jexis_backend.subscription.application.dto.SetSubscriptionPaymentMethodDto;
 import com.jexis.jexis_backend.subscription.application.dto.SubscriptionPageAdminResponseDto;
 import com.jexis.jexis_backend.subscription.application.dto.SubscriptionPageResponseDto;
@@ -16,7 +22,9 @@ import com.jexis.jexis_backend.subscription.application.dto.CreateSubscriptionDt
 import com.jexis.jexis_backend.subscription.application.dto.SaveSubscriptionEntitlementDto;
 import com.jexis.jexis_backend.subscription.application.useCases.*;
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
-import com.jexis.jexis_backend.subscription.domain.exceptions.SubscriptionNotFoundException;
+import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionChangeType;
+import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
+import com.jexis.jexis_backend.subscription.domain.exceptions.PlansNotComparableException;
 import com.jexis.jexis_backend.subscription.domain.entities.SubscriptionEntitlement;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -43,7 +51,9 @@ public class SubscriptionController {
     private final SaveSubscriptionEntitlementsUseCase saveSubscriptionEntitlementsUseCase;
     private final DtoHelper dtoHelper;
     private final GetMySubscriptionsUseCase getMySubscriptionsUseCase;
-    private final GetActiveAccountSubscriptionUseCase getActiveAccountSubscriptionUseCase;
+    private final GetAccountBillingSubscriptionUseCase getAccountBillingSubscriptionUseCase;
+    private final GetPublicPlansUseCase getPublicPlansUseCase;
+    private final GetSubscriptionInvoicesUseCase getSubscriptionInvoicesUseCase;
 
     @GetMapping("/admin/subscriptions")
     @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
@@ -125,20 +135,75 @@ public class SubscriptionController {
         return mapToPageResponse(getMySubscriptionsUseCase.execute(user.id(), page, pageSize));
     }
 
-    /**
-     * Get active account subscription
-     *
-     * @param accountId account id
-     * @return active subscription
-     */
     @GetMapping("/accounts/{accountId}/active-subscription")
     @PreAuthorize("@subscriptionAuthorization.canViewActive(authentication.principal.id(), #accountId)")
-    public SubscriptionResponseDto getAccountSubscription(@PathVariable UUID accountId) {
-        Subscription subscription = getActiveAccountSubscriptionUseCase.execute(accountId);
-        if (subscription == null) {
-            throw new SubscriptionNotFoundException();
+    public ResponseEntity<AccountSubscriptionPlanResponseDto> getAccountSubscription(@PathVariable UUID accountId) {
+        return getAccountBillingSubscriptionUseCase.execute(accountId)
+                .map(this::toAccountSubscriptionPlan)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    private AccountSubscriptionPlanResponseDto toAccountSubscriptionPlan(Subscription subscription) {
+        var plan = subscription.getPlan();
+        var periodEnd = subscription.getCurrentPeriodEnd();
+        var currentPrice = subscription.getPrice();
+        var changes = getAvailableChanges(subscription);
+        boolean canCancel = subscription.getStripeSubscriptionId() != null
+                && subscription.getStatus() != SubscriptionStatus.INCOMPLETE
+                && !subscription.isCancelAtPeriodEnd();
+        UUID payableInvoiceId = subscription.getStripeSubscriptionId() == null ? null : switch (subscription.getStatus()) {
+            case INCOMPLETE, PAST_DUE, UNPAID -> getSubscriptionInvoicesUseCase
+                    .findLatestOpenInvoiceId(subscription.getId()).orElse(null);
+            default -> null;
+        };
+        return new AccountSubscriptionPlanResponseDto(
+                plan.getId(),
+                plan.getName(),
+                plan.getCode(),
+                subscription.getId(),
+                subscription.getStatus(),
+                periodEnd == null ? null : periodEnd.toInstant(ZoneOffset.UTC),
+                subscription.isCancelAtPeriodEnd(),
+                canCancel,
+                changes.plans(),
+                currentPrice == null ? null : currentPrice.getId(),
+                currentPrice == null ? null : currentPrice.getInterval(),
+                changes.prices(),
+                payableInvoiceId
+        );
+    }
+
+    private record AvailableChanges(Map<UUID, SubscriptionChangeType> plans, Map<UUID, SubscriptionChangeType> prices) {}
+
+    private AvailableChanges getAvailableChanges(Subscription subscription) {
+        var current = subscription.getPlan();
+        var currentPrice = subscription.getPrice();
+        if (subscription.getStripeSubscriptionId() == null || current.isFreePlan() || currentPrice == null
+                || subscription.getStatus() == SubscriptionStatus.INCOMPLETE) {
+            return new AvailableChanges(Map.of(), Map.of());
         }
-        return dtoHelper.toSubscriptionDtoWithOptionalPaymentMethod(subscription);
+
+        Map<UUID, SubscriptionChangeType> plans = new HashMap<>();
+        Map<UUID, SubscriptionChangeType> prices = new HashMap<>();
+        for (var candidate : getPublicPlansUseCase.execute()) {
+            for (var price : candidate.getCheckoutPrices()) {
+                if (price.getId().equals(currentPrice.getId())) {
+                    continue;
+                }
+                try {
+                    var change = subscription.determineChange(price);
+                    prices.put(price.getId(), change);
+                    if (!candidate.getId().equals(current.getId()) && candidate.getDefaultPrice() != null
+                            && price.getId().equals(candidate.getDefaultPrice().getId())) {
+                        plans.put(candidate.getId(), change);
+                    }
+                } catch (PlansNotComparableException ignored) {
+                    // This price has no checkout action for the current subscription.
+                }
+            }
+        }
+        return new AvailableChanges(plans, prices);
     }
 
     private SubscriptionPageResponseDto mapToPageResponse(Page<Subscription> subscriptionsPage) {

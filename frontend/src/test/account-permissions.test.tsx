@@ -73,7 +73,7 @@ function mockRequests(permissions: (id: string) => Response | Promise<Response>)
 describe("account permissions", () => {
     beforeEach(() => vi.stubEnv("VITE_STRIPE_PUBLISHABLE_KEY", ""));
     afterEach(() => vi.unstubAllEnvs());
-    it.each(["settings", "external-account", "bank-accounts"])(
+    it.each(["settings", "subscription", "external-account", "bank-accounts"])(
         "redirects member direct visits to %s without privileged requests",
         async (route) => {
             const fetch = mockRequests(() => json([]));
@@ -85,6 +85,12 @@ describe("account permissions", () => {
                 screen.queryByRole("link", { name: "Account settings" }),
             ).not.toBeInTheDocument();
             expect(screen.getByRole("link", { name: "User settings" })).toBeInTheDocument();
+            expect(screen.queryByRole("link", { name: "Subscription" })).not.toBeInTheDocument();
+            expect(
+                fetch.mock.calls.some(([input]) =>
+                    (input as Request).url.endsWith("/active-subscription"),
+                ),
+            ).toBe(false);
             expect(fetch.mock.calls.some(([input]) => (input as Request).method === "POST")).toBe(
                 false,
             );

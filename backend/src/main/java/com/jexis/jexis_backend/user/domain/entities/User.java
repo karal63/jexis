@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.jexis.jexis_backend.user.infrastructure.UserPublicIdGenerator.GeneratedPublicId;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -56,6 +57,7 @@ public class User {
     private String phoneNumber;
 
     @Column(nullable = false)
+    @JsonIgnore
     private String password;
 
     @ElementCollection(targetClass = UserRole.class, fetch = FetchType.EAGER)
@@ -71,6 +73,7 @@ public class User {
     private Boolean isActivated = false;
 
     @Column(unique = true)
+    @JsonIgnore
     private String activationTokenHash;
 
     @Column(unique = true)

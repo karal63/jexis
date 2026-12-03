@@ -1,6 +1,7 @@
 package com.jexis.jexis_backend.plan.presentation;
 
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
+import com.jexis.jexis_backend.plan.application.dto.CatalogPriceResponseDto;
 import com.jexis.jexis_backend.plan.application.dto.PlanResponseDto;
 import com.jexis.jexis_backend.plan.application.useCases.GetPublicPlanUseCase;
 import com.jexis.jexis_backend.plan.application.useCases.GetPublicPlansUseCase;
@@ -23,11 +24,17 @@ public class PublicPlanController {
     @GetMapping("/plans")
     public List<PlanResponseDto> list() {
         List<Plan> plans = getPublicPlansUseCase.execute();
-        return plans.stream().map(dtoHelper::toPlanDto).toList();
+        return plans.stream().map(this::toPublicPlan).toList();
     }
 
     @GetMapping("/plans/{id}")
     public PlanResponseDto get(@PathVariable UUID id) {
-        return dtoHelper.toPlanDto(getPublicPlanUseCase.execute(id));
+        return toPublicPlan(getPublicPlanUseCase.execute(id));
+    }
+
+    private PlanResponseDto toPublicPlan(Plan plan) {
+        PlanResponseDto response = dtoHelper.toPlanDto(plan);
+        response.setPrices(plan.getCheckoutPrices().stream().map(CatalogPriceResponseDto::new).toList());
+        return response;
     }
 }
