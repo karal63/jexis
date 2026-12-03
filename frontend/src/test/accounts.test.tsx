@@ -240,17 +240,21 @@ describe("subscription plans", () => {
         expect(within(plans).getByRole("button", { name: "Current plan" })).toBeDisabled();
     });
 
-    it("posts the chosen plan for the selected account and refreshes it after a direct change", async () => {
+    it("checks out the displayed yearly price and refreshes the account after a direct change", async () => {
+        const monthly = {
+            id: "growth-month",
+            currency: "usd",
+            unitAmount: 3900,
+            interval: "month",
+            intervalCount: 1,
+        };
+        const yearly = { ...monthly, id: "growth-year", unitAmount: 39000, interval: "year" };
         const growth = {
             id: "growth",
             name: "Growth",
             code: "growth",
-            defaultPrice: {
-                currency: "usd",
-                unitAmount: 3900,
-                interval: "month",
-                intervalCount: 1,
-            },
+            defaultPrice: monthly,
+            prices: [monthly, yearly],
         };
         const posted: unknown[] = [];
         let changed = false;
@@ -269,13 +273,28 @@ describe("subscription plans", () => {
             }
             if (pathname.endsWith("/accounts/account-2/active-subscription"))
                 return changed
-                    ? json({ ...growth, subscriptionId: "subscription-2", status: "ACTIVE" })
+                    ? json({
+                          ...growth,
+                          subscriptionId: "subscription-2",
+                          status: "ACTIVE",
+                          priceId: yearly.id,
+                          priceInterval: "year",
+                      })
                     : new Response(null, { status: 204 });
             return pathname.endsWith("/accounts/account-2") ? json(accounts[1]) : json({}, 404);
         });
 
         mount("/app/accounts/account-2/subscription");
         const browser = userEvent.setup();
+        const toggle = await screen.findByRole("group", { name: "Billing period" });
+        expect(within(toggle).getByRole("button", { name: "Monthly" })).toHaveAttribute(
+            "aria-pressed",
+            "true",
+        );
+        expect(screen.getByText("$39.00")).toBeInTheDocument();
+        await browser.click(within(toggle).getByRole("button", { name: "Yearly" }));
+        expect(screen.getByText("$390.00")).toBeInTheDocument();
+        expect(screen.queryByText("$39.00")).not.toBeInTheDocument();
         await browser.click(await screen.findByRole("button", { name: "Upgrade to Growth" }));
         expect(await screen.findByRole("alert")).toHaveTextContent(
             "A subscription change is already in progress.",
@@ -286,8 +305,8 @@ describe("subscription plans", () => {
         ).toBeInTheDocument();
         expect(screen.getByRole("heading", { name: "Growth", level: 2 })).toBeInTheDocument();
         expect(posted).toEqual([
-            { accountId: "account-2", planId: "growth" },
-            { accountId: "account-2", planId: "growth" },
+            { accountId: "account-2", planId: "growth", priceId: "growth-year" },
+            { accountId: "account-2", planId: "growth", priceId: "growth-year" },
         ]);
     });
 
@@ -301,13 +320,33 @@ describe("subscription plans", () => {
             status: "ACTIVE",
             currentPeriodEnd: periodEnd,
             planChanges: { starter: "DOWNGRADE", scale: "UPGRADE" },
+            priceId: "growth-month",
+            priceInterval: "month",
+            priceChanges: {
+                "starter-month": "DOWNGRADE",
+                "scale-month": "UPGRADE",
+                "growth-year": "CHANGE_INTERVAL",
+            },
         };
         const catalogPlan = (id: string, name: string, unitAmount: number) => ({
             id,
             name,
             code: id,
-            defaultPrice: { currency: "usd", unitAmount, interval: "month", intervalCount: 1 },
+            defaultPrice: {
+                id: `${id}-month`,
+                currency: "usd",
+                unitAmount,
+                interval: "month",
+                intervalCount: 1,
+            },
         });
+        const growth = catalogPlan("growth", "Growth", 3900);
+        const yearlyGrowth = {
+            ...growth.defaultPrice,
+            id: "growth-year",
+            unitAmount: 46800,
+            interval: "year",
+        };
         const postedChanges: unknown[] = [];
         let scheduled = false;
         const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -323,7 +362,7 @@ describe("subscription plans", () => {
                         code: "enterprise",
                         defaultPrice: null,
                     },
-                    catalogPlan("growth", "Growth", 3900),
+                    { ...growth, prices: [growth.defaultPrice, yearlyGrowth] },
                     catalogPlan("free", "Free", 0),
                     catalogPlan("starter", "Starter", 1900),
                     catalogPlan("scale", "Scale", 5900),
@@ -344,6 +383,12 @@ describe("subscription plans", () => {
                     currentPeriodEnd: null,
                     canCancel: true,
                     planChanges: { growth: "UPGRADE", scale: "UPGRADE" },
+                    priceId: "starter-month",
+                    priceChanges: {
+                        "growth-month": "UPGRADE",
+                        "scale-month": "UPGRADE",
+                        "growth-year": "UPGRADE",
+                    },
                 });
             if (pathname.endsWith("/accounts/account-2/active-subscription"))
                 return json({ ...paid, cancelAtPeriodEnd: scheduled, canCancel: !scheduled });
@@ -382,7 +427,7 @@ describe("subscription plans", () => {
         expect(within(cards[0]).getByRole("button", { name: "Unavailable" })).toBeDisabled();
         expect(within(cards[2]).getByRole("button", { name: "Current plan" })).toBeDisabled();
         expect(within(cards[3]).getByRole("button", { name: "Upgrade to Scale" })).toHaveClass(
-            "bg-brand-green",
+            "text-brand-leaf",
         );
         expect(within(cards[4]).getByRole("button", { name: "Contact sales" })).toBeEnabled();
         expect(screen.getByText("Next billing date")).toBeInTheDocument();
@@ -390,6 +435,16 @@ describe("subscription plans", () => {
             new Date(periodEnd),
         );
         expect(screen.getByText(dateLabel)).toHaveAttribute("datetime", periodEnd);
+
+        const toggle = screen.getByRole("group", { name: "Billing period" });
+        await browser.click(within(toggle).getByRole("button", { name: "Yearly" }));
+        expect(within(plans).queryByRole("heading", { name: "Starter" })).not.toBeInTheDocument();
+        await browser.click(within(plans).getByRole("button", { name: "Switch billing period" }));
+        const cadence = screen.getByRole("dialog", { name: "Switch to Growth?" });
+        expect(cadence).toHaveTextContent("$468.00 · Billed annually");
+        expect(cadence).toHaveTextContent("Your billing period will change at the next renewal.");
+        await browser.click(within(cadence).getByRole("button", { name: "Keep current plan" }));
+        await browser.click(within(toggle).getByRole("button", { name: "Monthly" }));
 
         const downgrade = within(plans).getByRole("button", { name: "Downgrade to Starter" });
         expect(downgrade).toHaveClass("bg-transparent");
@@ -400,7 +455,9 @@ describe("subscription plans", () => {
         await browser.click(downgrade);
         await browser.click(screen.getByRole("button", { name: "Confirm plan change" }));
         expect(await screen.findByText("Your plan change was submitted.")).toBeInTheDocument();
-        expect(postedChanges).toEqual([{ accountId: "account-2", planId: "starter" }]);
+        expect(postedChanges).toEqual([
+            { accountId: "account-2", planId: "starter", priceId: "starter-month" },
+        ]);
 
         const cancel = screen.getByRole("button", { name: "Cancel subscription" });
         await waitFor(() => expect(cancel).toBeEnabled());

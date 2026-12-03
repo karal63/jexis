@@ -73,7 +73,7 @@ class SubscriptionControllerTest {
         assertThat(controller.getAccountSubscription(accountId).getBody())
                 .isEqualTo(new AccountSubscriptionPlanResponseDto(
                         plan.getId(), "Growth", "growth", subscription.getId(), SubscriptionStatus.ACTIVE,
-                        Instant.parse("2027-01-15T12:00:00Z"), false, true, Map.of()
+                        Instant.parse("2027-01-15T12:00:00Z"), false, true, Map.of(), null, null, Map.of()
                 ));
         subscription.setCancelAtPeriodEnd(true);
         var scheduled = controller.getAccountSubscription(accountId).getBody();
@@ -107,6 +107,9 @@ class SubscriptionControllerTest {
     void classifiesPublishedPlansUsingTheSubscribedPriceAndBillingInterval() {
         UUID accountId = UUID.randomUUID();
         Plan current = pricedPlan("growth", "usd", 9900, "month");
+        Price yearly = new Price(current, "price_growth_yearly", "usd", 46800L, "year", 1, true);
+        yearly.setId(UUID.randomUUID());
+        current.getPrices().add(yearly);
         Plan cheaper = pricedPlan("starter", "usd", 39900, "year");
         Plan dearer = pricedPlan("scale", "usd", 5900, "month");
         Plan equal = pricedPlan("equal", "usd", 46800, "year");
@@ -130,12 +133,19 @@ class SubscriptionControllerTest {
                         cheaper.getId(), SubscriptionChangeType.DOWNGRADE,
                         dearer.getId(), SubscriptionChangeType.UPGRADE
                 ));
+        assertThat(controller.getAccountSubscription(accountId).getBody().priceChanges())
+                .containsEntry(yearly.getId(), SubscriptionChangeType.CHANGE_INTERVAL)
+                .containsEntry(cheaper.getDefaultPrice().getId(), SubscriptionChangeType.DOWNGRADE)
+                .containsEntry(dearer.getDefaultPrice().getId(), SubscriptionChangeType.UPGRADE);
     }
 
     private Plan pricedPlan(String code, String currency, long amount, String interval) {
         var plan = new Plan(null, code, code, null, true, PlanStatus.PUBLISHED);
         plan.setId(UUID.randomUUID());
-        plan.setDefaultPrice(new Price(plan, "price_" + code, currency, amount, interval, 1, true));
+        var price = new Price(plan, "price_" + code, currency, amount, interval, 1, true);
+        price.setId(UUID.randomUUID());
+        plan.setDefaultPrice(price);
+        plan.getPrices().add(price);
         return plan;
     }
 }

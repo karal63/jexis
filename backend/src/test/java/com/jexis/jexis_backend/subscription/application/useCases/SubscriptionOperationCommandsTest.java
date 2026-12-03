@@ -27,6 +27,7 @@ class SubscriptionOperationCommandsTest {
         UUID accountId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
         UUID planId = UUID.randomUUID();
+        UUID priceId = UUID.randomUUID();
         AtomicReference<PendingSubscriptionOperation> stored = new AtomicReference<>();
         when(operations.findByAccountId(accountId))
                 .thenAnswer(call -> Optional.ofNullable(stored.get()));
@@ -38,12 +39,16 @@ class SubscriptionOperationCommandsTest {
         when(subscriptions.findActiveSubscription(eq(accountId), any())).thenReturn(Optional.empty());
 
         var first = commands.prepare(accountId, userId, planId,
-                SubscriptionOperationType.CHECKOUT, null).operation();
+                SubscriptionOperationType.CHECKOUT, null, priceId).operation();
         var retry = commands.prepare(accountId, userId, planId,
-                SubscriptionOperationType.CHECKOUT, null).operation();
+                SubscriptionOperationType.CHECKOUT, null, priceId).operation();
 
         assertThat(retry.getId()).isEqualTo(first.getId());
-        verify(lockAccount, times(2)).execute(accountId);
+        assertThat(retry.getPriceId()).isEqualTo(priceId);
+        assertThatThrownBy(() -> commands.prepare(accountId, userId, planId,
+                SubscriptionOperationType.CHECKOUT, null, UUID.randomUUID()))
+                .isInstanceOf(PendingSubscriptionOperationConflictException.class);
+        verify(lockAccount, times(3)).execute(accountId);
         verify(operations, times(1)).save(any());
     }
 

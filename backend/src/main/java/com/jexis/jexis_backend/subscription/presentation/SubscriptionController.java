@@ -146,6 +146,8 @@ public class SubscriptionController {
     private AccountSubscriptionPlanResponseDto toAccountSubscriptionPlan(Subscription subscription) {
         var plan = subscription.getPlan();
         var periodEnd = subscription.getCurrentPeriodEnd();
+        var currentPrice = subscription.getPrice();
+        var changes = getAvailableChanges(subscription);
         boolean canCancel = subscription.getStripeSubscriptionId() != null
                 && subscription.getStatus() != SubscriptionStatus.INCOMPLETE
                 && !subscription.isCancelAtPeriodEnd();
@@ -158,36 +160,47 @@ public class SubscriptionController {
                 periodEnd == null ? null : periodEnd.toInstant(ZoneOffset.UTC),
                 subscription.isCancelAtPeriodEnd(),
                 canCancel,
-                getPlanChanges(subscription)
+                changes.plans(),
+                currentPrice == null ? null : currentPrice.getId(),
+                currentPrice == null ? null : currentPrice.getInterval(),
+                changes.prices()
         );
     }
 
-    private Map<UUID, SubscriptionChangeType> getPlanChanges(Subscription subscription) {
+    private record AvailableChanges(Map<UUID, SubscriptionChangeType> plans, Map<UUID, SubscriptionChangeType> prices) {}
+
+    private AvailableChanges getAvailableChanges(Subscription subscription) {
         var current = subscription.getPlan();
+        var currentPrice = subscription.getPrice();
         var now = LocalDateTime.now(ZoneOffset.UTC);
         var periodEnd = subscription.getCurrentPeriodEnd();
-        if (subscription.getStripeSubscriptionId() == null || current.isFreePlan()
+        if (subscription.getStripeSubscriptionId() == null || current.isFreePlan() || currentPrice == null
                 || subscription.getStatus() == SubscriptionStatus.INCOMPLETE
                 || subscription.getCurrentPeriodStart().isAfter(now)
                 || (periodEnd != null && !periodEnd.isAfter(now))) {
-            return Map.of();
+            return new AvailableChanges(Map.of(), Map.of());
         }
 
-        Map<UUID, SubscriptionChangeType> changes = new HashMap<>();
+        Map<UUID, SubscriptionChangeType> plans = new HashMap<>();
+        Map<UUID, SubscriptionChangeType> prices = new HashMap<>();
         for (var candidate : getPublicPlansUseCase.execute()) {
-            var price = candidate.getDefaultPrice();
-            if (candidate.getId().equals(current.getId()) || candidate.isFreePlan()
-                    || candidate.isEnterprisePlan() || price == null || !price.isActive()
-                    || price.getStripePriceId() == null) {
-                continue;
-            }
-            try {
-                changes.put(candidate.getId(), subscription.determineChange(candidate));
-            } catch (PlansNotComparableException ignored) {
-                // This plan has no checkout action for the current subscription.
+            for (var price : candidate.getCheckoutPrices()) {
+                if (price.getId().equals(currentPrice.getId())) {
+                    continue;
+                }
+                try {
+                    var change = subscription.determineChange(price);
+                    prices.put(price.getId(), change);
+                    if (!candidate.getId().equals(current.getId()) && candidate.getDefaultPrice() != null
+                            && price.getId().equals(candidate.getDefaultPrice().getId())) {
+                        plans.put(candidate.getId(), change);
+                    }
+                } catch (PlansNotComparableException ignored) {
+                    // This price has no checkout action for the current subscription.
+                }
             }
         }
-        return changes;
+        return new AvailableChanges(plans, prices);
     }
 
     private SubscriptionPageResponseDto mapToPageResponse(Page<Subscription> subscriptionsPage) {

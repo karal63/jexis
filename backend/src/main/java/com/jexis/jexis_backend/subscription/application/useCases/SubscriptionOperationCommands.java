@@ -33,6 +33,12 @@ public class SubscriptionOperationCommands {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Preparation prepare(UUID accountId, UUID userId, UUID planId,
             SubscriptionOperationType type, String paymentMethodId) {
+        return prepare(accountId, userId, planId, type, paymentMethodId, null);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Preparation prepare(UUID accountId, UUID userId, UUID planId,
+            SubscriptionOperationType type, String paymentMethodId, UUID priceId) {
         lockAccount.execute(accountId);
 
         Subscription active = subscriptions
@@ -47,6 +53,7 @@ public class SubscriptionOperationCommands {
         if (operation != null) {
             if (!operation.getUserId().equals(userId)
                     || !operation.getPlanId().equals(planId)
+                    || !Objects.equals(operation.getPriceId(), priceId)
                     || operation.getType() != type
                     || !Objects.equals(operation.getPaymentMethodId(), paymentMethodId)) {
                 throw new PendingSubscriptionOperationConflictException(
@@ -66,6 +73,7 @@ public class SubscriptionOperationCommands {
         operation.setAccountId(accountId);
         operation.setUserId(userId);
         operation.setPlanId(planId);
+        operation.setPriceId(priceId);
         operation.setType(type);
         operation.setPaymentMethodId(paymentMethodId);
         operation.setCreatedAt(Instant.now());

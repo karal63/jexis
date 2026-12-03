@@ -1,6 +1,7 @@
 import { baseApi } from "@/shared/api/baseApi";
 
 export interface PlanPrice {
+    id?: string;
     currency: string;
     unitAmount: number;
     interval: "day" | "week" | "month" | "year";
@@ -14,7 +15,10 @@ export interface SubscriptionPlan {
     name: string;
     description: string | null;
     defaultPrice: PlanPrice | null;
+    prices?: PlanPrice[];
 }
+
+export type PlanChange = "UPGRADE" | "DOWNGRADE" | "CHANGE_INTERVAL";
 
 export interface AccountSubscriptionPlan {
     id: string;
@@ -26,6 +30,9 @@ export interface AccountSubscriptionPlan {
     cancelAtPeriodEnd: boolean;
     canCancel: boolean;
     planChanges: Partial<Record<string, "UPGRADE" | "DOWNGRADE">>;
+    priceId?: string | null;
+    priceInterval?: PlanPrice["interval"] | null;
+    priceChanges?: Partial<Record<string, PlanChange>>;
 }
 
 const subscriptionsApi = baseApi.injectEndpoints({
@@ -42,7 +49,7 @@ const subscriptionsApi = baseApi.injectEndpoints({
         }),
         startSubscriptionCheckout: builder.mutation<
             string | null,
-            { accountId: string; planId: string }
+            { accountId: string; planId: string; priceId?: string }
         >({
             query: (body) => ({
                 url: "/subscriptions/checkout",

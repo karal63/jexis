@@ -15,6 +15,9 @@ public record AccountSubscriptionPlanResponseDto(
         Instant currentPeriodEnd,
         boolean cancelAtPeriodEnd,
         boolean canCancel,
-        Map<UUID, SubscriptionChangeType> planChanges
+        Map<UUID, SubscriptionChangeType> planChanges,
+        UUID priceId,
+        String priceInterval,
+        Map<UUID, SubscriptionChangeType> priceChanges
 ) {
 }

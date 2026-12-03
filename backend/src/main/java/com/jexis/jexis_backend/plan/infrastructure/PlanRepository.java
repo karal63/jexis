@@ -14,10 +14,10 @@ import com.jexis.jexis_backend.plan.domain.entities.Plan;
 public interface PlanRepository extends JpaRepository<Plan, UUID> {
     Optional<Plan> findByCode(String code);
 
-    @EntityGraph(attributePaths = "defaultPrice")
+    @EntityGraph(attributePaths = {"defaultPrice", "prices"})
     List<Plan> findAllByStatusAndActiveTrue(PlanStatus status);
 
-    @EntityGraph(attributePaths = "defaultPrice")
+    @EntityGraph(attributePaths = {"defaultPrice", "prices"})
     Optional<Plan> findByIdAndStatusAndActiveTrue(UUID id, PlanStatus status);
     Optional<Plan> findByStripePlanId(String stripePlanId);
 }

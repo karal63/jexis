@@ -32,6 +32,7 @@ import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
 import com.jexis.jexis_backend.plan.domain.entities.*;
 import com.jexis.jexis_backend.plan.domain.enums.PlanStatus;
 import com.jexis.jexis_backend.plan.infrastructure.PlanEntitlementRepository;
+import com.jexis.jexis_backend.plan.infrastructure.PlanRepository;
 import com.jexis.jexis_backend.stripe.application.useCases.*;
 import com.jexis.jexis_backend.subscription.application.useCases.*;
 import com.jexis.jexis_backend.subscription.domain.entities.*;
@@ -106,6 +107,7 @@ class ResourceLimitsDatabaseTest {
     @Autowired CheckAccountResourceLimitUseCase checker;
     @Autowired AddMemberUseCase addMember;
     @Autowired SubscriptionRepository subscriptions;
+    @Autowired PlanRepository plans;
     @Autowired GetAccountBillingSubscriptionUseCase billingSubscription;
     @Autowired CardRepository cards;
     @Autowired ReplaceCardUseCase replaceCard;
@@ -161,6 +163,22 @@ class ResourceLimitsDatabaseTest {
         assertThat(billingSubscription.execute(accountId))
                 .hasValueSatisfying(subscription -> assertThat(subscription.getId()).isEqualTo(subscriptionId));
         assertThat(checker.execute(accountId, AccountResource.MEMBERS, 1).allowed()).isTrue();
+    }
+
+    @Test void publishedPlanLoadsBothActiveBillingPricesOutsideTheRepositoryTransaction() {
+        UUID planId = tx.execute(status -> {
+            var subscription = em.find(Subscription.class, subscriptionId);
+            Plan plan = subscription.getPlan();
+            plan.setDefaultPrice(subscription.getPrice());
+            em.persist(new Price(plan, UUID.randomUUID().toString(), "usd", 1000L, "year", 1, true));
+            em.persist(new Price(plan, UUID.randomUUID().toString(), "usd", 900L, "year", 1, false));
+            return plan.getId();
+        });
+
+        assertThat(plans.findByIdAndStatusAndActiveTrue(planId, PlanStatus.PUBLISHED))
+                .hasValueSatisfying(plan -> assertThat(plan.getCheckoutPrices())
+                        .extracting(Price::getUnitAmount)
+                        .containsExactlyInAnyOrder(100L, 1000L));
     }
 
     @Test void pastDueSubscriptionInFutureStripePeriodIsVisibleForBillingOnly() {

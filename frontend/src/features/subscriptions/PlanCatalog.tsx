@@ -1,5 +1,5 @@
-import { ArrowUpRight, Building2, CircleCheck, Layers3, Sprout } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import type { Translator } from "@/shared/i18n/en";
@@ -10,9 +10,18 @@ import {
     useStartSubscriptionCheckoutMutation,
     useSubscriptionPlansQuery,
     type AccountSubscriptionPlan,
+    type PlanChange,
     type PlanPrice,
     type SubscriptionPlan,
 } from "./subscriptionsApi";
+
+type BillingInterval = PlanPrice["interval"];
+const intervalLabels = {
+    month: "subscriptions.monthlyView",
+    year: "subscriptions.yearlyView",
+    week: "subscriptions.weeklyView",
+    day: "subscriptions.dailyView",
+} as const;
 
 function displayPrice(price: PlanPrice | null, locale: string) {
     if (!price) return null;
@@ -36,23 +45,82 @@ function billingPeriod(price: PlanPrice, locale: string, t: Translator) {
     return t("subscriptions.billingPeriod", { period });
 }
 
-function sortedCatalog(plans: SubscriptionPlan[], locale: string) {
+function availablePrices(plan: SubscriptionPlan) {
+    const prices = plan.prices ?? (plan.defaultPrice ? [plan.defaultPrice] : []);
+    return prices.filter((price) => price.active !== false);
+}
+
+function priceChange(
+    subscription: AccountSubscriptionPlan | undefined,
+    planId: string,
+    price: PlanPrice,
+) {
+    if (!subscription) return "UPGRADE";
+    return subscription.priceChanges && price.id
+        ? subscription.priceChanges[price.id]
+        : subscription.planChanges?.[planId];
+}
+
+function catalogForInterval(
+    plans: SubscriptionPlan[],
+    interval: BillingInterval,
+    locale: string,
+    subscription?: AccountSubscriptionPlan,
+) {
     return plans
-        .map((plan) => {
+        .flatMap((plan) => {
+            const free = plan.code === "free";
             const enterprise = plan.code.toLowerCase() === "enterprise";
-            return {
-                plan,
-                enterprise,
-                price: enterprise ? null : displayPrice(plan.defaultPrice, locale),
-            };
+            const matches = availablePrices(plan).filter((price) => price.interval === interval);
+            const checkoutPrices = matches.filter((price) =>
+                priceChange(subscription, plan.id, price),
+            );
+            const options = checkoutPrices.length > 0 ? checkoutPrices : matches;
+            const price = free
+                ? plan.defaultPrice
+                : (subscription?.priceId &&
+                      matches.find(({ id }) => id === subscription.priceId)) ||
+                  (plan.defaultPrice?.id &&
+                      options.find(({ id }) => id === plan.defaultPrice?.id)) ||
+                  options.toSorted(
+                      (a, b) =>
+                          a.intervalCount - b.intervalCount ||
+                          (displayPrice(a, locale)?.amount ?? 0) -
+                              (displayPrice(b, locale)?.amount ?? 0) ||
+                          (a.id ?? "").localeCompare(b.id ?? ""),
+                  )[0] ||
+                  null;
+            if (!free && !enterprise && !price) return [];
+            const isCurrent = subscription
+                ? Boolean(
+                      plan.id === subscription.id &&
+                          (!subscription.priceId || price?.id === subscription.priceId),
+                  )
+                : free;
+            return [
+                {
+                    plan,
+                    free,
+                    enterprise,
+                    price,
+                    isCurrent,
+                    display: enterprise ? null : displayPrice(price, locale),
+                    change:
+                        !free && !enterprise && price
+                            ? priceChange(subscription, plan.id, price)
+                            : undefined,
+                },
+            ];
         })
         .sort(
             (left, right) =>
                 Number(left.enterprise) - Number(right.enterprise) ||
-                (left.price?.amount ?? Infinity) - (right.price?.amount ?? Infinity) ||
+                (left.display?.amount ?? Infinity) - (right.display?.amount ?? Infinity) ||
                 left.plan.name.localeCompare(right.plan.name, locale),
         );
 }
+
+type Selection = { plan: SubscriptionPlan; price: PlanPrice; change: PlanChange };
 
 export function PlanCatalog({
     accountId,
@@ -62,10 +130,14 @@ export function PlanCatalog({
     currentSubscription?: AccountSubscriptionPlan;
 }) {
     const { t, locale } = useI18n();
+    const [selectedInterval, setSelectedInterval] = useState<BillingInterval>();
+    const interval = selectedInterval ?? currentSubscription?.priceInterval ?? "month";
     const [contactOpen, setContactOpen] = useState(false);
-    const [planToConfirm, setPlanToConfirm] = useState<SubscriptionPlan | null>(null);
+    const [planToConfirm, setPlanToConfirm] = useState<Selection | null>(null);
     const catalog = useSubscriptionPlansQuery(undefined, { refetchOnMountOrArgChange: true });
     const [startCheckout, checkout] = useStartSubscriptionCheckoutMutation();
+    const row = useRef<HTMLDivElement>(null);
+    const [edge, setEdge] = useState({ previous: false, next: false });
     const checkoutUrl =
         typeof checkout.data === "string" && URL.canParse(checkout.data)
             ? new URL(checkout.data)
@@ -74,16 +146,40 @@ export function PlanCatalog({
     const checkoutError = checkout.error && getApiError(checkout.error, t).message;
     const PlanHeading = currentSubscription ? "h3" : "h2";
 
+    const updateScroll = useCallback(() => {
+        if (!row.current) return;
+        const { scrollLeft, scrollWidth, clientWidth } = row.current;
+        setEdge({ previous: scrollLeft > 1, next: scrollWidth - clientWidth - scrollLeft > 1 });
+    }, []);
+
+    useEffect(() => {
+        const element = row.current;
+        if (!element) return;
+        element.scrollLeft = 0;
+        updateScroll();
+        if (typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(updateScroll);
+        observer.observe(element);
+        if (element.firstElementChild) observer.observe(element.firstElementChild);
+        return () => observer.disconnect();
+    }, [catalog.currentData, catalog.error, interval, updateScroll]);
+
     useEffect(() => {
         if (redirectUrl) window.location.assign(redirectUrl);
     }, [redirectUrl]);
 
-    function choosePlan(plan: SubscriptionPlan) {
+    function scrollPlans(direction: number) {
+        const element = row.current;
+        const card = element?.querySelector("li");
+        if (card && element) element.scrollBy({ left: direction * (card.offsetWidth + 12) });
+    }
+
+    function choosePlan(plan: SubscriptionPlan, price: PlanPrice, change: PlanChange) {
         if (currentSubscription) {
             checkout.reset();
-            setPlanToConfirm(plan);
+            setPlanToConfirm({ plan, price, change });
         } else {
-            void startCheckout({ accountId, planId: plan.id });
+            void startCheckout({ accountId, planId: plan.id, priceId: price.id });
         }
     }
 
@@ -95,7 +191,8 @@ export function PlanCatalog({
 
     async function confirmPlanChange() {
         if (!planToConfirm || checkout.isLoading) return;
-        const result = await startCheckout({ accountId, planId: planToConfirm.id });
+        const { plan, price } = planToConfirm;
+        const result = await startCheckout({ accountId, planId: plan.id, priceId: price.id });
         if ("data" in result) setPlanToConfirm(null);
     }
 
@@ -128,8 +225,21 @@ export function PlanCatalog({
         );
     }
 
+    const plans = catalogForInterval(catalog.currentData, interval, locale, currentSubscription);
+    const configuredIntervals = new Set(
+        catalog.currentData.flatMap((plan) => availablePrices(plan).map((price) => price.interval)),
+    );
+    const intervals = (Object.keys(intervalLabels) as BillingInterval[]).filter(
+        (option) =>
+            option === "month" ||
+            option === "year" ||
+            option === interval ||
+            configuredIntervals.has(option),
+    );
+    const confirmPrice = planToConfirm && displayPrice(planToConfirm.price, locale);
+
     return (
-        <section className="space-y-4">
+        <section className="min-w-0 space-y-4">
             {currentSubscription && (
                 <h2 className="font-display text-xl font-bold tracking-tight">
                     {t("subscriptions.availablePlans")}
@@ -162,163 +272,186 @@ export function PlanCatalog({
                     <ArrowUpRight aria-hidden="true" size={16} />
                 </Button>
             )}
-            <ul
-                aria-label={t("subscriptions.availablePlans")}
-                className="flex flex-wrap gap-4 lg:gap-5"
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div
+                    role="group"
+                    aria-label={t("subscriptions.billingInterval")}
+                    className="inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1"
+                >
+                    {intervals.map((option) => (
+                        <button
+                            key={option}
+                            type="button"
+                            aria-pressed={option === interval}
+                            className={cn(
+                                "min-h-9 rounded-md border border-transparent px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring",
+                                option === interval
+                                    ? "border-border bg-card text-foreground"
+                                    : "text-muted-foreground hover:text-foreground",
+                            )}
+                            onClick={() => setSelectedInterval(option)}
+                        >
+                            {t(intervalLabels[option])}
+                        </button>
+                    ))}
+                </div>
+                <div className="flex gap-2">
+                    <Button
+                        size="small"
+                        variant="secondary"
+                        className="size-9 rounded-full px-0"
+                        aria-label={t("subscriptions.previousPlans")}
+                        disabled={!edge.previous}
+                        onClick={() => scrollPlans(-1)}
+                    >
+                        <ChevronLeft size={17} aria-hidden="true" />
+                    </Button>
+                    <Button
+                        size="small"
+                        variant="secondary"
+                        className="size-9 rounded-full px-0"
+                        aria-label={t("subscriptions.nextPlans")}
+                        disabled={!edge.next}
+                        onClick={() => scrollPlans(1)}
+                    >
+                        <ChevronRight size={17} aria-hidden="true" />
+                    </Button>
+                </div>
+            </div>
+            {!plans.some(({ free, enterprise }) => !free && !enterprise) && (
+                <p role="status" className="text-sm text-muted-foreground">
+                    {t("subscriptions.noPricesForInterval")}
+                </p>
+            )}
+            <div
+                ref={row}
+                role="region"
+                aria-label={t("subscriptions.planComparison")}
+                tabIndex={0}
+                onScroll={updateScroll}
+                className="snap-x overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:thin] focus-visible:outline-2 focus-visible:outline-ring motion-safe:scroll-smooth"
             >
-                {sortedCatalog(catalog.currentData, locale).map(({ plan, enterprise, price }) => {
-                    if (enterprise) {
+                <ul
+                    role="list"
+                    aria-label={t("subscriptions.availablePlans")}
+                    className="grid w-max min-w-full auto-cols-[13rem] grid-flow-col grid-rows-[auto_1fr] gap-x-3 sm:auto-cols-[14rem]"
+                >
+                    {plans.map(({ plan, enterprise, price, isCurrent, display, change }) => {
+                        const available = !isCurrent && price && change;
+                        const submitting =
+                            checkout.isLoading &&
+                            checkout.originalArgs?.planId === plan.id &&
+                            checkout.originalArgs?.priceId === price?.id;
+                        const changingInterval =
+                            plan.id === currentSubscription?.id &&
+                            price?.interval !== currentSubscription.priceInterval;
                         return (
                             <li
                                 key={plan.id}
-                                className="flex basis-full flex-wrap items-center justify-between gap-6 rounded-2xl border border-white/10 bg-linear-to-br from-brand-forest via-brand-forest to-[#294534] p-6 text-white shadow-sm sm:px-8 sm:py-7"
+                                className={cn(
+                                    "row-span-2 grid snap-start grid-rows-subgrid overflow-hidden rounded-xl border bg-card",
+                                    isCurrent && "border-foreground/30",
+                                )}
                             >
-                                <div className="flex min-w-0 flex-1 basis-64 items-start gap-4">
-                                    <span className="hidden size-11 shrink-0 place-items-center rounded-xl border border-white/15 bg-white/10 text-brand-lime sm:grid">
-                                        <Building2 aria-hidden="true" size={22} strokeWidth={1.7} />
-                                    </span>
-                                    <div className="min-w-0 space-y-2">
-                                        <PlanHeading className="wrap-anywhere font-display text-2xl font-extrabold tracking-tight">
-                                            {plan.name}
-                                        </PlanHeading>
-                                        <p className="text-sm font-semibold text-brand-lime">
-                                            {t("subscriptions.customPrice")}
+                                <div className="flex min-w-0 flex-col p-4">
+                                    <PlanHeading className="wrap-anywhere font-display text-base font-semibold">
+                                        {plan.name}
+                                    </PlanHeading>
+                                    <p
+                                        className={cn(
+                                            "mt-2 wrap-anywhere font-display font-bold tracking-tight",
+                                            display ? "text-2xl tabular-nums" : "text-base",
+                                        )}
+                                    >
+                                        {enterprise
+                                            ? t("subscriptions.customPrice")
+                                            : (display?.label ??
+                                              t("subscriptions.priceUnavailable"))}
+                                    </p>
+                                    {price && !enterprise && display && display.amount > 0 && (
+                                        <p className="mt-1 text-xs text-muted-foreground">
+                                            {billingPeriod(price, locale, t)}
                                         </p>
-                                        {plan.description && (
-                                            <p className="wrap-anywhere text-sm leading-6 text-white/75">
-                                                {plan.description}
-                                            </p>
+                                    )}
+                                    <div className="mt-auto pt-4">
+                                        {enterprise ? (
+                                            <Button
+                                                variant="secondary"
+                                                className="w-full"
+                                                aria-haspopup="dialog"
+                                                onClick={() => setContactOpen(true)}
+                                            >
+                                                {t("subscriptions.contact")}
+                                            </Button>
+                                        ) : (
+                                            <Button
+                                                className={cn(
+                                                    "w-full px-3",
+                                                    available &&
+                                                        change === "UPGRADE" &&
+                                                        "border-brand-leaf/30 text-brand-leaf hover:bg-brand-leaf/8",
+                                                )}
+                                                variant="secondary"
+                                                disabled={!available || checkout.isLoading}
+                                                aria-busy={submitting}
+                                                aria-haspopup={
+                                                    currentSubscription && available
+                                                        ? "dialog"
+                                                        : undefined
+                                                }
+                                                onClick={() =>
+                                                    price &&
+                                                    change &&
+                                                    choosePlan(plan, price, change)
+                                                }
+                                            >
+                                                {isCurrent && (
+                                                    <Check size={16} aria-hidden="true" />
+                                                )}
+                                                {t(
+                                                    isCurrent
+                                                        ? "subscriptions.currentPlan"
+                                                        : !available
+                                                          ? "subscriptions.planUnavailable"
+                                                          : submitting
+                                                            ? currentSubscription
+                                                                ? "subscriptions.changingPlan"
+                                                                : "subscriptions.openingCheckout"
+                                                            : changingInterval
+                                                              ? "subscriptions.switchInterval"
+                                                              : change === "DOWNGRADE"
+                                                                ? "subscriptions.downgradePlan"
+                                                                : "subscriptions.upgradePlan",
+                                                    { plan: plan.name },
+                                                )}
+                                            </Button>
                                         )}
                                     </div>
                                 </div>
-                                <Button
-                                    variant="inverse"
-                                    className="w-full bg-white text-brand-forest hover:bg-[#e9f1e8] focus-visible:ring-offset-brand-forest sm:w-auto"
-                                    aria-haspopup="dialog"
-                                    onClick={() => setContactOpen(true)}
-                                >
-                                    {t("subscriptions.contact")}
-                                    <ArrowUpRight aria-hidden="true" size={16} />
-                                </Button>
-                            </li>
-                        );
-                    }
-
-                    const free = plan.code === "free";
-                    const isCurrent = currentSubscription
-                        ? plan.id === currentSubscription.id
-                        : free;
-                    const change = currentSubscription
-                        ? currentSubscription.planChanges?.[plan.id]
-                        : "UPGRADE";
-                    const available =
-                        !free &&
-                        !!plan.defaultPrice &&
-                        plan.defaultPrice.active !== false &&
-                        change !== undefined;
-                    const openingCheckout =
-                        checkout.isLoading && checkout.originalArgs?.planId === plan.id;
-                    const PlanIcon = free ? Sprout : Layers3;
-                    return (
-                        <li
-                            key={plan.id}
-                            className={cn(
-                                "flex min-w-0 flex-[1_1_16rem] flex-col overflow-hidden rounded-2xl border bg-card shadow-sm",
-                                isCurrent && "border-brand-leaf/50",
-                            )}
-                        >
-                            <div
-                                className={cn(
-                                    "flex-1 p-6",
-                                    isCurrent && "bg-linear-to-br from-brand-leaf/10 to-card",
-                                )}
-                            >
-                                <span
-                                    className={cn(
-                                        "grid size-11 shrink-0 place-items-center rounded-xl border",
-                                        isCurrent
-                                            ? "border-brand-leaf/20 bg-card text-brand-leaf"
-                                            : "bg-secondary text-muted-foreground",
-                                    )}
-                                >
-                                    <PlanIcon aria-hidden="true" size={22} strokeWidth={1.7} />
-                                </span>
-                                <PlanHeading className="mt-5 wrap-anywhere font-display text-xl font-bold tracking-tight">
-                                    {plan.name}
-                                </PlanHeading>
-                                <p
-                                    className={cn(
-                                        "mt-3 wrap-anywhere font-display font-extrabold",
-                                        price
-                                            ? "text-4xl tracking-[-.055em] tabular-nums"
-                                            : "text-lg",
-                                    )}
-                                >
-                                    {price?.label ?? t("subscriptions.priceUnavailable")}
-                                </p>
-                                {price && price.amount > 0 && plan.defaultPrice && (
-                                    <p className="mt-1 text-sm font-medium text-muted-foreground">
-                                        {billingPeriod(plan.defaultPrice, locale, t)}
-                                    </p>
-                                )}
-                            </div>
-                            <div className="space-y-4 border-t px-6 py-4">
                                 {plan.description && (
-                                    <p className="wrap-anywhere text-sm leading-6 text-muted-foreground">
+                                    <p className="border-t bg-muted/40 p-4 wrap-anywhere text-sm leading-5 text-muted-foreground">
                                         {plan.description}
                                     </p>
                                 )}
-                                <Button
-                                    className={cn(
-                                        "w-full",
-                                        isCurrent &&
-                                            "bg-accent text-brand-leaf disabled:opacity-100",
-                                    )}
-                                    variant={
-                                        !isCurrent && available && change === "UPGRADE"
-                                            ? "primary"
-                                            : "secondary"
-                                    }
-                                    disabled={isCurrent || !available || checkout.isLoading}
-                                    aria-busy={openingCheckout}
-                                    aria-haspopup={
-                                        currentSubscription && available && !isCurrent
-                                            ? "dialog"
-                                            : undefined
-                                    }
-                                    onClick={() => choosePlan(plan)}
-                                >
-                                    {isCurrent && <CircleCheck aria-hidden="true" size={16} />}
-                                    {t(
-                                        isCurrent
-                                            ? "subscriptions.currentPlan"
-                                            : !available
-                                              ? "subscriptions.planUnavailable"
-                                              : openingCheckout
-                                                ? currentSubscription
-                                                    ? "subscriptions.changingPlan"
-                                                    : "subscriptions.openingCheckout"
-                                                : change === "DOWNGRADE"
-                                                  ? "subscriptions.downgradePlan"
-                                                  : "subscriptions.upgradePlan",
-                                        { plan: plan.name },
-                                    )}
-                                    {!currentSubscription && available && !openingCheckout && (
-                                        <ArrowUpRight aria-hidden="true" size={16} />
-                                    )}
-                                </Button>
-                            </div>
-                        </li>
-                    );
-                })}
-            </ul>
+                            </li>
+                        );
+                    })}
+                </ul>
+            </div>
 
-            {planToConfirm && (
+            {planToConfirm && confirmPrice && (
                 <Dialog
-                    title={t("subscriptions.changePlanTitle", { plan: planToConfirm.name })}
-                    description={t("subscriptions.changePlanDescription")}
+                    title={t("subscriptions.changePlanTitle", { plan: planToConfirm.plan.name })}
+                    description={t(
+                        planToConfirm.change === "CHANGE_INTERVAL"
+                            ? "subscriptions.intervalChangeDescription"
+                            : "subscriptions.changePlanDescription",
+                    )}
                     onClose={dismissPlanChange}
                 >
+                    <p className="mt-3 text-sm font-medium">
+                        {confirmPrice.label} · {billingPeriod(planToConfirm.price, locale, t)}
+                    </p>
                     {checkoutError && (
                         <p role="alert" className="mt-4 text-sm text-danger">
                             {checkoutError}
@@ -346,7 +479,6 @@ export function PlanCatalog({
                     </div>
                 </Dialog>
             )}
-
             {contactOpen && (
                 <Dialog
                     title={t("subscriptions.contact")}

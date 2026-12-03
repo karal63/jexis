@@ -102,8 +102,7 @@ public class Subscription {
         this.cancelAtPeriodEnd = cancelAtPeriodEnd;
     }
 
-    public SubscriptionChangeType determineChange(Plan newPlan) {
-        Price newPrice = newPlan.getDefaultPrice();
+    public SubscriptionChangeType determineChange(Price newPrice) {
         if (price == null || newPrice == null
                 || price.getCurrency() == null || newPrice.getCurrency() == null
                 || !price.getCurrency().equalsIgnoreCase(newPrice.getCurrency())
@@ -126,6 +125,10 @@ public class Subscription {
             return SubscriptionChangeType.UPGRADE;
         } else if (comparison > 0) {
             return SubscriptionChangeType.DOWNGRADE;
+        }
+        if (plan.getId().equals(newPrice.getPlan().getId())
+                && (currentMultiplier != newMultiplier || !price.getIntervalCount().equals(newPrice.getIntervalCount()))) {
+            return SubscriptionChangeType.CHANGE_INTERVAL;
         }
         throw new PlansNotComparableException();
     }
