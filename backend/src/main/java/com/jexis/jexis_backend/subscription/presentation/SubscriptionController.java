@@ -1,10 +1,12 @@
 package com.jexis.jexis_backend.subscription.presentation;
 
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
+import com.jexis.jexis_backend.subscription.application.dto.AccountSubscriptionPlanResponseDto;
 import com.jexis.jexis_backend.subscription.application.dto.SetSubscriptionPaymentMethodDto;
 import com.jexis.jexis_backend.subscription.application.dto.SubscriptionPageAdminResponseDto;
 import com.jexis.jexis_backend.subscription.application.dto.SubscriptionPageResponseDto;
@@ -134,11 +136,33 @@ public class SubscriptionController {
     @GetMapping("/accounts/{accountId}/active-subscription")
     @PreAuthorize("@subscriptionAuthorization.canViewActive(authentication.principal.id(), #accountId)")
     public SubscriptionResponseDto getAccountSubscription(@PathVariable UUID accountId) {
+        return dtoHelper.toSubscriptionDtoWithOptionalPaymentMethod(requireAccountSubscription(accountId));
+    }
+
+    @GetMapping("/accounts/{accountId}/subscription-plan")
+    @PreAuthorize("@subscriptionAuthorization.canViewActive(authentication.principal.id(), #accountId)")
+    public AccountSubscriptionPlanResponseDto getAccountSubscriptionPlan(@PathVariable UUID accountId) {
+        var subscription = requireAccountSubscription(accountId);
+        var plan = subscription.getPlan();
+        var periodEnd = subscription.getCurrentPeriodEnd();
+        return new AccountSubscriptionPlanResponseDto(
+                plan.getId(),
+                plan.getName(),
+                plan.getCode(),
+                subscription.getId(),
+                subscription.getStatus(),
+                periodEnd == null ? null : periodEnd.toInstant(ZoneOffset.UTC),
+                subscription.isCancelAtPeriodEnd(),
+                subscription.getStripeSubscriptionId() != null && !subscription.isCancelAtPeriodEnd()
+        );
+    }
+
+    private Subscription requireAccountSubscription(UUID accountId) {
         Subscription subscription = getActiveAccountSubscriptionUseCase.execute(accountId);
         if (subscription == null) {
             throw new SubscriptionNotFoundException();
         }
-        return dtoHelper.toSubscriptionDtoWithOptionalPaymentMethod(subscription);
+        return subscription;
     }
 
     private SubscriptionPageResponseDto mapToPageResponse(Page<Subscription> subscriptionsPage) {

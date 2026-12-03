@@ -1,0 +1,78 @@
+import { baseApi } from "@/shared/api/baseApi";
+
+export interface PlanPrice {
+    currency: string;
+    unitAmount: number;
+    interval: "day" | "week" | "month" | "year";
+    intervalCount: number;
+    active?: boolean;
+}
+
+export interface SubscriptionPlan {
+    id: string;
+    code: string;
+    name: string;
+    description: string | null;
+    defaultPrice: PlanPrice | null;
+}
+
+export interface AccountSubscriptionPlan {
+    id: string;
+    name: string;
+    code: string;
+    subscriptionId: string;
+    status: "ACTIVE" | "TRIALING" | "PAST_DUE" | "UNPAID" | "PAUSED";
+    currentPeriodEnd: string | null;
+    cancelAtPeriodEnd: boolean;
+    canCancel: boolean;
+}
+
+const subscriptionsApi = baseApi.injectEndpoints({
+    endpoints: (builder) => ({
+        subscriptionPlans: builder.query<SubscriptionPlan[], void>({
+            query: () => "/plans",
+        }),
+        accountSubscriptionPlan: builder.query<AccountSubscriptionPlan, string>({
+            query: (accountId) => ({
+                url: `/accounts/${accountId}/subscription-plan`,
+                cache: "no-store",
+            }),
+            providesTags: (_result, _error, id) => [{ type: "AccountSubscription", id }],
+        }),
+        startSubscriptionCheckout: builder.mutation<
+            string | null,
+            { accountId: string; planId: string }
+        >({
+            query: (body) => ({
+                url: "/subscriptions/checkout",
+                method: "POST",
+                body,
+                responseHandler: "content-type",
+            }),
+            transformResponse: (body: string, meta) =>
+                meta?.response?.status === 204 ? null : body,
+            invalidatesTags: (result, error, { accountId }) => {
+                if (!error && result === null)
+                    return [{ type: "AccountSubscription", id: accountId }];
+                return error?.status === 403 ? [{ type: "AccountPermissions", id: accountId }] : [];
+            },
+        }),
+        cancelSubscription: builder.mutation<void, { accountId: string; subscriptionId: string }>({
+            query: ({ subscriptionId }) => ({
+                url: `/subscriptions/${subscriptionId}/cancel`,
+                method: "POST",
+            }),
+            invalidatesTags: (_result, error, { accountId }) => {
+                if (!error) return [{ type: "AccountSubscription", id: accountId }];
+                return error.status === 403 ? [{ type: "AccountPermissions", id: accountId }] : [];
+            },
+        }),
+    }),
+});
+
+export const {
+    useSubscriptionPlansQuery,
+    useAccountSubscriptionPlanQuery,
+    useStartSubscriptionCheckoutMutation,
+    useCancelSubscriptionMutation,
+} = subscriptionsApi;

@@ -6,6 +6,7 @@ import com.jexis.jexis_backend.plan.application.useCases.GetPlanUseCase;
 import com.jexis.jexis_backend.plan.domain.entities.Plan;
 import com.jexis.jexis_backend.plan.domain.entities.Price;
 import com.jexis.jexis_backend.plan.domain.enums.PlanStatus;
+import com.jexis.jexis_backend.plan.domain.exceptions.PlanRequiresContactException;
 import com.jexis.jexis_backend.stripe.application.useCases.CreateStripeCustomerUseCase;
 import com.jexis.jexis_backend.stripe.application.useCases.subscription.CreateStripeCheckoutUseCase;
 import com.jexis.jexis_backend.subscription.application.dto.CreateCheckoutDto;
@@ -17,11 +18,32 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class CreateCheckoutUseCaseTest {
+    @Test
+    void enterpriseRequiresContactBeforeStartingCheckout() {
+        var stripeCheckout = mock(CreateStripeCheckoutUseCase.class);
+        var getPlan = mock(GetPlanUseCase.class);
+        var getAccount = mock(GetAccountUseCase.class);
+        var commands = mock(SubscriptionOperationCommands.class);
+        var useCase = new CreateCheckoutUseCase(stripeCheckout, getPlan, getAccount,
+                mock(CreateStripeCustomerUseCase.class), mock(GetUserUseCase.class), mock(UserRepository.class),
+                mock(HandleExistingSubscriptionUseCase.class), commands);
+        var plan = new Plan(null, "Enterprise", "enterprise", null, true, PlanStatus.PUBLISHED);
+        var dto = new CreateCheckoutDto();
+        dto.setPlanId(UUID.randomUUID());
+        dto.setAccountId(UUID.randomUUID());
+        when(getPlan.execute(dto.getPlanId())).thenReturn(plan);
+
+        assertThatThrownBy(() -> useCase.execute(dto, UUID.randomUUID()))
+                .isInstanceOf(PlanRequiresContactException.class);
+        verifyNoInteractions(stripeCheckout, getAccount, commands);
+    }
+
     @Test
     void createsAndPersistsReusableCheckout() {
         CreateStripeCheckoutUseCase stripeCheckout = mock(CreateStripeCheckoutUseCase.class);

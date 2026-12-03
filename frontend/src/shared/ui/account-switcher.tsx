@@ -10,10 +10,12 @@ export function AccountSwitcher({
     accountId,
     name,
     collapsed,
+    section,
 }: {
     accountId: string;
     name: string;
     collapsed: boolean;
+    section?: "subscription";
 }) {
     const { t } = useI18n();
     const [open, setOpen] = useState(false);
@@ -93,14 +95,11 @@ export function AccountSwitcher({
                 </span>
                 <span
                     className={cn(
-                        "flex min-w-0 flex-1 flex-col gap-0.5",
+                        "min-w-0 flex-1 truncate text-sm font-semibold",
                         collapsed && "md:sr-only",
                     )}
                 >
-                    <span className="truncate text-sm font-semibold">{name}</span>
-                    <span className="text-[11px] font-medium tracking-wide text-muted-foreground">
-                        {t("accounts.freePlan")}
-                    </span>
+                    {name}
                 </span>
                 <ChevronsUpDown
                     aria-hidden="true"
@@ -138,7 +137,7 @@ export function AccountSwitcher({
                         {data?.items.map((account) => (
                             <Link
                                 key={account.id}
-                                to={"/app/accounts/" + account.id}
+                                to={`/app/accounts/${account.id}${section ? `/${section}` : ""}`}
                                 onClick={() => setOpen(false)}
                                 aria-current={account.id === accountId ? "page" : undefined}
                                 className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"

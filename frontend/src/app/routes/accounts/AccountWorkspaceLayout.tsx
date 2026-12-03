@@ -53,6 +53,9 @@ export default function AccountWorkspaceLayout() {
     const accountPath = `/app/accounts/${accountId}`;
     const { can } = useAccountPermissions(accountId);
     const canManageMembers = can("account.members.manage");
+    const subscriptionPath = `${accountPath}/subscription`;
+    const subscriptionOpen = useMatch(subscriptionPath);
+    const canManageSubscription = can("account.settings.manage");
     const teamOpen = useMatch(`${accountPath}/members/*`);
     const settingsOpen = useMatch(`${accountPath}/settings`);
     const initials =
@@ -91,13 +94,19 @@ export default function AccountWorkspaceLayout() {
         [],
     );
 
-    if (onboarding?.status !== "COMPLETED" && !teamOpen) return <Outlet />;
+    if (onboarding?.status !== "COMPLETED" && !teamOpen && !subscriptionOpen) return <Outlet />;
 
     return (
         <WorkspaceShell
             sidebarToggleLabel={t("accounts.toggleSidebar")}
             navbar={t(
-                teamOpen ? "accounts.navTeam" : settingsOpen ? "settings.title" : "accounts.home",
+                subscriptionOpen
+                    ? "accounts.subscription"
+                    : teamOpen
+                      ? "accounts.navTeam"
+                      : settingsOpen
+                        ? "settings.title"
+                        : "accounts.home",
             )}
             navbarActions={
                 <div className="relative">
@@ -209,16 +218,20 @@ export default function AccountWorkspaceLayout() {
                                     {t("accounts.allAccounts")}
                                 </Link>
                             </Dialog.Close>
-                            <div role="separator" className="my-1 border-t border-border" />
-                            <button
-                                type="button"
-                                disabled
-                                title={t("accounts.navComingSoon")}
-                                className="flex min-h-8 w-full items-center gap-2.5 rounded-md px-3 text-sm text-muted-foreground"
-                            >
-                                <CreditCard aria-hidden="true" size={16} />
-                                {t("accounts.subscription")}
-                            </button>
+                            {canManageSubscription && (
+                                <>
+                                    <div role="separator" className="my-1 border-t border-border" />
+                                    <Dialog.Close asChild>
+                                        <Link
+                                            to={subscriptionPath}
+                                            className="flex min-h-8 items-center gap-2.5 rounded-md px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                                        >
+                                            <CreditCard aria-hidden="true" size={16} />
+                                            {t("accounts.subscription")}
+                                        </Link>
+                                    </Dialog.Close>
+                                </>
+                            )}
                             <div role="separator" className="my-1 border-t border-border" />
                             {logoutError != null && (
                                 <p role="alert" className="px-3 py-1 text-xs text-danger">
@@ -243,13 +256,18 @@ export default function AccountWorkspaceLayout() {
                     collapsed={collapsed}
                     label={t("accounts.accountOverview")}
                     comingSoon={t("accounts.navComingSoon")}
-                    upgradeLabel={t("accounts.upgrade")}
+                    upgrade={
+                        canManageSubscription && !subscriptionOpen
+                            ? { to: subscriptionPath, label: t("accounts.upgrade") }
+                            : undefined
+                    }
                     accountSwitcher={
                         name ? (
                             <AccountSwitcher
                                 accountId={accountId}
                                 name={name}
                                 collapsed={collapsed}
+                                section={subscriptionOpen ? "subscription" : undefined}
                             />
                         ) : undefined
                     }

@@ -21,6 +21,8 @@ public class CreateStripeCheckoutUseCase {
     public String execute(UUID planId, String stripePriceId, UUID userId, UUID accountId,
             String stripeAccountId, String idempotencyKey) {
         try {
+            String subscriptionPage = origin.replaceFirst("/+$", "")
+                    + "/app/accounts/" + accountId + "/subscription";
             SessionCreateParams params = SessionCreateParams.builder()
                     .addLineItem(
                             SessionCreateParams.LineItem.builder()
@@ -38,8 +40,8 @@ public class CreateStripeCheckoutUseCase {
                                     .putMetadata("planId", planId.toString())
                                     .build()
                     )
-                    .setSuccessUrl(origin + "/success?session_id={CHECKOUT_SESSION_ID}")
-                    .setCancelUrl(origin + "/cancel")
+                    .setSuccessUrl(subscriptionPage + "?checkout=success")
+                    .setCancelUrl(subscriptionPage + "?checkout=canceled")
                     .build();
 
             RequestOptions options = RequestOptions.builder()

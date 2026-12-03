@@ -6,6 +6,7 @@ import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.plan.application.useCases.GetPlanUseCase;
 import com.jexis.jexis_backend.plan.domain.entities.Plan;
 import com.jexis.jexis_backend.plan.domain.exceptions.PlanNotPublishedException;
+import com.jexis.jexis_backend.plan.domain.exceptions.PlanRequiresContactException;
 import com.jexis.jexis_backend.stripe.application.useCases.subscription.CreateStripeSubscriptionUseCase;
 import com.jexis.jexis_backend.subscription.application.dto.CreateSubscriptionDto;
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
@@ -38,6 +39,9 @@ public class CreateSubscriptionUseCase {
 
         if (!plan.isPubliclyAvailable()) {
             throw new PlanNotPublishedException();
+        }
+        if (plan.isEnterprisePlan()) {
+            throw new PlanRequiresContactException();
         }
 
         if (plan.isFreePlan() || plan.getDefaultPrice().getStripePriceId() == null) {
