@@ -299,6 +299,7 @@ export const pl: Record<TranslationKey, string> = {
     "subscriptions.contactComingSoon":
         "Kontakt w sprawie planu Enterprise będzie wkrótce dostępny.",
     "subscriptions.close": "Zamknij",
+    "subscriptions.status.INCOMPLETE": "Oczekuje na płatność",
     "subscriptions.status.ACTIVE": "Aktywna",
     "subscriptions.status.TRIALING": "Okres próbny",
     "subscriptions.status.PAST_DUE": "Zaległa płatność",

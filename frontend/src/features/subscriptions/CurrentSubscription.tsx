@@ -22,6 +22,10 @@ export function CurrentSubscription({
         useCancelSubscriptionMutation();
     const planTitle = useRef<HTMLHeadingElement>(null);
     const endsThisPeriod = subscription.cancelAtPeriodEnd || isSuccess;
+    const paymentNeedsAttention =
+        subscription.status === "INCOMPLETE" ||
+        subscription.status === "PAST_DUE" ||
+        subscription.status === "UNPAID";
     const hasRenewal =
         subscription.canCancel &&
         (subscription.status === "ACTIVE" || subscription.status === "TRIALING");
@@ -85,7 +89,9 @@ export function CurrentSubscription({
                                 "rounded-full px-2.5 py-0.5 text-xs font-semibold",
                                 endsThisPeriod
                                     ? "bg-secondary text-secondary-foreground"
-                                    : "bg-brand-leaf/12 text-brand-leaf",
+                                    : paymentNeedsAttention
+                                      ? "bg-danger-bg text-danger"
+                                      : "bg-brand-leaf/12 text-brand-leaf",
                             )}
                         >
                             {t(

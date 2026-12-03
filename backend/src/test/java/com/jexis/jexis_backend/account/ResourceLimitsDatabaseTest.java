@@ -44,6 +44,7 @@ import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
 import com.jexis.jexis_backend.wallet.application.useCases.CreateWalletUseCase;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.*;
 import javax.sql.DataSource;
@@ -73,7 +74,8 @@ class ResourceLimitsDatabaseTest {
             MemberRepository.class, SubscriptionRepository.class, PlanEntitlementRepository.class,
             EntitlementRepository.class, UserRepository.class, CardHolderRepository.class, WalletRepository.class})
     @Import({LockAccountUseCase.class, GetAccountUseCase.class, GetUserUseCase.class,
-            GetSubscriptionUseCase.class, GetEffectiveSubscriptionEntitlementsUseCase.class,
+            GetSubscriptionUseCase.class, GetActiveAccountSubscriptionUseCase.class,
+            GetAccountBillingSubscriptionUseCase.class, GetEffectiveSubscriptionEntitlementsUseCase.class,
             CheckAccountResourceLimitUseCase.class, AddMemberUseCase.class, GetLockedCardUseCase.class,
             CardReplacementTransactions.class, ReplaceCardUseCase.class, CreateCardUseCase.class,
             GetCardHolderUseCase.class, GetWalletUseCase.class, CanAccessUseCase.class,
@@ -104,6 +106,7 @@ class ResourceLimitsDatabaseTest {
     @Autowired CheckAccountResourceLimitUseCase checker;
     @Autowired AddMemberUseCase addMember;
     @Autowired SubscriptionRepository subscriptions;
+    @Autowired GetAccountBillingSubscriptionUseCase billingSubscription;
     @Autowired CardRepository cards;
     @Autowired ReplaceCardUseCase replaceCard;
     @Autowired CreateCardUseCase createCard;
@@ -155,7 +158,30 @@ class ResourceLimitsDatabaseTest {
         });
         assertThat(subscriptions.findActiveSubscription(accountId, LocalDateTime.now().plusYears(100)))
                 .isPresent();
+        assertThat(billingSubscription.execute(accountId))
+                .hasValueSatisfying(subscription -> assertThat(subscription.getId()).isEqualTo(subscriptionId));
         assertThat(checker.execute(accountId, AccountResource.MEMBERS, 1).allowed()).isTrue();
+    }
+
+    @Test void pastDueSubscriptionInFutureStripePeriodIsVisibleForBillingOnly() {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        tx.executeWithoutResult(s -> {
+            Subscription subscription = em.find(Subscription.class, subscriptionId);
+            subscription.setStatus(SubscriptionStatus.PAST_DUE);
+            subscription.setCurrentPeriodStart(now.plusMonths(1));
+            subscription.setCurrentPeriodEnd(now.plusMonths(2));
+        });
+
+        assertThat(subscriptions.findActiveSubscription(accountId, now)).isEmpty();
+        assertThat(billingSubscription.execute(accountId)).hasValueSatisfying(subscription -> {
+            assertThat(subscription.getId()).isEqualTo(subscriptionId);
+            assertThat(subscription.getStatus()).isEqualTo(SubscriptionStatus.PAST_DUE);
+        });
+        assertThat(checker.execute(accountId, AccountResource.MEMBERS, 1).allowed()).isFalse();
+
+        tx.executeWithoutResult(s -> em.find(Subscription.class, subscriptionId)
+                .setStatus(SubscriptionStatus.CANCELED));
+        assertThat(billingSubscription.execute(accountId)).isEmpty();
     }
 
     @Test void cardholdersUsePlanMemberLimitAndExcludeDeletedAndOtherAccounts() {

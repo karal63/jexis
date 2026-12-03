@@ -88,7 +88,7 @@ describe("account permissions", () => {
             expect(screen.queryByRole("link", { name: "Subscription" })).not.toBeInTheDocument();
             expect(
                 fetch.mock.calls.some(([input]) =>
-                    (input as Request).url.endsWith("/subscription-plan"),
+                    (input as Request).url.endsWith("/active-subscription"),
                 ),
             ).toBe(false);
             expect(fetch.mock.calls.some(([input]) => (input as Request).method === "POST")).toBe(

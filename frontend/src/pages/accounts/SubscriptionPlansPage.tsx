@@ -5,7 +5,6 @@ import { accountName, useAccountQuery } from "@/features/accounts";
 import { CurrentSubscription } from "@/features/subscriptions/CurrentSubscription";
 import { PlanCatalog } from "@/features/subscriptions/PlanCatalog";
 import { useAccountSubscriptionPlanQuery } from "@/features/subscriptions/subscriptionsApi";
-import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
 
@@ -19,13 +18,11 @@ export default function SubscriptionPlansPage() {
     });
 
     const currentPlan = subscription.error ? undefined : subscription.currentData;
-    const subscriptionError = subscription.error && getApiError(subscription.error, t);
-    const noSubscription = subscriptionError?.code === "SUBSCRIPTION_NOT_FOUND";
-    const showCatalog = !!currentPlan || noSubscription;
-    const paidSubscription = currentPlan?.code === "free" ? undefined : currentPlan;
+    const paidSubscription = currentPlan && currentPlan.code !== "free" ? currentPlan : undefined;
     const name = account && (accountName(account) || t("accounts.untitled"));
     const checkout = search.get("checkout");
-    const awaitingCheckout = checkout === "success" && !paidSubscription;
+    const awaitingCheckout =
+        checkout === "success" && (!paidSubscription || paidSubscription.status === "INCOMPLETE");
     const refreshSubscription = subscription.refetch;
 
     useEffect(() => {
@@ -87,9 +84,9 @@ export default function SubscriptionPlansPage() {
                 />
             )}
 
-            {showCatalog ? (
+            {currentPlan !== undefined ? (
                 <PlanCatalog accountId={accountId} currentSubscription={paidSubscription} />
-            ) : subscriptionError ? (
+            ) : subscription.error ? (
                 <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
                     <p role="alert" className="text-sm text-danger">
                         {t("subscriptions.currentError")}

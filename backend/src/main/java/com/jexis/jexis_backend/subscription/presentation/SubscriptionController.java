@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.subscription.presentation;
 
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
@@ -22,8 +23,8 @@ import com.jexis.jexis_backend.subscription.application.dto.SaveSubscriptionEnti
 import com.jexis.jexis_backend.subscription.application.useCases.*;
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
 import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionChangeType;
+import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
 import com.jexis.jexis_backend.subscription.domain.exceptions.PlansNotComparableException;
-import com.jexis.jexis_backend.subscription.domain.exceptions.SubscriptionNotFoundException;
 import com.jexis.jexis_backend.subscription.domain.entities.SubscriptionEntitlement;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -50,7 +51,7 @@ public class SubscriptionController {
     private final SaveSubscriptionEntitlementsUseCase saveSubscriptionEntitlementsUseCase;
     private final DtoHelper dtoHelper;
     private final GetMySubscriptionsUseCase getMySubscriptionsUseCase;
-    private final GetActiveAccountSubscriptionUseCase getActiveAccountSubscriptionUseCase;
+    private final GetAccountBillingSubscriptionUseCase getAccountBillingSubscriptionUseCase;
     private final GetPublicPlansUseCase getPublicPlansUseCase;
 
     @GetMapping("/admin/subscriptions")
@@ -133,24 +134,21 @@ public class SubscriptionController {
         return mapToPageResponse(getMySubscriptionsUseCase.execute(user.id(), page, pageSize));
     }
 
-    /**
-     * Get active account subscription
-     *
-     * @param accountId account id
-     * @return active subscription
-     */
     @GetMapping("/accounts/{accountId}/active-subscription")
     @PreAuthorize("@subscriptionAuthorization.canViewActive(authentication.principal.id(), #accountId)")
-    public SubscriptionResponseDto getAccountSubscription(@PathVariable UUID accountId) {
-        return dtoHelper.toSubscriptionDtoWithOptionalPaymentMethod(requireAccountSubscription(accountId));
+    public ResponseEntity<AccountSubscriptionPlanResponseDto> getAccountSubscription(@PathVariable UUID accountId) {
+        return getAccountBillingSubscriptionUseCase.execute(accountId)
+                .map(this::toAccountSubscriptionPlan)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
-    @GetMapping("/accounts/{accountId}/subscription-plan")
-    @PreAuthorize("@subscriptionAuthorization.canViewActive(authentication.principal.id(), #accountId)")
-    public AccountSubscriptionPlanResponseDto getAccountSubscriptionPlan(@PathVariable UUID accountId) {
-        var subscription = requireAccountSubscription(accountId);
+    private AccountSubscriptionPlanResponseDto toAccountSubscriptionPlan(Subscription subscription) {
         var plan = subscription.getPlan();
         var periodEnd = subscription.getCurrentPeriodEnd();
+        boolean canCancel = subscription.getStripeSubscriptionId() != null
+                && subscription.getStatus() != SubscriptionStatus.INCOMPLETE
+                && !subscription.isCancelAtPeriodEnd();
         return new AccountSubscriptionPlanResponseDto(
                 plan.getId(),
                 plan.getName(),
@@ -159,14 +157,19 @@ public class SubscriptionController {
                 subscription.getStatus(),
                 periodEnd == null ? null : periodEnd.toInstant(ZoneOffset.UTC),
                 subscription.isCancelAtPeriodEnd(),
-                subscription.getStripeSubscriptionId() != null && !subscription.isCancelAtPeriodEnd(),
+                canCancel,
                 getPlanChanges(subscription)
         );
     }
 
     private Map<UUID, SubscriptionChangeType> getPlanChanges(Subscription subscription) {
         var current = subscription.getPlan();
-        if (subscription.getStripeSubscriptionId() == null || current.isFreePlan()) {
+        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var periodEnd = subscription.getCurrentPeriodEnd();
+        if (subscription.getStripeSubscriptionId() == null || current.isFreePlan()
+                || subscription.getStatus() == SubscriptionStatus.INCOMPLETE
+                || subscription.getCurrentPeriodStart().isAfter(now)
+                || (periodEnd != null && !periodEnd.isAfter(now))) {
             return Map.of();
         }
 
@@ -185,14 +188,6 @@ public class SubscriptionController {
             }
         }
         return changes;
-    }
-
-    private Subscription requireAccountSubscription(UUID accountId) {
-        Subscription subscription = getActiveAccountSubscriptionUseCase.execute(accountId);
-        if (subscription == null) {
-            throw new SubscriptionNotFoundException();
-        }
-        return subscription;
     }
 
     private SubscriptionPageResponseDto mapToPageResponse(Page<Subscription> subscriptionsPage) {

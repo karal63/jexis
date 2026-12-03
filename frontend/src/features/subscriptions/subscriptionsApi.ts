@@ -21,7 +21,7 @@ export interface AccountSubscriptionPlan {
     name: string;
     code: string;
     subscriptionId: string;
-    status: "ACTIVE" | "TRIALING" | "PAST_DUE" | "UNPAID" | "PAUSED";
+    status: "INCOMPLETE" | "ACTIVE" | "TRIALING" | "PAST_DUE" | "UNPAID" | "PAUSED";
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
     canCancel: boolean;
@@ -33,9 +33,9 @@ const subscriptionsApi = baseApi.injectEndpoints({
         subscriptionPlans: builder.query<SubscriptionPlan[], void>({
             query: () => "/plans",
         }),
-        accountSubscriptionPlan: builder.query<AccountSubscriptionPlan, string>({
+        accountSubscriptionPlan: builder.query<AccountSubscriptionPlan | null, string>({
             query: (accountId) => ({
-                url: `/accounts/${accountId}/subscription-plan`,
+                url: `/accounts/${accountId}/active-subscription`,
                 cache: "no-store",
             }),
             providesTags: (_result, _error, id) => [{ type: "AccountSubscription", id }],

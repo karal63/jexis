@@ -6,31 +6,35 @@ import com.jexis.jexis_backend.plan.domain.entities.Plan;
 import com.jexis.jexis_backend.plan.domain.entities.Price;
 import com.jexis.jexis_backend.plan.domain.enums.PlanStatus;
 import com.jexis.jexis_backend.subscription.application.dto.AccountSubscriptionPlanResponseDto;
-import com.jexis.jexis_backend.subscription.application.useCases.GetActiveAccountSubscriptionUseCase;
+import com.jexis.jexis_backend.subscription.application.useCases.GetAccountBillingSubscriptionUseCase;
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
 import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionChangeType;
 import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
-import com.jexis.jexis_backend.subscription.domain.exceptions.SubscriptionNotFoundException;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @ExtendWith(MockitoExtension.class)
 class SubscriptionControllerTest {
     @Mock
-    private GetActiveAccountSubscriptionUseCase getActiveAccountSubscriptionUseCase;
+    private GetAccountBillingSubscriptionUseCase getAccountBillingSubscriptionUseCase;
     @Mock
     private GetPublicPlansUseCase getPublicPlansUseCase;
     @Mock
@@ -39,10 +43,15 @@ class SubscriptionControllerTest {
     private SubscriptionController controller;
 
     @Test
-    void missingActiveSubscriptionRaisesDomainNotFoundBeforeMapping() {
-        assertThatThrownBy(() -> controller.getAccountSubscription(UUID.randomUUID()))
-                .isInstanceOf(SubscriptionNotFoundException.class);
-        verifyNoInteractions(dtoHelper);
+    void missingSubscriptionReturnsNoContentOnTheConsolidatedRoute() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        when(getAccountBillingSubscriptionUseCase.execute(accountId)).thenReturn(Optional.empty());
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+        mvc.perform(get("/accounts/{accountId}/active-subscription", accountId))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/accounts/{accountId}/subscription-plan", accountId))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -57,18 +66,41 @@ class SubscriptionControllerTest {
         subscription.setPlan(plan);
         subscription.setStatus(SubscriptionStatus.ACTIVE);
         subscription.setStripeSubscriptionId("sub_growth");
+        subscription.setCurrentPeriodStart(LocalDateTime.now(ZoneOffset.UTC).minusDays(1));
         subscription.setCurrentPeriodEnd(LocalDateTime.of(2027, 1, 15, 12, 0));
-        when(getActiveAccountSubscriptionUseCase.execute(accountId)).thenReturn(subscription);
+        when(getAccountBillingSubscriptionUseCase.execute(accountId)).thenReturn(Optional.of(subscription));
 
-        assertThat(controller.getAccountSubscriptionPlan(accountId))
+        assertThat(controller.getAccountSubscription(accountId).getBody())
                 .isEqualTo(new AccountSubscriptionPlanResponseDto(
                         plan.getId(), "Growth", "growth", subscription.getId(), SubscriptionStatus.ACTIVE,
                         Instant.parse("2027-01-15T12:00:00Z"), false, true, Map.of()
                 ));
         subscription.setCancelAtPeriodEnd(true);
-        assertThat(controller.getAccountSubscriptionPlan(accountId).cancelAtPeriodEnd()).isTrue();
-        assertThat(controller.getAccountSubscriptionPlan(accountId).canCancel()).isFalse();
+        var scheduled = controller.getAccountSubscription(accountId).getBody();
+        assertThat(scheduled.cancelAtPeriodEnd()).isTrue();
+        assertThat(scheduled.canCancel()).isFalse();
         verifyNoInteractions(dtoHelper);
+    }
+
+    @Test
+    void returnsPastDuePlanWithoutPlanChangesWhenBillingPeriodHasNotStarted() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        var subscription = new Subscription();
+        subscription.setPlan(pricedPlan("growth", "usd", 3900, "month"));
+        subscription.setStatus(SubscriptionStatus.PAST_DUE);
+        subscription.setStripeSubscriptionId("sub_growth");
+        subscription.setCurrentPeriodStart(LocalDateTime.now(ZoneOffset.UTC).plusDays(1));
+        subscription.setCurrentPeriodEnd(subscription.getCurrentPeriodStart().plusMonths(1));
+        when(getAccountBillingSubscriptionUseCase.execute(accountId)).thenReturn(Optional.of(subscription));
+
+        MockMvcBuilders.standaloneSetup(controller).build()
+                .perform(get("/accounts/{accountId}/active-subscription", accountId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PAST_DUE"))
+                .andExpect(jsonPath("$.planChanges").isEmpty())
+                .andExpect(jsonPath("$.user").doesNotExist())
+                .andExpect(jsonPath("$.account").doesNotExist());
+        verifyNoInteractions(getPublicPlansUseCase, dtoHelper);
     }
 
     @Test
@@ -85,13 +117,15 @@ class SubscriptionControllerTest {
         inactivePrice.getDefaultPrice().setActive(false);
         var subscription = new Subscription();
         subscription.setPlan(current);
+        subscription.setStatus(SubscriptionStatus.ACTIVE);
+        subscription.setCurrentPeriodStart(LocalDateTime.now(ZoneOffset.UTC).minusDays(1));
         subscription.setPrice(new Price(current, "price_legacy", "usd", 3900L, "month", 1, true));
         subscription.setStripeSubscriptionId("sub_growth");
-        when(getActiveAccountSubscriptionUseCase.execute(accountId)).thenReturn(subscription);
+        when(getAccountBillingSubscriptionUseCase.execute(accountId)).thenReturn(Optional.of(subscription));
         when(getPublicPlansUseCase.execute())
                 .thenReturn(List.of(current, cheaper, dearer, equal, otherCurrency, free, enterprise, inactivePrice));
 
-        assertThat(controller.getAccountSubscriptionPlan(accountId).planChanges())
+        assertThat(controller.getAccountSubscription(accountId).getBody().planChanges())
                 .isEqualTo(Map.of(
                         cheaper.getId(), SubscriptionChangeType.DOWNGRADE,
                         dearer.getId(), SubscriptionChangeType.UPGRADE

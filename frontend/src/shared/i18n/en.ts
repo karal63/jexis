@@ -296,6 +296,7 @@ export const en = {
     "subscriptions.contact": "Contact sales",
     "subscriptions.contactComingSoon": "Enterprise sales contact is coming soon.",
     "subscriptions.close": "Close",
+    "subscriptions.status.INCOMPLETE": "Payment pending",
     "subscriptions.status.ACTIVE": "Active",
     "subscriptions.status.TRIALING": "Trial",
     "subscriptions.status.PAST_DUE": "Past due",

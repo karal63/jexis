@@ -158,10 +158,10 @@ describe("subscription plans", () => {
                 if (pathname.endsWith("/permissions")) return json(["account.settings.manage"]);
                 if (pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
                 if (pathname.endsWith("/plans")) return json([enterprise, growth, free, starter]);
-                if (pathname.endsWith("/accounts/account-1/subscription-plan"))
+                if (pathname.endsWith("/accounts/account-1/active-subscription"))
                     return hasFreeSubscription
                         ? json({ id: free.id, name: free.name, code: free.code })
-                        : json({ code: "SUBSCRIPTION_NOT_FOUND" }, 404);
+                        : new Response(null, { status: 204 });
                 return pathname.endsWith("/accounts/account-1") ? json(accounts[0]) : json({}, 404);
             });
 
@@ -201,6 +201,45 @@ describe("subscription plans", () => {
         },
     );
 
+    it("shows a past-due subscription instead of falling back to Free after payment failure", async () => {
+        const growth = {
+            id: "growth",
+            name: "Growth",
+            code: "growth",
+            defaultPrice: {
+                currency: "usd",
+                unitAmount: 3900,
+                interval: "month",
+                intervalCount: 1,
+            },
+        };
+        vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            const { pathname } = new URL((input as Request).url);
+            if (pathname.endsWith("/permissions")) return json(["account.settings.manage"]);
+            if (pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
+            if (pathname.endsWith("/plans")) return json([growth]);
+            if (pathname.endsWith("/accounts/account-1/active-subscription"))
+                return json({
+                    ...growth,
+                    subscriptionId: "subscription-1",
+                    status: "PAST_DUE",
+                    currentPeriodEnd: "2027-02-03T06:46:53Z",
+                    cancelAtPeriodEnd: false,
+                    canCancel: true,
+                    planChanges: {},
+                });
+            return pathname.endsWith("/accounts/account-1") ? json(accounts[0]) : json({}, 404);
+        });
+
+        mount("/app/accounts/account-1/subscription");
+        const summary = await screen.findByRole("region", { name: "Current plan" });
+        expect(within(summary).getByRole("heading", { name: "Growth" })).toBeInTheDocument();
+        expect(within(summary).getByRole("status")).toHaveTextContent("Past due");
+        expect(screen.queryByText("Next billing date")).not.toBeInTheDocument();
+        const plans = await screen.findByRole("list", { name: "Available plans" });
+        expect(within(plans).getByRole("button", { name: "Current plan" })).toBeDisabled();
+    });
+
     it("posts the chosen plan for the selected account and refreshes it after a direct change", async () => {
         const growth = {
             id: "growth",
@@ -228,10 +267,10 @@ describe("subscription plans", () => {
                 changed = true;
                 return new Response(null, { status: 204 });
             }
-            if (pathname.endsWith("/accounts/account-2/subscription-plan"))
+            if (pathname.endsWith("/accounts/account-2/active-subscription"))
                 return changed
                     ? json({ ...growth, subscriptionId: "subscription-2", status: "ACTIVE" })
-                    : json({ code: "SUBSCRIPTION_NOT_FOUND" }, 404);
+                    : new Response(null, { status: 204 });
             return pathname.endsWith("/accounts/account-2") ? json(accounts[1]) : json({}, 404);
         });
 
@@ -295,7 +334,7 @@ describe("subscription plans", () => {
             }
             if (pathname.endsWith("/accounts/me"))
                 return json({ items: accounts, totalItems: 2, totalPages: 1 });
-            if (pathname.endsWith("/accounts/account-1/subscription-plan"))
+            if (pathname.endsWith("/accounts/account-1/active-subscription"))
                 return json({
                     ...paid,
                     id: "starter",
@@ -306,7 +345,7 @@ describe("subscription plans", () => {
                     canCancel: true,
                     planChanges: { growth: "UPGRADE", scale: "UPGRADE" },
                 });
-            if (pathname.endsWith("/accounts/account-2/subscription-plan"))
+            if (pathname.endsWith("/accounts/account-2/active-subscription"))
                 return json({ ...paid, cancelAtPeriodEnd: scheduled, canCancel: !scheduled });
             if (
                 pathname.endsWith("/subscriptions/subscription-2/cancel") &&
@@ -384,7 +423,7 @@ describe("subscription plans", () => {
         await waitFor(() =>
             expect(
                 fetch.mock.calls.filter(([input]) =>
-                    (input as Request).url.endsWith("/accounts/account-2/subscription-plan"),
+                    (input as Request).url.endsWith("/accounts/account-2/active-subscription"),
                 ),
             ).toHaveLength(3),
         );
