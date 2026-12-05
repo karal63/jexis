@@ -27,12 +27,14 @@ import {
 } from "@/features/accounts";
 import { setLastVisitedAccount } from "@/features/accounts/model/lastVisitedAccount";
 import { useLogoutMutation } from "@/features/auth";
+import { roleLabel } from "@/features/members/memberRoles";
 import { useAccountSubscriptionPlanQuery } from "@/features/subscriptions/subscriptionsApi";
 import { setTheme, type Theme } from "@/features/theme/store/themeSlice";
 import { getApiError } from "@/shared/api/apiError";
 import { sessionEnded } from "@/shared/api/sessionEvents";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { AccountSwitcher } from "@/shared/ui/account-switcher";
+import { Button } from "@/shared/ui/button";
 import { WorkspaceShell, WorkspaceSidebar } from "@/shared/ui/workspace-shell";
 
 export default function AccountWorkspaceLayout() {
@@ -52,7 +54,7 @@ export default function AccountWorkspaceLayout() {
     });
     const name = account && (accountName(account) || t("accounts.untitled"));
     const accountPath = `/app/accounts/${accountId}`;
-    const { can } = useAccountPermissions(accountId);
+    const { can, ready: permissionsReady } = useAccountPermissions(accountId);
     const canManageMembers = can("account.members.manage");
     const subscriptionPath = `${accountPath}/subscription`;
     const subscriptionOpen = useMatch(subscriptionPath);
@@ -71,8 +73,19 @@ export default function AccountWorkspaceLayout() {
     const planName =
         subscription?.currentPlanName ??
         (subscription?.status === "INCOMPLETE" ? undefined : subscription?.name);
+    // Account deletion is owner-only. Account settings are available to owners and admins.
+    const accountRole = !permissionsReady
+        ? undefined
+        : can("account.delete")
+          ? "OWNER"
+          : canManageSubscription
+            ? "ADMIN"
+            : "MEMBER";
+    const firstName = user?.firstName?.trim();
+    const lastName = user?.lastName?.trim();
+    const fullName = [firstName, lastName].filter(Boolean).join(" ");
     const initials =
-        [user?.firstName?.[0], user?.lastName?.[0]].filter(Boolean).join("").toUpperCase() ||
+        [firstName?.[0], lastName?.[0]].filter(Boolean).join("").toUpperCase() ||
         user?.email?.[0]?.toUpperCase() ||
         "?";
 
@@ -140,23 +153,53 @@ export default function AccountWorkspaceLayout() {
                         </Dialog.Trigger>
                         <Dialog.Content
                             aria-describedby={undefined}
-                            className="absolute top-full right-0 z-50 mt-2 w-56 rounded-xl border bg-popover p-1 text-popover-foreground shadow-xl motion-safe:animate-in motion-safe:animation-duration-150 motion-safe:slide-in-from-top-2 motion-safe:fade-in"
+                            className="absolute top-full right-0 z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border bg-popover p-1 text-popover-foreground shadow-xl motion-safe:animate-in motion-safe:animation-duration-150 motion-safe:slide-in-from-top-2 motion-safe:fade-in"
                         >
                             <Dialog.Title className="sr-only">
                                 {t("accounts.profileMenu")}
                             </Dialog.Title>
-                            <Dialog.Close asChild>
-                                <Link
-                                    to="/app/settings"
-                                    state={{
-                                        from: location.pathname + location.search + location.hash,
-                                    }}
-                                    className="flex min-h-8 items-center gap-2.5 rounded-md px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-                                >
-                                    <UserRound aria-hidden="true" size={16} />
-                                    {t("accounts.userSettings")}
-                                </Link>
-                            </Dialog.Close>
+                            <div className="mb-1.5 rounded-lg border bg-muted/50 p-3">
+                                {user && (
+                                    <div className="mb-3 flex items-start gap-3">
+                                        <span
+                                            aria-hidden="true"
+                                            className="grid size-10 shrink-0 place-items-center rounded-full bg-accent font-display text-sm font-bold text-brand-leaf"
+                                        >
+                                            {initials}
+                                        </span>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="text-sm font-semibold wrap-anywhere">
+                                                {fullName || user.email}
+                                            </p>
+                                            {fullName && (
+                                                <p className="text-xs wrap-anywhere text-muted-foreground">
+                                                    {user.email}
+                                                </p>
+                                            )}
+                                            {accountRole && (
+                                                <p className="mt-1.5 inline-flex rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">
+                                                    {roleLabel(t, accountRole)}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+                                <Dialog.Close asChild>
+                                    <Button
+                                        to="/app/settings"
+                                        state={{
+                                            from:
+                                                location.pathname + location.search + location.hash,
+                                        }}
+                                        size="small"
+                                        variant="secondary"
+                                        className="w-full bg-popover"
+                                    >
+                                        <UserRound aria-hidden="true" size={16} />
+                                        {t("accounts.userSettings")}
+                                    </Button>
+                                </Dialog.Close>
+                            </div>
                             <PermissionGate
                                 accountId={accountId}
                                 permission="account.settings.manage"

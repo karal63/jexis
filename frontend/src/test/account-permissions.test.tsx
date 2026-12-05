@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
@@ -84,7 +84,14 @@ describe("account permissions", () => {
             expect(
                 screen.queryByRole("link", { name: "Account settings" }),
             ).not.toBeInTheDocument();
-            expect(screen.getByRole("link", { name: "User settings" })).toBeInTheDocument();
+            const profile = within(screen.getByRole("dialog", { name: "Profile menu" }));
+            expect(profile.getByText("Sam Test")).toBeInTheDocument();
+            expect(profile.getByText("sam@example.com")).toBeInTheDocument();
+            expect(profile.getByText("Member")).toBeInTheDocument();
+            expect(profile.getByRole("link", { name: "User settings" })).toHaveAttribute(
+                "href",
+                "/app/settings",
+            );
             expect(screen.queryByRole("link", { name: "Subscription" })).not.toBeInTheDocument();
             expect(
                 fetch.mock.calls.some(([input]) =>
@@ -135,6 +142,8 @@ describe("account permissions", () => {
             expect(!!screen.queryByRole("button", { name: "Delete account" })).toBe(owner);
             await userEvent.click(screen.getByRole("button", { name: "Profile menu" }));
             expect(screen.getByRole("link", { name: "Account settings" })).toBeInTheDocument();
+            const profile = within(screen.getByRole("dialog", { name: "Profile menu" }));
+            expect(profile.getByText(owner ? "Owner" : "Admin")).toBeInTheDocument();
         },
     );
     it("does not reuse permissions when switching accounts", async () => {
