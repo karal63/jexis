@@ -102,6 +102,7 @@ describe("account wallets", () => {
         await waitFor(() => expect(queries.at(-1)?.searchParams.get("search")).toBe("Operations"));
         await user.click(within(table).getByRole("button", { name: "Available balance" }));
         await waitFor(() => expect(queries.at(-1)?.searchParams.get("sortBy")).toBe("balance"));
+        await waitFor(() => expect(screen.getByRole("button", { name: "Next" })).toBeEnabled());
         await user.click(screen.getByRole("button", { name: "Next" }));
         await waitFor(() => expect(queries.at(-1)?.searchParams.get("page")).toBe("2"));
 
@@ -111,6 +112,7 @@ describe("account wallets", () => {
         expect(screen.queryByRole("button", { name: "Close wallet" })).not.toBeInTheDocument();
         await user.click(screen.getByRole("link", { name: "Back to wallets" }));
         expect(await screen.findByRole("searchbox")).toHaveValue("Operations");
+        await waitFor(() => expect(screen.getByRole("button", { name: "Previous" })).toBeEnabled());
         expect(queries.at(-1)?.searchParams.get("page")).toBe("2");
     });
 
