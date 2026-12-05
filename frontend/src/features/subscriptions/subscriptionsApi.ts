@@ -24,6 +24,7 @@ export type PlanChange = "UPGRADE" | "DOWNGRADE" | "CHANGE_INTERVAL";
 export interface AccountSubscriptionPlan {
     id: string;
     name: string;
+    currentPlanName?: string | null;
     code: string;
     subscriptionId: string;
     status: "INCOMPLETE" | "ACTIVE" | "TRIALING" | "PAST_DUE" | "UNPAID" | "PAUSED";

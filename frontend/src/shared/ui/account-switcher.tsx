@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, Building2, Check, ChevronsUpDown } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -9,15 +9,19 @@ import { cn } from "@/shared/lib/utils";
 export function AccountSwitcher({
     accountId,
     name,
+    planName,
     collapsed,
     section,
 }: {
     accountId: string;
     name: string;
+    planName?: string;
     collapsed: boolean;
     section?: "subscription";
 }) {
     const { t } = useI18n();
+    const nameId = useId();
+    const planId = useId();
     const [open, setOpen] = useState(false);
     const [page, setPage] = useState(1);
     const [position, setPosition] = useState({ top: 0, left: 0 });
@@ -82,9 +86,10 @@ export function AccountSwitcher({
                 type="button"
                 onClick={toggle}
                 aria-label={t("accounts.switchAccount")}
+                aria-describedby={planName ? `${nameId} ${planId}` : nameId}
                 aria-expanded={open}
                 aria-haspopup="dialog"
-                title={collapsed ? name : undefined}
+                title={collapsed ? (planName ? `${name} · ${planName}` : name) : undefined}
                 className={cn(
                     "flex w-full items-center gap-2.5 rounded-lg p-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-ring",
                     collapsed && "md:justify-center md:p-2",
@@ -95,11 +100,21 @@ export function AccountSwitcher({
                 </span>
                 <span
                     className={cn(
-                        "min-w-0 flex-1 truncate text-sm font-semibold",
+                        "flex min-w-0 flex-1 flex-col gap-0.5",
                         collapsed && "md:sr-only",
                     )}
                 >
-                    {name}
+                    <span id={nameId} className="truncate text-sm font-semibold">
+                        {name}
+                    </span>
+                    {planName && (
+                        <span
+                            id={planId}
+                            className="truncate text-[11px] font-medium text-muted-foreground"
+                        >
+                            {planName}
+                        </span>
+                    )}
                 </span>
                 <ChevronsUpDown
                     aria-hidden="true"

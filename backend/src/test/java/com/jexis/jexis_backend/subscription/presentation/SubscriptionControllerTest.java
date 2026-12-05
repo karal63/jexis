@@ -55,6 +55,8 @@ class SubscriptionControllerTest {
                 .andExpect(status().isNoContent());
         mvc.perform(get("/accounts/{accountId}/subscription-plan", accountId))
                 .andExpect(status().isNotFound());
+        mvc.perform(get("/accounts/{accountId}/current-plan", accountId))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -72,10 +74,11 @@ class SubscriptionControllerTest {
         subscription.setCurrentPeriodStart(LocalDateTime.now(ZoneOffset.UTC).minusDays(1));
         subscription.setCurrentPeriodEnd(LocalDateTime.of(2027, 1, 15, 12, 0));
         when(getAccountBillingSubscriptionUseCase.execute(accountId)).thenReturn(Optional.of(subscription));
+        when(getAccountBillingSubscriptionUseCase.getCurrentPlanName(accountId, subscription)).thenReturn("Growth");
 
         assertThat(controller.getAccountSubscription(accountId, null).getBody())
                 .isEqualTo(new AccountSubscriptionPlanResponseDto(
-                        plan.getId(), "Growth", "growth", subscription.getId(), SubscriptionStatus.ACTIVE,
+                        plan.getId(), "Growth", "Growth", "growth", subscription.getId(), SubscriptionStatus.ACTIVE,
                         Instant.parse("2027-01-15T12:00:00Z"), false, true, Map.of(), null, null, Map.of(), null, false
                 ));
         subscription.setCancelAtPeriodEnd(true);

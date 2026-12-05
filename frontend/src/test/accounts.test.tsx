@@ -170,6 +170,12 @@ describe("subscription plans", () => {
             await browser.click(await screen.findByRole("link", { name: "Upgrade" }));
             await screen.findByRole("heading", { name: "Subscription plans" });
             const planList = await screen.findByRole("list", { name: "Available plans" });
+            const switcher = screen.getByRole("button", { name: "Switch account" });
+            if (hasFreeSubscription) {
+                expect(await within(switcher).findByText("Free")).toBeInTheDocument();
+            } else {
+                expect(within(switcher).queryByText("Free")).toBeNull();
+            }
             const planCards = within(planList).getAllByRole("listitem");
             expect(planCards.map((card) => within(card).getByRole("heading").textContent)).toEqual([
                 "Free",
@@ -475,6 +481,8 @@ describe("subscription plans", () => {
             await screen.findByRole("heading", { name: "Subscription", level: 1 }),
         ).toBeInTheDocument();
         expect(screen.getByRole("heading", { name: "Growth", level: 2 })).toBeInTheDocument();
+        const switcher = screen.getByRole("button", { name: "Switch account" });
+        expect(await within(switcher).findByText("Growth")).toBeInTheDocument();
         expect(posted).toEqual([
             { accountId: "account-2", planId: "growth", priceId: "growth-year" },
             { accountId: "account-2", planId: "growth", priceId: "growth-year" },
@@ -993,10 +1001,12 @@ describe("all accounts", () => {
         ).toHaveAttribute("href", "/app/accounts");
     });
 
-    it("switches between available accounts from the sidebar", async () => {
-        vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-            if (new URL((input as Request).url).pathname.endsWith("/permissions")) return json([]);
+    it("loads the sidebar plan only for accounts the user can manage", async () => {
+        const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
             const url = new URL((input as Request).url);
+            if (url.pathname.endsWith("/accounts/account-1/permissions"))
+                return json(["account.settings.manage"]);
+            if (url.pathname.endsWith("/accounts/account-2/permissions")) return json([]);
             if (url.pathname.endsWith("/accounts/me"))
                 return json({
                     items: accounts,
@@ -1007,6 +1017,8 @@ describe("all accounts", () => {
                 });
             if (url.pathname.endsWith("/accounts/account-1")) return json(accounts[0]);
             if (url.pathname.endsWith("/accounts/account-2")) return json(accounts[1]);
+            if (url.pathname.endsWith("/accounts/account-1/active-subscription"))
+                return json({ name: "PRO+", currentPlanName: "PRO+", status: "ACTIVE" });
             if (url.pathname.endsWith("/onboarding"))
                 return json({ status: "COMPLETED", canOnboard: false, url: null });
             return json({}, 404);
@@ -1014,10 +1026,23 @@ describe("all accounts", () => {
         mount("/app/accounts/account-1");
 
         await screen.findByRole("heading", { name: "North Studio" });
-        await userEvent.click(screen.getByRole("button", { name: "Switch account" }));
+        const switcher = screen.getByRole("button", { name: "Switch account" });
+        expect(await within(switcher).findByText("PRO+")).toBeInTheDocument();
+        expect(switcher).toHaveAccessibleDescription("North Studio PRO+");
+        await userEvent.click(switcher);
         const menu = await screen.findByRole("dialog", { name: "Switch account" });
         await userEvent.click(await within(menu).findByRole("link", { name: "West Works" }));
         expect(await screen.findByRole("heading", { name: "West Works" })).toBeInTheDocument();
+        const selected = screen.getByRole("button", { name: "Switch account" });
+        expect(selected).toHaveTextContent(/^West Works$/);
+        expect(selected).toHaveAccessibleDescription("West Works");
+        expect(
+            fetch.mock.calls.filter(([input]) =>
+                (input as Request).url.endsWith("/active-subscription"),
+            ),
+        ).toEqual([
+            [expect.objectContaining({ url: expect.stringContaining("/accounts/account-1/") })],
+        ]);
     });
 
     it("signs out from the profile menu", async () => {

@@ -150,12 +150,12 @@ public class SubscriptionController {
     public ResponseEntity<AccountSubscriptionPlanResponseDto> getAccountSubscription(
             @PathVariable UUID accountId, @AuthenticationPrincipal AuthUser user) {
         return getAccountBillingSubscriptionUseCase.execute(accountId)
-                .map(subscription -> toAccountSubscriptionPlan(subscription, user))
+                .map(subscription -> toAccountSubscriptionPlan(accountId, subscription, user))
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
-    private AccountSubscriptionPlanResponseDto toAccountSubscriptionPlan(Subscription subscription, AuthUser user) {
+    private AccountSubscriptionPlanResponseDto toAccountSubscriptionPlan(UUID accountId, Subscription subscription, AuthUser user) {
         var plan = subscription.getPlan();
         var periodEnd = subscription.getCurrentPeriodEnd();
         var currentPrice = subscription.getPrice();
@@ -175,6 +175,7 @@ public class SubscriptionController {
         return new AccountSubscriptionPlanResponseDto(
                 plan.getId(),
                 plan.getName(),
+                getAccountBillingSubscriptionUseCase.getCurrentPlanName(accountId, subscription),
                 plan.getCode(),
                 subscription.getId(),
                 subscription.getStatus(),

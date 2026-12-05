@@ -9,6 +9,7 @@ import java.util.UUID;
 public record AccountSubscriptionPlanResponseDto(
         UUID id,
         String name,
+        String currentPlanName,
         String code,
         UUID subscriptionId,
         SubscriptionStatus status,

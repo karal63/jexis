@@ -1,6 +1,7 @@
 package com.jexis.jexis_backend.subscription.application.useCases;
 
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
+import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
 import com.jexis.jexis_backend.subscription.infrastructure.SubscriptionRepository;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,5 +20,13 @@ public class GetAccountBillingSubscriptionUseCase {
         return subscriptionRepository.findNonTerminalPaidSubscriptions(accountId).stream()
                 .findFirst()
                 .or(() -> Optional.ofNullable(getActiveAccountSubscriptionUseCase.execute(accountId)));
+    }
+
+    @Transactional(readOnly = true)
+    public String getCurrentPlanName(UUID accountId, Subscription billingSubscription) {
+        var current = billingSubscription.getStatus() == SubscriptionStatus.INCOMPLETE
+                ? getActiveAccountSubscriptionUseCase.execute(accountId)
+                : billingSubscription;
+        return current == null ? null : current.getPlan().getName();
     }
 }
