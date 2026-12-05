@@ -6,6 +6,7 @@ import {
     ChartNoAxesColumn,
     Check,
     ChevronLeft,
+    ContactRound,
     CreditCard,
     Landmark,
     LayoutDashboard,
@@ -58,6 +59,9 @@ export default function AccountWorkspaceLayout() {
     const { can, ready: permissionsReady } = useAccountPermissions(accountId);
     const canManageMembers = can("account.members.manage");
     const canViewWallets = can("account.wallets.view");
+    const canManageCardholders = can("account.cardholders.manage");
+    const cardholdersPath = `${accountPath}/cardholders`;
+    const cardholdersOpen = useMatch(`${cardholdersPath}/*`);
     const walletsPath = `${accountPath}/wallets`;
     const walletsOpen = useMatch(`${walletsPath}/*`);
     const subscriptionPath = `${accountPath}/subscription`;
@@ -66,7 +70,11 @@ export default function AccountWorkspaceLayout() {
     const teamOpen = useMatch(`${accountPath}/members/*`);
     const settingsOpen = useMatch(`${accountPath}/settings`);
     const showWorkspace =
-        onboarding?.status === "COMPLETED" || teamOpen || walletsOpen || subscriptionOpen;
+        onboarding?.status === "COMPLETED" ||
+        teamOpen ||
+        walletsOpen ||
+        cardholdersOpen ||
+        subscriptionOpen;
     const subscriptionQuery = useAccountSubscriptionPlanQuery(accountId, {
         skip: !accountId || !showWorkspace || !canManageSubscription,
         refetchOnMountOrArgChange: true,
@@ -137,9 +145,11 @@ export default function AccountWorkspaceLayout() {
                       ? "accounts.navTeam"
                       : walletsOpen
                         ? "wallets.title"
-                        : settingsOpen
-                          ? "settings.title"
-                          : "accounts.home",
+                        : cardholdersOpen
+                          ? "cardholders.title"
+                          : settingsOpen
+                            ? "settings.title"
+                            : "accounts.home",
             )}
             navbarActions={
                 <div className="relative">
@@ -346,6 +356,16 @@ export default function AccountWorkspaceLayout() {
                                 },
                                 { label: t("accounts.navTransactions"), icon: ArrowLeftRight },
                                 { label: t("accounts.navCards"), icon: CreditCard },
+                                ...(canManageCardholders
+                                    ? [
+                                          {
+                                              to: cardholdersPath,
+                                              label: t("cardholders.title"),
+                                              icon: ContactRound,
+                                              matchChildren: true,
+                                          },
+                                      ]
+                                    : []),
                                 ...(canViewWallets
                                     ? [
                                           {

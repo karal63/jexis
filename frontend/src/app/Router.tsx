@@ -19,6 +19,9 @@ const MembersPage = lazy(() => import("@/pages/members/MembersPage"));
 const MemberDetailsPage = lazy(() => import("@/pages/members/MemberDetailsPage"));
 const WalletsPage = lazy(() => import("@/pages/wallets/WalletsPage"));
 const WalletDetailsPage = lazy(() => import("@/pages/wallets/WalletDetailsPage"));
+const CardholdersPage = lazy(() => import("@/pages/cardholders/CardholdersPage"));
+const CreateCardholderPage = lazy(() => import("@/pages/cardholders/CreateCardholderPage"));
+const CardholderDetailsPage = lazy(() => import("@/pages/cardholders/CardholderDetailsPage"));
 const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
 import { ActivationNotice } from "@/features/auth/ui/ActivationNotice";
 import { useAppSelector } from "./hooks";
@@ -103,6 +106,21 @@ export default function Router() {
                                     <Route
                                         path="wallets/:walletId"
                                         element={<WalletDetailsPage />}
+                                    />
+                                </Route>
+                                <Route
+                                    element={
+                                        <RequireAccountPermission permission="account.cardholders.manage" />
+                                    }
+                                >
+                                    <Route path="cardholders" element={<CardholdersPage />} />
+                                    <Route
+                                        path="cardholders/new"
+                                        element={<CreateCardholderPage />}
+                                    />
+                                    <Route
+                                        path="cardholders/:cardholderId"
+                                        element={<CardholderDetailsPage />}
                                     />
                                 </Route>
                             </Route>
