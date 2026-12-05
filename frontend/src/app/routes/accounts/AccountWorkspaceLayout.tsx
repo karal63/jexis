@@ -15,6 +15,7 @@ import {
     UserRound,
     Users,
     Wallet,
+    WalletCards,
 } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useMatch, useParams } from "react-router-dom";
@@ -56,12 +57,16 @@ export default function AccountWorkspaceLayout() {
     const accountPath = `/app/accounts/${accountId}`;
     const { can, ready: permissionsReady } = useAccountPermissions(accountId);
     const canManageMembers = can("account.members.manage");
+    const canViewWallets = can("account.wallets.view");
+    const walletsPath = `${accountPath}/wallets`;
+    const walletsOpen = useMatch(`${walletsPath}/*`);
     const subscriptionPath = `${accountPath}/subscription`;
     const subscriptionOpen = useMatch(subscriptionPath);
     const canManageSubscription = can("account.settings.manage");
     const teamOpen = useMatch(`${accountPath}/members/*`);
     const settingsOpen = useMatch(`${accountPath}/settings`);
-    const showWorkspace = onboarding?.status === "COMPLETED" || teamOpen || subscriptionOpen;
+    const showWorkspace =
+        onboarding?.status === "COMPLETED" || teamOpen || walletsOpen || subscriptionOpen;
     const subscriptionQuery = useAccountSubscriptionPlanQuery(accountId, {
         skip: !accountId || !showWorkspace || !canManageSubscription,
         refetchOnMountOrArgChange: true,
@@ -130,9 +135,11 @@ export default function AccountWorkspaceLayout() {
                     ? "accounts.subscription"
                     : teamOpen
                       ? "accounts.navTeam"
-                      : settingsOpen
-                        ? "settings.title"
-                        : "accounts.home",
+                      : walletsOpen
+                        ? "wallets.title"
+                        : settingsOpen
+                          ? "settings.title"
+                          : "accounts.home",
             )}
             navbarActions={
                 <div className="relative">
@@ -339,6 +346,16 @@ export default function AccountWorkspaceLayout() {
                                 },
                                 { label: t("accounts.navTransactions"), icon: ArrowLeftRight },
                                 { label: t("accounts.navCards"), icon: CreditCard },
+                                ...(canViewWallets
+                                    ? [
+                                          {
+                                              to: walletsPath,
+                                              label: t("wallets.title"),
+                                              icon: WalletCards,
+                                              matchChildren: true,
+                                          },
+                                      ]
+                                    : []),
                                 { label: t("accounts.navPayouts"), icon: Wallet },
                                 { label: t("accounts.navBankAccounts"), icon: Landmark },
                                 { label: t("accounts.navReports"), icon: ChartNoAxesColumn },

@@ -8,6 +8,7 @@ import com.jexis.jexis_backend.member.application.useCases.*;
 import com.jexis.jexis_backend.member.application.security.MemberAuthorization;
 import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
+import com.jexis.jexis_backend.wallet.application.security.WalletAuthorization;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.*;
@@ -31,7 +32,8 @@ class AccountPermissionsControllerTest {
         }
         @Bean AccountPermissionsController permissions(AccountAuthorization authorization, MemberRepository repo) {
             return new AccountPermissionsController(authorization, new MemberAuthorization(
-                    new HasRoleUseCase(repo), new CanAccessUseCase(repo), new GetMemberUseCase(repo)));
+                    new HasRoleUseCase(repo), new CanAccessUseCase(repo), new GetMemberUseCase(repo)),
+                    new WalletAuthorization(new HasRoleUseCase(repo), null, null, null));
         }
         @Bean DeleteAccountUseCase deleteAccount() { return mock(DeleteAccountUseCase.class); }
         @Bean AccountController accounts(AccountAuthorization authorization, DeleteAccountUseCase deletion) {
@@ -62,12 +64,12 @@ class AccountPermissionsControllerTest {
     @Test void ownerHasAllPermissions() throws Exception {
         membership(Role.OWNER);
         mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isOk())
-                .andExpect(content().json("[\"account.settings.manage\",\"account.onboarding.manage\",\"account.delete\",\"account.members.manage\",\"account.members.roles.edit\"]"));
+                .andExpect(content().json("[\"account.settings.manage\",\"account.onboarding.manage\",\"account.delete\",\"account.members.manage\",\"account.members.roles.edit\",\"account.wallets.view\",\"account.wallets.manage\"]"));
     }
     @Test void adminCanManageButCannotDelete() throws Exception {
         membership(Role.ADMIN);
         mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isOk())
-                .andExpect(content().json("[\"account.settings.manage\",\"account.onboarding.manage\",\"account.members.manage\"]"));
+                .andExpect(content().json("[\"account.settings.manage\",\"account.onboarding.manage\",\"account.members.manage\",\"account.wallets.view\"]"));
         mvc.perform(post("/accounts/{id}/delete", accountId)).andExpect(status().isForbidden());
         verifyNoInteractions(context.getBean(DeleteAccountUseCase.class));
     }

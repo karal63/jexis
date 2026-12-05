@@ -7,6 +7,8 @@ public enum AccountPermission {
     MANAGE_ONBOARDING("account.onboarding.manage"),
     MANAGE_MEMBERS("account.members.manage"),
     EDIT_MEMBER_ROLES("account.members.roles.edit"),
+    VIEW_WALLETS("account.wallets.view"),
+    MANAGE_WALLETS("account.wallets.manage"),
     DELETE_ACCOUNT("account.delete");
 
     private final String value;

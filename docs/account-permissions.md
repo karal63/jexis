@@ -7,6 +7,8 @@
 | `account.settings.manage` | Yes | Yes | No |
 | `account.onboarding.manage` | Yes | Yes | No |
 | `account.delete` | Yes | No | No |
+| `account.wallets.view` | Yes | Yes | No |
+| `account.wallets.manage` | Yes | No | No |
 
 Frontend consumers import `useAccountPermissions`, `PermissionGate`, and `RequireAccountPermission` from `@/features/accounts`. Use `can(permission)` for conditional actions, `PermissionGate` for hidden UI, and a `RequireAccountPermission` parent route for direct URL protection. Every account route belongs under `AccountMembershipBoundary`.
 
