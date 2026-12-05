@@ -41,6 +41,9 @@ import com.jexis.jexis_backend.wallet.application.dto.WalletAdminResponseDto;
 import com.jexis.jexis_backend.wallet.application.dto.WalletResponseDto;
 import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
 
+import java.time.Instant;
+import java.util.Objects;
+
 @Service
 @Slf4j
 public class DtoHelper {
@@ -388,12 +391,19 @@ public class DtoHelper {
     }
 
     public PaymentMethodResponseDto toPaymentMethodDto(com.stripe.model.PaymentMethod paymentMethod) {
+        var card = paymentMethod.getCard();
+        var wallet = card == null ? null : card.getWallet();
+        var created = paymentMethod.getCreated();
+        String type = paymentMethod.getType();
         return new PaymentMethodResponseDto(
                 paymentMethod.getId(),
-                paymentMethod.getCard().getBrand(),
-                paymentMethod.getCard().getLast4(),
-                String.valueOf(paymentMethod.getCard().getExpMonth()),
-                String.valueOf(paymentMethod.getCard().getExpYear())
+                type == null && card != null ? "card" : type,
+                card == null ? null : card.getBrand(),
+                card == null ? null : card.getLast4(),
+                card == null ? null : Objects.toString(card.getExpMonth(), null),
+                card == null ? null : Objects.toString(card.getExpYear(), null),
+                wallet == null ? null : wallet.getType(),
+                created == null ? null : Instant.ofEpochSecond(created)
         );
     }
 

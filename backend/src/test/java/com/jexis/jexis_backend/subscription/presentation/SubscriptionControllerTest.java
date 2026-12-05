@@ -55,6 +55,8 @@ class SubscriptionControllerTest {
                 .andExpect(status().isNoContent());
         mvc.perform(get("/accounts/{accountId}/subscription-plan", accountId))
                 .andExpect(status().isNotFound());
+        mvc.perform(get("/accounts/{accountId}/current-plan", accountId))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -72,14 +74,15 @@ class SubscriptionControllerTest {
         subscription.setCurrentPeriodStart(LocalDateTime.now(ZoneOffset.UTC).minusDays(1));
         subscription.setCurrentPeriodEnd(LocalDateTime.of(2027, 1, 15, 12, 0));
         when(getAccountBillingSubscriptionUseCase.execute(accountId)).thenReturn(Optional.of(subscription));
+        when(getAccountBillingSubscriptionUseCase.getCurrentPlanName(accountId, subscription)).thenReturn("Growth");
 
-        assertThat(controller.getAccountSubscription(accountId).getBody())
+        assertThat(controller.getAccountSubscription(accountId, null).getBody())
                 .isEqualTo(new AccountSubscriptionPlanResponseDto(
-                        plan.getId(), "Growth", "growth", subscription.getId(), SubscriptionStatus.ACTIVE,
-                        Instant.parse("2027-01-15T12:00:00Z"), false, true, Map.of(), null, null, Map.of(), null
+                        plan.getId(), "Growth", "Growth", "growth", subscription.getId(), SubscriptionStatus.ACTIVE,
+                        Instant.parse("2027-01-15T12:00:00Z"), false, true, Map.of(), null, null, Map.of(), null, false
                 ));
         subscription.setCancelAtPeriodEnd(true);
-        var scheduled = controller.getAccountSubscription(accountId).getBody();
+        var scheduled = controller.getAccountSubscription(accountId, null).getBody();
         assertThat(scheduled.cancelAtPeriodEnd()).isTrue();
         assertThat(scheduled.canCancel()).isFalse();
         verifyNoInteractions(dtoHelper, getSubscriptionInvoicesUseCase);
@@ -139,12 +142,12 @@ class SubscriptionControllerTest {
         when(getPublicPlansUseCase.execute())
                 .thenReturn(List.of(current, cheaper, dearer, equal, otherCurrency, free, enterprise, inactivePrice));
 
-        assertThat(controller.getAccountSubscription(accountId).getBody().planChanges())
+        assertThat(controller.getAccountSubscription(accountId, null).getBody().planChanges())
                 .isEqualTo(Map.of(
                         cheaper.getId(), SubscriptionChangeType.DOWNGRADE,
                         dearer.getId(), SubscriptionChangeType.UPGRADE
                 ));
-        assertThat(controller.getAccountSubscription(accountId).getBody().priceChanges())
+        assertThat(controller.getAccountSubscription(accountId, null).getBody().priceChanges())
                 .containsEntry(yearly.getId(), SubscriptionChangeType.CHANGE_INTERVAL)
                 .containsEntry(cheaper.getDefaultPrice().getId(), SubscriptionChangeType.DOWNGRADE)
                 .containsEntry(dearer.getDefaultPrice().getId(), SubscriptionChangeType.UPGRADE);

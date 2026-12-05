@@ -15,6 +15,7 @@ import com.jexis.jexis_backend.subscription.domain.exceptions.ForbiddenException
 import com.jexis.jexis_backend.user.application.useCases.GetPaymentMethodUseCase;
 import com.jexis.jexis_backend.user.application.useCases.GetUserUseCase;
 import com.jexis.jexis_backend.user.domain.entities.User;
+import com.jexis.jexis_backend.user.domain.exceptions.PaymentMethodNotFoundException;
 import com.stripe.model.PaymentMethod;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -58,8 +59,16 @@ public class CreateSubscriptionUseCase {
             if (operation.getStripeSubscriptionId() != null) {
                 return;
             }
-            PaymentMethod paymentMethod = getPaymentMethodUseCase.execute(
-                    user.getStripeCustomerId(), dto.getPaymentMethodId());
+            PaymentMethod paymentMethod;
+            try {
+                if (user.getStripeCustomerId() == null) {
+                    throw new PaymentMethodNotFoundException();
+                }
+                paymentMethod = getPaymentMethodUseCase.execute(user.getStripeCustomerId(), dto.getPaymentMethodId());
+            } catch (PaymentMethodNotFoundException e) {
+                subscriptionOperationCommands.abandon(operation.getId());
+                throw e;
+            }
             if (paymentMethod.getCustomer().equals(user.getStripeCustomerId())) {
                 com.stripe.model.Subscription stripeSubscription = createStripeSubscriptionUseCase.execute(
                         user.getStripeCustomerId(),

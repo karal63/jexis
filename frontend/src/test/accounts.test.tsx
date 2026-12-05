@@ -170,6 +170,12 @@ describe("subscription plans", () => {
             await browser.click(await screen.findByRole("link", { name: "Upgrade" }));
             await screen.findByRole("heading", { name: "Subscription plans" });
             const planList = await screen.findByRole("list", { name: "Available plans" });
+            const switcher = screen.getByRole("button", { name: "Switch account" });
+            if (hasFreeSubscription) {
+                expect(await within(switcher).findByText("Free")).toBeInTheDocument();
+            } else {
+                expect(within(switcher).queryByText("Free")).toBeNull();
+            }
             const planCards = within(planList).getAllByRole("listitem");
             expect(planCards.map((card) => within(card).getByRole("heading").textContent)).toEqual([
                 "Free",
@@ -267,6 +273,84 @@ describe("subscription plans", () => {
             { accountId: "account-1", planId: megaPro.id, priceId: megaPro.defaultPrice.id },
         ]);
     });
+
+    it.each([
+        ["link", "Stripe Link"],
+        ["amazon_pay", "Amazon Pay"],
+    ])(
+        "changes a paid subscription to %s and refreshes the billing summary",
+        async (type, label) => {
+            const firstCard = {
+                id: "pm_visa",
+                type: "card",
+                brand: "visa",
+                last4: "4242",
+                expMonth: "5",
+                expYear: "2029",
+            };
+            const wallet = { id: "pm_wallet", type, createdAt: "2026-12-03T19:00:00Z" };
+            let currentMethod: typeof firstCard | typeof wallet = firstCard;
+            const updates: unknown[] = [];
+            const growth = {
+                id: "growth",
+                name: "Growth",
+                code: "growth",
+                defaultPrice: {
+                    id: "growth-month",
+                    currency: "usd",
+                    unitAmount: 3900,
+                    interval: "month",
+                    intervalCount: 1,
+                },
+            };
+            vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+                const request = input as Request;
+                const { pathname } = new URL(request.url);
+                if (pathname.endsWith("/permissions")) return json(["account.settings.manage"]);
+                if (pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
+                if (pathname.endsWith("/plans")) return json([growth]);
+                if (pathname.endsWith("/me/payment-methods"))
+                    return json([firstCard, wallet, { id: "pm_blik", type: "blik" }]);
+                if (pathname.endsWith("/subscriptions/subscription-1/payment-method")) {
+                    if (request.method === "GET") return json(currentMethod);
+                    updates.push(await request.json());
+                    currentMethod = wallet;
+                    return new Response(null, { status: 204 });
+                }
+                if (pathname.endsWith("/accounts/account-1/active-subscription")) {
+                    return json({
+                        ...growth,
+                        subscriptionId: "subscription-1",
+                        status: "ACTIVE",
+                        canCancel: true,
+                        canChangePaymentMethod: true,
+                    });
+                }
+                return pathname.endsWith("/accounts/account-1") ? json(accounts[0]) : json({}, 404);
+            });
+
+            mount("/app/accounts/account-1/subscription");
+            const browser = userEvent.setup();
+            const summary = await screen.findByRole("region", { name: "Current plan" });
+            expect(await within(summary).findByText("Visa •••• 4242")).toBeInTheDocument();
+            await browser.click(
+                within(summary).getByRole("button", { name: "Change payment method" }),
+            );
+            const dialog = screen.getByRole("dialog", { name: "Change payment method" });
+            const select = await within(dialog).findByRole("combobox", {
+                name: "Saved payment method",
+            });
+            expect(within(select).queryByRole("option", { name: /Visa/ })).toBeNull();
+            expect(within(select).queryByRole("option", { name: /BLIK/ })).toBeNull();
+            await browser.selectOptions(select, "pm_wallet");
+            expect(updates).toEqual([]);
+            await browser.click(
+                within(dialog).getByRole("button", { name: "Save payment method" }),
+            );
+            expect(await within(summary).findByText(label)).toBeInTheDocument();
+            expect(updates).toEqual([{ paymentMethodId: "pm_wallet" }]);
+        },
+    );
 
     it("retries the outstanding invoice and restores cancellation after payment confirmation", async () => {
         let attempts = 0;
@@ -397,6 +481,8 @@ describe("subscription plans", () => {
             await screen.findByRole("heading", { name: "Subscription", level: 1 }),
         ).toBeInTheDocument();
         expect(screen.getByRole("heading", { name: "Growth", level: 2 })).toBeInTheDocument();
+        const switcher = screen.getByRole("button", { name: "Switch account" });
+        expect(await within(switcher).findByText("Growth")).toBeInTheDocument();
         expect(posted).toEqual([
             { accountId: "account-2", planId: "growth", priceId: "growth-year" },
             { accountId: "account-2", planId: "growth", priceId: "growth-year" },
@@ -915,10 +1001,12 @@ describe("all accounts", () => {
         ).toHaveAttribute("href", "/app/accounts");
     });
 
-    it("switches between available accounts from the sidebar", async () => {
-        vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-            if (new URL((input as Request).url).pathname.endsWith("/permissions")) return json([]);
+    it("loads the sidebar plan only for accounts the user can manage", async () => {
+        const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
             const url = new URL((input as Request).url);
+            if (url.pathname.endsWith("/accounts/account-1/permissions"))
+                return json(["account.settings.manage"]);
+            if (url.pathname.endsWith("/accounts/account-2/permissions")) return json([]);
             if (url.pathname.endsWith("/accounts/me"))
                 return json({
                     items: accounts,
@@ -929,6 +1017,8 @@ describe("all accounts", () => {
                 });
             if (url.pathname.endsWith("/accounts/account-1")) return json(accounts[0]);
             if (url.pathname.endsWith("/accounts/account-2")) return json(accounts[1]);
+            if (url.pathname.endsWith("/accounts/account-1/active-subscription"))
+                return json({ name: "PRO+", currentPlanName: "PRO+", status: "ACTIVE" });
             if (url.pathname.endsWith("/onboarding"))
                 return json({ status: "COMPLETED", canOnboard: false, url: null });
             return json({}, 404);
@@ -936,10 +1026,23 @@ describe("all accounts", () => {
         mount("/app/accounts/account-1");
 
         await screen.findByRole("heading", { name: "North Studio" });
-        await userEvent.click(screen.getByRole("button", { name: "Switch account" }));
+        const switcher = screen.getByRole("button", { name: "Switch account" });
+        expect(await within(switcher).findByText("PRO+")).toBeInTheDocument();
+        expect(switcher).toHaveAccessibleDescription("North Studio PRO+");
+        await userEvent.click(switcher);
         const menu = await screen.findByRole("dialog", { name: "Switch account" });
         await userEvent.click(await within(menu).findByRole("link", { name: "West Works" }));
         expect(await screen.findByRole("heading", { name: "West Works" })).toBeInTheDocument();
+        const selected = screen.getByRole("button", { name: "Switch account" });
+        expect(selected).toHaveTextContent(/^West Works$/);
+        expect(selected).toHaveAccessibleDescription("West Works");
+        expect(
+            fetch.mock.calls.filter(([input]) =>
+                (input as Request).url.endsWith("/active-subscription"),
+            ),
+        ).toEqual([
+            [expect.objectContaining({ url: expect.stringContaining("/accounts/account-1/") })],
+        ]);
     });
 
     it("signs out from the profile menu", async () => {

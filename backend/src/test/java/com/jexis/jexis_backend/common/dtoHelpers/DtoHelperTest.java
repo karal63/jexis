@@ -9,6 +9,7 @@ import com.stripe.model.PaymentMethod;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -71,6 +72,22 @@ class DtoHelperTest {
         assertEquals("pm_123", result.paymentMethod().id());
         assertEquals("4242", result.paymentMethod().last4());
         verify(getPaymentMethodUseCase).execute("cus_123", "pm_123");
+    }
+
+    @Test
+    void mapsStripeLinkWithoutDirectCardDetails() {
+        var link = new PaymentMethod();
+        link.setId("pm_link");
+        link.setType("link");
+        link.setCreated(1796324400L);
+
+        var method = new DtoHelper(mock(GetPaymentMethodUseCase.class)).toPaymentMethodDto(link);
+
+        assertEquals("pm_link", method.id());
+        assertEquals("link", method.type());
+        assertNull(method.last4());
+        assertNull(method.brand());
+        assertEquals(Instant.ofEpochSecond(1796324400L), method.createdAt());
     }
 
     @Test

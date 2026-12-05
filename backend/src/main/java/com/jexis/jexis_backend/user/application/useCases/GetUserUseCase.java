@@ -33,4 +33,8 @@ public class GetUserUseCase {
     public User execute(UUID id) {
         return repo.findByIdAndIsDeletedFalse(id).orElseThrow(UserNotFoundException::new);
     }
+
+    public User lockForBilling(UUID id) {
+        return repo.findForBillingUpdate(id).orElseThrow(UserNotFoundException::new);
+    }
 }

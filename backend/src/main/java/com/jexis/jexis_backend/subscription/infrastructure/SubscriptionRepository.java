@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.stereotype.Repository;
 import org.springframework.data.repository.query.Param;
 import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
@@ -39,6 +40,10 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, UUID
     List<Subscription> findNonTerminalPaidSubscriptions(@Param("accountId") UUID accountId);
 
     Optional<Subscription> findByStripeSubscriptionId(String stripeSubscriptionId);
+
+    @Modifying
+    @Query("update Subscription s set s.stripePaymentMethodId = :paymentMethodId where s.id = :id")
+    void updateStripePaymentMethodId(@Param("id") UUID id, @Param("paymentMethodId") String paymentMethodId);
 
     Page<Subscription> findByUserId(UUID userId, Pageable pageable);
 

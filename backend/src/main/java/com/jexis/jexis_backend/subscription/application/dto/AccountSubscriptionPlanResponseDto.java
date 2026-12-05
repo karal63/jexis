@@ -9,6 +9,7 @@ import java.util.UUID;
 public record AccountSubscriptionPlanResponseDto(
         UUID id,
         String name,
+        String currentPlanName,
         String code,
         UUID subscriptionId,
         SubscriptionStatus status,
@@ -19,6 +20,7 @@ public record AccountSubscriptionPlanResponseDto(
         UUID priceId,
         String priceInterval,
         Map<UUID, SubscriptionChangeType> priceChanges,
-        UUID payableInvoiceId
+        UUID payableInvoiceId,
+        boolean canChangePaymentMethod
 ) {
 }

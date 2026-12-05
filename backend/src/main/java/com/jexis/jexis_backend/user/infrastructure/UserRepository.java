@@ -21,6 +21,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findForSessionUpdate(@Param("id") UUID id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id and u.isDeleted = false")
+    Optional<User> findForBillingUpdate(@Param("id") UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.email = :email and u.isDeleted = false")
     Optional<User> findForLogin(@Param("email") String email);
 

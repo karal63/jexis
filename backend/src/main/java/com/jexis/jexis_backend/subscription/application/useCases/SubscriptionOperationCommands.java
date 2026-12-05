@@ -8,6 +8,7 @@ import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
 import com.jexis.jexis_backend.subscription.domain.exceptions.PendingSubscriptionOperationConflictException;
 import com.jexis.jexis_backend.subscription.infrastructure.PendingSubscriptionOperationRepository;
 import com.jexis.jexis_backend.subscription.infrastructure.SubscriptionRepository;
+import com.jexis.jexis_backend.user.application.useCases.GetUserUseCase;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -23,6 +24,7 @@ public class SubscriptionOperationCommands {
     private final PendingSubscriptionOperationRepository operations;
     private final SubscriptionRepository subscriptions;
     private final LockAccountUseCase lockAccount;
+    private final GetUserUseCase getUserUseCase;
 
     public record Preparation(Subscription existingPaidSubscription,
                               PendingSubscriptionOperation operation) {}
@@ -72,6 +74,10 @@ public class SubscriptionOperationCommands {
                     "The account already has an incomplete paid subscription");
         }
 
+        if (paymentMethodId != null) {
+            // Commit the reservation under the same user lock used when detaching a saved card.
+            getUserUseCase.lockForBilling(userId);
+        }
         operation = new PendingSubscriptionOperation();
         operation.setId(UUID.randomUUID());
         operation.setAccountId(accountId);

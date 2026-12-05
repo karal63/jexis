@@ -27,6 +27,7 @@ import {
 } from "@/features/accounts";
 import { setLastVisitedAccount } from "@/features/accounts/model/lastVisitedAccount";
 import { useLogoutMutation } from "@/features/auth";
+import { useAccountSubscriptionPlanQuery } from "@/features/subscriptions/subscriptionsApi";
 import { setTheme, type Theme } from "@/features/theme/store/themeSlice";
 import { getApiError } from "@/shared/api/apiError";
 import { sessionEnded } from "@/shared/api/sessionEvents";
@@ -45,7 +46,7 @@ export default function AccountWorkspaceLayout() {
     const themeCloseTimer = useRef<number | null>(null);
     const [logout, { isLoading: signingOut }] = useLogoutMutation();
     const [logoutError, setLogoutError] = useState<unknown>(null);
-    const { data: account } = useAccountQuery(accountId, { skip: !accountId });
+    const { currentData: account } = useAccountQuery(accountId, { skip: !accountId });
     const { currentData: onboarding } = useAccountOnboardingQuery(accountId, {
         skip: !accountId,
     });
@@ -58,6 +59,18 @@ export default function AccountWorkspaceLayout() {
     const canManageSubscription = can("account.settings.manage");
     const teamOpen = useMatch(`${accountPath}/members/*`);
     const settingsOpen = useMatch(`${accountPath}/settings`);
+    const showWorkspace = onboarding?.status === "COMPLETED" || teamOpen || subscriptionOpen;
+    const subscriptionQuery = useAccountSubscriptionPlanQuery(accountId, {
+        skip: !accountId || !showWorkspace || !canManageSubscription,
+        refetchOnMountOrArgChange: true,
+    });
+    const subscription =
+        canManageSubscription && !subscriptionQuery.isError
+            ? subscriptionQuery.currentData
+            : undefined;
+    const planName =
+        subscription?.currentPlanName ??
+        (subscription?.status === "INCOMPLETE" ? undefined : subscription?.name);
     const initials =
         [user?.firstName?.[0], user?.lastName?.[0]].filter(Boolean).join("").toUpperCase() ||
         user?.email?.[0]?.toUpperCase() ||
@@ -94,7 +107,7 @@ export default function AccountWorkspaceLayout() {
         [],
     );
 
-    if (onboarding?.status !== "COMPLETED" && !teamOpen && !subscriptionOpen) return <Outlet />;
+    if (!showWorkspace) return <Outlet />;
 
     return (
         <WorkspaceShell
@@ -266,6 +279,7 @@ export default function AccountWorkspaceLayout() {
                             <AccountSwitcher
                                 accountId={accountId}
                                 name={name}
+                                planName={planName}
                                 collapsed={collapsed}
                                 section={subscriptionOpen ? "subscription" : undefined}
                             />

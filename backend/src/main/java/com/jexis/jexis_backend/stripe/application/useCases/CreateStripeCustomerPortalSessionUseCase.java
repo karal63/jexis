@@ -16,10 +16,21 @@ public class CreateStripeCustomerPortalSessionUseCase {
     private final StripeClient client;
 
     public String execute(String customerId) {
+        String returnUrl = origin.replaceFirst("/+$", "") + "/app/settings?tab=billing";
+        var afterCompletion = SessionCreateParams.FlowData.AfterCompletion.builder()
+                .setType(SessionCreateParams.FlowData.AfterCompletion.Type.REDIRECT)
+                .setRedirect(SessionCreateParams.FlowData.AfterCompletion.Redirect.builder()
+                        .setReturnUrl(returnUrl)
+                        .build())
+                .build();
         try {
             SessionCreateParams params = SessionCreateParams.builder()
                     .setCustomer(customerId)
-                    .setReturnUrl(origin + "/dashboard")
+                    .setReturnUrl(returnUrl)
+                    .setFlowData(SessionCreateParams.FlowData.builder()
+                            .setType(SessionCreateParams.FlowData.Type.PAYMENT_METHOD_UPDATE)
+                            .setAfterCompletion(afterCompletion)
+                            .build())
                     .build();
 
             Session session = client.v1().billingPortal().sessions().create(params);

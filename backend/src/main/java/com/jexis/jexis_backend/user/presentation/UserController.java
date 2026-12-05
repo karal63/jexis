@@ -182,22 +182,12 @@ public class UserController {
         return ResponseEntity.status(302).location(URI.create(redirectUrl)).build();
     }
 
-    @GetMapping("/me/payment_methods")
+    @GetMapping({"/me/payment-methods", "/me/payment_methods"})
     public List<PaymentMethodResponseDto> getPaymentMethods(@AuthenticationPrincipal AuthUser user) {
         List<PaymentMethod> paymentMethods = getPaymentMethodsUseCase.execute(user.id());
         return paymentMethods.stream().map(dtoHelper::toPaymentMethodDto).toList();
     }
 
-    /**
-     * Set up a new payment method for the customer.
-     * <p>
-     * Endpoint: POST /me/payment-methods/setup
-     *
-     * @TODO
-     * @apiNote This endpoint implementation must be updated in the future.
-     * @apiNote Currently, it returns a Stripe customer portal session URL,
-     * but it should be modified to return a Stripe key for stripe.js and use SetupIntentCreateParams.
-     */
     @PostMapping("/me/payment-methods/setup")
     public String createPaymentMethodSetup(@AuthenticationPrincipal AuthUser user) {
         return createPaymentMethodSetupUseCase.execute(user.id());

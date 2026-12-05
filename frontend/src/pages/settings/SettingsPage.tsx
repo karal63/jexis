@@ -9,7 +9,7 @@ import {
     UserRound,
 } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useLogoutMutation } from "@/features/auth";
 import { ActivationNotice } from "@/features/auth/ui/ActivationNotice";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
@@ -19,11 +19,13 @@ import { useI18n } from "@/shared/i18n/useI18n";
 import { cn } from "@/shared/lib/utils";
 import { PersonalInfoForm } from "@/features/profile";
 import { AppearanceSettings } from "./AppearanceSettings";
+import { BillingSettings } from "./BillingSettings";
 import { PasswordSettings } from "./PasswordSettings";
 const SETTINGS_TABS = [
     { id: "profile", label: "settings.publicProfile", Icon: UserRound, Panel: PersonalInfoForm },
     { id: "appearance", label: "settings.appearanceTab", Icon: SunMoon, Panel: AppearanceSettings },
     { id: "password", label: "settings.passwordTab", Icon: KeyRound, Panel: PasswordSettings },
+    { id: "billing", label: "settings.billingTab", Icon: CreditCard, Panel: BillingSettings },
 ] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number]["id"];
 const tabOrder = SETTINGS_TABS.map((tab) => tab.id);
@@ -44,8 +46,22 @@ export default function SettingsPage() {
     const user = useAppSelector((state) => state.session.user);
     const [logout, { isLoading: signingOut }] = useLogoutMutation();
     const [logoutError, setLogoutError] = useState<unknown>(null);
-    const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
+    const [search, setSearch] = useSearchParams();
+    const activeTab = SETTINGS_TABS.find(({ id }) => id === search.get("tab"))?.id ?? "profile";
     const tabRefs = useRef<Partial<Record<SettingsTab, HTMLButtonElement | null>>>({});
+
+    function setActiveTab(tab: SettingsTab) {
+        if (tab === activeTab) return;
+        setSearch(
+            (previous) => {
+                const next = new URLSearchParams(previous);
+                if (tab === "profile") next.delete("tab");
+                else next.set("tab", tab);
+                return next;
+            },
+            { replace: true, state: location.state },
+        );
+    }
 
     async function signOut() {
         setLogoutError(null);
@@ -84,10 +100,7 @@ export default function SettingsPage() {
         tabRefs.current[nextTab]?.focus();
     }
 
-    const unavailableTabs = [
-        { label: t("settings.billingTab"), Icon: CreditCard },
-        { label: t("settings.sessionsTab"), Icon: MonitorSmartphone },
-    ];
+    const unavailableTabs = [{ label: t("settings.sessionsTab"), Icon: MonitorSmartphone }];
 
     return (
         <main className="min-h-dvh bg-card px-5 pb-12 text-foreground sm:px-8">
@@ -198,7 +211,9 @@ export default function SettingsPage() {
                                     tabIndex={0}
                                     hidden={activeTab !== id}
                                 >
-                                    <Panel key={user?.id ?? "anonymous"} />
+                                    {(id !== "billing" || activeTab === id) && (
+                                        <Panel key={user?.id ?? "anonymous"} />
+                                    )}
                                 </div>
                             ))}
                         </div>
