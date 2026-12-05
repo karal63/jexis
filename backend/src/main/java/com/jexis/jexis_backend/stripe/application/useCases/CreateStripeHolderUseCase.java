@@ -1,7 +1,5 @@
 package com.jexis.jexis_backend.stripe.application.useCases;
 
-import java.time.Instant;
-
 import org.springframework.stereotype.Service;
 
 import com.jexis.jexis_backend.common.logging.AsyncLogger;
@@ -11,8 +9,6 @@ import com.stripe.exception.StripeException;
 import com.stripe.model.issuing.Cardholder;
 import com.stripe.net.RequestOptions;
 import com.stripe.param.issuing.CardholderCreateParams;
-
-import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * CreateCardHolderUseCase
@@ -40,16 +36,13 @@ public class CreateStripeHolderUseCase {
      * Accepts connected account id from controller, creates a new
      * cardholder, and returns the created cardholder.
      *
-     * @param connectedAccountId the id of the connected account
+     * @param dto the cardholder and connected account details
      * 
      * @return the created cardholder
      */
-    public Cardholder execute(HttpServletRequest request, CreateStripeHolderDto dto) {
+    public Cardholder execute(CreateStripeHolderDto dto) {
         try {
             logger.info("STRIPE", "Starting cardholder creation for account: " + dto.connectedAccountId());
-
-            String ip = extractClientIp(request);
-            long acceptanceTime = Instant.now().getEpochSecond();
 
             CardholderCreateParams params = CardholderCreateParams.builder()
                     .setType(CardholderCreateParams.Type.INDIVIDUAL)
@@ -62,6 +55,7 @@ public class CreateStripeHolderUseCase {
                                             CardholderCreateParams.Billing.Address
                                                     .builder()
                                                     .setLine1(dto.addressLine1())
+                                                    .setLine2(dto.addressLine2())
                                                     .setCity(dto.city())
                                                     .setState(dto.state())
                                                     .setCountry(dto.country())
@@ -73,15 +67,6 @@ public class CreateStripeHolderUseCase {
                             CardholderCreateParams.Individual.builder()
                                     .setFirstName(dto.firstName())
                                     .setLastName(dto.lastName())
-                                    .setCardIssuing(
-                                            CardholderCreateParams.Individual.CardIssuing.builder()
-                                                    .setUserTermsAcceptance(
-                                                            CardholderCreateParams.Individual.CardIssuing.UserTermsAcceptance
-                                                                    .builder()
-                                                                    .setIp(ip)
-                                                                    .setDate(acceptanceTime)
-                                                                    .build())
-                                                    .build())
                                     .build())
                     .build();
 
@@ -96,16 +81,5 @@ public class CreateStripeHolderUseCase {
         } catch (Exception e) {
             throw new RuntimeException(e.getMessage());
         }
-    }
-
-    private String extractClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-
-        if (forwarded != null && !forwarded.isEmpty()) {
-            // first IP is original client
-            return forwarded.split(",")[0].trim();
-        }
-
-        return request.getRemoteAddr();
     }
 }

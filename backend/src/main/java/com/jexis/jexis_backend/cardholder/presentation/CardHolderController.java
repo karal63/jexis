@@ -29,7 +29,6 @@ import com.jexis.jexis_backend.cardholder.domain.entities.CardHolder;
 import com.jexis.jexis_backend.cardholder.domain.enums.CardHolderStatus;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 @RestController
@@ -72,8 +71,8 @@ public class CardHolderController {
 
     @PostMapping("/card-holder/create")
     @PreAuthorize("@cardHolderAuthorization.canCreate(authentication.principal.id(), #body.accountId)")
-    public CardHolderResponseDto create(@Valid @RequestBody CreateCardHolderDto body, HttpServletRequest request) {
-        CardHolder cardHolder = createCardHolderUseCase.execute(body, request);
+    public CardHolderResponseDto create(@Valid @RequestBody CreateCardHolderDto body) {
+        CardHolder cardHolder = createCardHolderUseCase.execute(body);
         return dtoHelper.toCardHolderDto(cardHolder);
     }
 

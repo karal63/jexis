@@ -1,6 +1,7 @@
 package com.jexis.jexis_backend.cardholder.application.useCases;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
@@ -36,7 +37,9 @@ public class GetAccountCardHoldersUseCase {
                 ? Sort.Direction.DESC
                 : Sort.Direction.fromString(sortDirection);
 
-        String property = switch (sortBy == null ? "" : sortBy.trim().toLowerCase()) {
+        String field = sortBy == null ? "" : sortBy.trim().toLowerCase(Locale.ROOT);
+        if ("member".equals(field)) return Sort.by(direction, "user.firstName", "user.lastName", "id");
+        String property = switch (field) {
             case "id" -> "id";
             case "name" -> "name";
             case "status" -> "status";
@@ -48,10 +51,10 @@ public class GetAccountCardHoldersUseCase {
             default -> "createdAt";
         };
 
-        return Sort.by(direction, property);
+        return "id".equals(property) ? Sort.by(direction, property) : Sort.by(direction, property, "id");
     }
 
     private String normalize(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
+        return value == null || value.isBlank() ? null : value.trim().toLowerCase(Locale.ROOT);
     }
 }

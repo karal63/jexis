@@ -16,7 +16,7 @@ import com.jexis.jexis_backend.cardholder.domain.enums.CardHolderStatus;
 public interface CardHolderRepository extends JpaRepository<CardHolder, UUID> {
     long countByAccountIdAndIsDeletedFalse(UUID accountId);
 
-    Optional<CardHolder> findByUserEmailAndAccountId(String email, UUID accountId);
+    boolean existsByUserIdAndAccountIdAndIsDeletedFalse(UUID userId, UUID accountId);
 
     List<CardHolder> findAllByAccountIdAndIsDeletedFalse(UUID accountId);
 
@@ -62,6 +62,7 @@ public interface CardHolderRepository extends JpaRepository<CardHolder, UUID> {
                   OR lower(coalesce(c.billingPostalCode, '')) LIKE concat('%', CAST(:search AS text), '%')
                   OR lower(c.user.firstName) LIKE concat('%', CAST(:search AS text), '%')
                   OR lower(c.user.lastName) LIKE concat('%', CAST(:search AS text), '%')
+                  OR lower(concat(c.user.firstName, ' ', c.user.lastName)) LIKE concat('%', CAST(:search AS text), '%')
                   OR lower(c.user.email) LIKE concat('%', CAST(:search AS text), '%')
               )
               AND (:status IS NULL OR c.status = :status)

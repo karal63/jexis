@@ -23,5 +23,6 @@ public record CreateStripeHolderDto(
         @NotBlank String city,
         @NotBlank String state,
         @NotBlank String country,
-        @NotBlank String postalCode) {
+        @NotBlank String postalCode,
+        String addressLine2) {
 }
