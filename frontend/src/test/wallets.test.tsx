@@ -1,0 +1,208 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Provider } from "react-redux";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+import App from "@/app/App";
+import { createAppStore } from "@/app/store";
+import { sessionReceived } from "@/features/auth/model/sessionSlice";
+import { formatWalletBalance } from "@/features/wallets/walletBalance";
+import type { Wallet } from "@/features/wallets/walletsApi";
+
+const account = "/accounts/acme";
+const wallets = account + "/wallets";
+const directory = "/app" + wallets;
+const view = ["account.wallets.view"];
+const manage = [...view, "account.wallets.manage"];
+const wallet: Wallet = {
+    id: "w1",
+    name: "Operations",
+    currency: "USD",
+    availableBalance: 12345,
+    createdAt: "2026-01-01T10:00:00",
+    updatedAt: "2026-02-01T10:00:00",
+};
+
+function page(items: Wallet[], page = 1, totalPages = 1) {
+    return Response.json({
+        items,
+        page,
+        pageSize: 20,
+        totalPages,
+        totalItems: totalPages > 1 ? 21 : items.length,
+    });
+}
+
+function mount(
+    path: string,
+    permissions: string[],
+    handle: (request: Request, url: URL) => Response | Promise<Response> | undefined,
+) {
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const request = input as Request;
+        const url = new URL(request.url);
+        url.pathname = url.pathname.replace(/^\/api(?=\/)/, "");
+        if (url.pathname === account + "/permissions") return Response.json(permissions);
+        if (url.pathname === account + "/onboarding") return Response.json({ status: "COMPLETED" });
+        if (url.pathname === account)
+            return Response.json({ id: "acme", firstName: "Acme", owner: { id: "owner" } });
+        return (await handle(request, url)) ?? Response.json({}, { status: 404 });
+    });
+    const store = createAppStore();
+    store.dispatch(
+        sessionReceived({
+            id: "owner",
+            firstName: "Sam",
+            lastName: "Smith",
+            email: "sam@example.com",
+            roles: ["USER"],
+            phoneNumber: null,
+            isActivated: true,
+            createdAt: "",
+            updatedAt: "",
+        }),
+    );
+    render(
+        <Provider store={store}>
+            <MemoryRouter initialEntries={[path]}>
+                <App />
+            </MemoryRouter>
+        </Provider>,
+    );
+    return fetch;
+}
+
+describe("account wallets", () => {
+    it.each(["", "/w1"])("guards direct access to wallet route %s", async (suffix) => {
+        const fetch = mount(directory + suffix, [], () => undefined);
+        await screen.findByRole("heading", { name: "Acme" });
+        expect(screen.queryByRole("link", { name: "Wallets" })).not.toBeInTheDocument();
+        expect(
+            fetch.mock.calls.some(([request]) => (request as Request).url.includes(wallets)),
+        ).toBe(false);
+    });
+
+    it("lists account wallets for admins, keeps list state on return, and hides management actions", async () => {
+        const user = userEvent.setup();
+        const queries: URL[] = [];
+        mount("/app" + account, view, (_request, url) => {
+            if (url.pathname === wallets) {
+                queries.push(url);
+                return page([wallet], Number(url.searchParams.get("page")), 2);
+            }
+            if (url.pathname === wallets + "/w1") return Response.json(wallet);
+        });
+
+        await user.click(await screen.findByRole("link", { name: "Wallets" }));
+        const table = await screen.findByRole("table", { name: "Wallets" });
+        expect(await within(table).findByText("$123.45")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Create wallet" })).not.toBeInTheDocument();
+
+        await user.type(screen.getByRole("searchbox"), "Operations");
+        await waitFor(() => expect(queries.at(-1)?.searchParams.get("search")).toBe("Operations"));
+        await user.click(within(table).getByRole("button", { name: "Available balance" }));
+        await waitFor(() => expect(queries.at(-1)?.searchParams.get("sortBy")).toBe("balance"));
+        await waitFor(() => expect(screen.getByRole("button", { name: "Next" })).toBeEnabled());
+        await user.click(screen.getByRole("button", { name: "Next" }));
+        await waitFor(() => expect(queries.at(-1)?.searchParams.get("page")).toBe("2"));
+
+        await user.click(await screen.findByRole("link", { name: "Operations" }));
+        await screen.findByRole("heading", { name: "Operations" });
+        expect(screen.queryByRole("button", { name: "Rename wallet" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Close wallet" })).not.toBeInTheDocument();
+        await user.click(screen.getByRole("link", { name: "Back to wallets" }));
+        expect(await screen.findByRole("searchbox")).toHaveValue("Operations");
+        await waitFor(() => expect(screen.getByRole("button", { name: "Previous" })).toBeEnabled());
+        expect(queries.at(-1)?.searchParams.get("page")).toBe("2");
+    });
+
+    it("creates a named USD wallet, opens its details, and supports renaming and closing", async () => {
+        const user = userEvent.setup();
+        const mutations: unknown[] = [];
+        let current: Wallet | undefined;
+        mount(directory, manage, async (request, url) => {
+            if (url.pathname === wallets) return page(current ? [current] : []);
+            if (url.pathname === wallets + "/w1" && current) return Response.json(current);
+            if (url.pathname === "/wallets/create-treasury-account") {
+                const body = await request.json();
+                mutations.push([request.method, body]);
+                current = { ...wallet, name: body.name, availableBalance: 0 };
+                return Response.json(current);
+            }
+            if (url.pathname === wallets + "/w1/edit") {
+                const body = await request.json();
+                mutations.push([request.method, body]);
+                current = { ...wallet, name: body.name };
+                return Response.json(current);
+            }
+            if (url.pathname === wallets + "/w1/close") {
+                mutations.push(request.method);
+                current = undefined;
+                return new Response("Wallet has been closed", {
+                    headers: { "Content-Type": "text/plain" },
+                });
+            }
+            return Response.json({}, { status: 404 });
+        });
+
+        await user.click(await screen.findByRole("button", { name: "Create wallet" }));
+        const creation = within(screen.getByRole("dialog", { name: "Create wallet" }));
+        const create = creation.getByRole("button", { name: "Create wallet" });
+        expect(create).toBeDisabled();
+        await user.type(creation.getByRole("textbox", { name: "Wallet name" }), "  Operations  ");
+        await user.click(create);
+        await screen.findByRole("heading", { name: "Operations" });
+        expect(screen.getByText("$0.00")).toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: "Rename wallet" }));
+        const renaming = within(screen.getByRole("dialog", { name: "Rename wallet" }));
+        const input = renaming.getByRole("textbox", { name: "Wallet name" });
+        await user.clear(input);
+        await user.type(input, "Finance");
+        await user.click(renaming.getByRole("button", { name: "Save name" }));
+        await screen.findByRole("heading", { name: "Finance" });
+
+        await user.click(screen.getByRole("button", { name: "Close wallet" }));
+        const closing = within(screen.getByRole("alertdialog", { name: "Close wallet" }));
+        await user.click(closing.getByRole("button", { name: "Close wallet" }));
+        await screen.findByText("No wallets found.");
+        expect(mutations).toEqual([
+            ["POST", { accountId: "acme", name: "Operations" }],
+            ["PATCH", { name: "Finance" }],
+            "POST",
+        ]);
+    });
+
+    it("keeps the creation form open with the server's entitlement error", async () => {
+        const user = userEvent.setup();
+        mount(directory, manage, (_request, url) => {
+            if (url.pathname === wallets) return page([]);
+            if (url.pathname === "/wallets/create-treasury-account") {
+                return Response.json({ code: "LIMIT_EXCEEDED" }, { status: 409 });
+            }
+        });
+
+        await user.click(await screen.findByRole("button", { name: "Create wallet" }));
+        const dialog = within(screen.getByRole("dialog", { name: "Create wallet" }));
+        const name = dialog.getByRole("textbox", { name: "Wallet name" });
+        await user.type(name, "Operations");
+        await user.click(dialog.getByRole("button", { name: "Create wallet" }));
+        expect(await dialog.findByRole("alert")).toHaveTextContent(
+            "Your account has reached its resource limit.",
+        );
+        expect(name).toHaveValue("Operations");
+    });
+
+    it("formats minor units exactly for safe integer balances", () => {
+        expect(
+            formatWalletBalance({ ...wallet, availableBalance: Number.MAX_SAFE_INTEGER }, "en-US"),
+        ).toBe("$90,071,992,547,409.91");
+        expect(formatWalletBalance({ ...wallet, availableBalance: -5 }, "en-US")).toBe("-$0.05");
+        expect(
+            formatWalletBalance(
+                { ...wallet, availableBalance: Number.MAX_SAFE_INTEGER + 1 },
+                "en-US",
+            ),
+        ).toBe("—");
+    });
+});

@@ -2,7 +2,9 @@ package com.jexis.jexis_backend.wallet.application.dto;
 
 import java.util.UUID;
 
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 /**
  * CreateWalletDto
@@ -17,7 +19,8 @@ public class CreateWalletDto {
     @NotNull(message = "Account id is required")
     private UUID accountId;
 
-    @NotNull(message = "Wallet name is required")
+    @NotBlank(message = "Wallet name is required")
+    @Size(max = 100, message = "Wallet name must be at most 100 characters")
     private String name;
 
     public UUID getAccountId() {

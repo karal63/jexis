@@ -17,6 +17,8 @@ const SubscriptionPlansPage = lazy(() => import("@/pages/accounts/SubscriptionPl
 const AccountWorkspaceLayout = lazy(() => import("@/app/routes/accounts/AccountWorkspaceLayout"));
 const MembersPage = lazy(() => import("@/pages/members/MembersPage"));
 const MemberDetailsPage = lazy(() => import("@/pages/members/MemberDetailsPage"));
+const WalletsPage = lazy(() => import("@/pages/wallets/WalletsPage"));
+const WalletDetailsPage = lazy(() => import("@/pages/wallets/WalletDetailsPage"));
 const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
 import { ActivationNotice } from "@/features/auth/ui/ActivationNotice";
 import { useAppSelector } from "./hooks";
@@ -90,6 +92,17 @@ export default function Router() {
                                     <Route
                                         path="members/:memberId/:resource?"
                                         element={<MemberDetailsPage />}
+                                    />
+                                </Route>
+                                <Route
+                                    element={
+                                        <RequireAccountPermission permission="account.wallets.view" />
+                                    }
+                                >
+                                    <Route path="wallets" element={<WalletsPage />} />
+                                    <Route
+                                        path="wallets/:walletId"
+                                        element={<WalletDetailsPage />}
                                     />
                                 </Route>
                             </Route>

@@ -92,6 +92,7 @@ export const baseApi = createApi({
         "Account",
         "AccountPermissions",
         "AccountMembers",
+        "AccountWallets",
         "AccountSubscription",
         "SubscriptionPaymentMethod",
         "PaymentMethods",

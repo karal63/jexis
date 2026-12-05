@@ -1,0 +1,142 @@
+import { ArrowLeft, Pencil } from "lucide-react";
+import { useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useAccountPermissions } from "@/features/accounts";
+import { WalletActionDialog } from "@/features/wallets/WalletActionDialog";
+import { formatWalletBalance } from "@/features/wallets/walletBalance";
+import { useAccountWalletQuery, type Wallet, type WalletKey } from "@/features/wallets/walletsApi";
+import { getApiError } from "@/shared/api/apiError";
+import { useI18n } from "@/shared/i18n/useI18n";
+import { Button } from "@/shared/ui/button";
+
+function WalletDetails({
+    wallet,
+    accountId,
+    directory,
+}: {
+    wallet: Wallet;
+    accountId: string;
+    directory: string;
+}) {
+    const { t, locale } = useI18n();
+    const { can } = useAccountPermissions(accountId);
+    const canManage = can("account.wallets.manage");
+    const navigate = useNavigate();
+    const [action, setAction] = useState<"rename" | "close" | null>(null);
+    const dates = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+
+    return (
+        <>
+            <header className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="wrap-anywhere font-display text-2xl font-bold tracking-tight">
+                    {wallet.name}
+                </h1>
+                {canManage && (
+                    <div className="flex flex-wrap gap-2">
+                        <Button variant="secondary" onClick={() => setAction("rename")}>
+                            <Pencil size={15} aria-hidden="true" />
+                            {t("wallets.action.rename")}
+                        </Button>
+                        <Button
+                            variant="secondary"
+                            className="border-danger-line text-danger"
+                            onClick={() => setAction("close")}
+                        >
+                            {t("wallets.action.close")}
+                        </Button>
+                    </div>
+                )}
+            </header>
+            <dl className="grid gap-5 rounded-lg border bg-card p-5 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                    <dt className="text-sm text-muted-foreground">{t("wallets.balance")}</dt>
+                    <dd className="mt-1 break-words font-display text-xl font-bold tabular-nums">
+                        {formatWalletBalance(wallet, locale)}
+                    </dd>
+                </div>
+                <div>
+                    <dt className="text-sm text-muted-foreground">{t("team.currency")}</dt>
+                    <dd className="mt-1 text-sm font-medium">{wallet.currency}</dd>
+                </div>
+                <div>
+                    <dt className="text-sm text-muted-foreground">{t("team.createdAt")}</dt>
+                    <dd className="mt-1 text-sm font-medium">
+                        {dates.format(new Date(wallet.createdAt))}
+                    </dd>
+                </div>
+                <div>
+                    <dt className="text-sm text-muted-foreground">{t("wallets.updatedAt")}</dt>
+                    <dd className="mt-1 text-sm font-medium">
+                        {dates.format(new Date(wallet.updatedAt))}
+                    </dd>
+                </div>
+            </dl>
+            {action && canManage && (
+                <WalletActionDialog
+                    key={action}
+                    accountId={accountId}
+                    action={{ type: action, wallet }}
+                    onClose={() => setAction(null)}
+                    onSuccess={() => {
+                        setAction(null);
+                        if (action === "close") navigate(directory, { replace: true });
+                    }}
+                />
+            )}
+        </>
+    );
+}
+
+export default function WalletDetailsPage() {
+    const { accountId = "", walletId = "" } = useParams();
+    const { t } = useI18n();
+    const location = useLocation();
+    const directorySearch =
+        typeof location.state?.directorySearch === "string" &&
+        location.state.directorySearch.startsWith("?")
+            ? location.state.directorySearch
+            : "";
+    const directory = `/app/accounts/${accountId}/wallets${directorySearch}`;
+    const key: WalletKey = { accountId, walletId };
+    const {
+        currentData: wallet,
+        error,
+        refetch,
+    } = useAccountWalletQuery(key, { refetchOnMountOrArgChange: true });
+    const apiError = error && getApiError(error, t);
+
+    return (
+        <section className="space-y-5">
+            <Link
+                to={directory}
+                className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+            >
+                <ArrowLeft size={16} aria-hidden="true" />
+                {t("wallets.back")}
+            </Link>
+            {apiError ? (
+                <div className="flex flex-wrap items-center gap-3">
+                    <p role="alert" className="text-sm text-danger">
+                        {apiError.message}
+                    </p>
+                    {apiError.status !== 404 && (
+                        <Button variant="secondary" size="small" onClick={() => void refetch()}>
+                            {t("accounts.retry")}
+                        </Button>
+                    )}
+                </div>
+            ) : wallet ? (
+                <WalletDetails
+                    key={walletId}
+                    wallet={wallet}
+                    accountId={accountId}
+                    directory={directory}
+                />
+            ) : (
+                <p role="status" className="text-sm text-muted-foreground">
+                    {t("route.loading")}
+                </p>
+            )}
+        </section>
+    );
+}

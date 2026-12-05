@@ -1,0 +1,63 @@
+import { baseApi } from "@/shared/api/baseApi";
+import type { ListPage, ListQuery } from "@/shared/lib/useServerList";
+
+export interface Wallet {
+    id: string;
+    name: string;
+    currency: string;
+    availableBalance: number;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export type WalletKey = { accountId: string; walletId: string };
+
+const accountWallets = (accountId: string) => `/accounts/${accountId}/wallets`;
+const walletPath = ({ accountId, walletId }: WalletKey) =>
+    `${accountWallets(accountId)}/${walletId}`;
+const tags = (id: string) => [{ type: "AccountWallets" as const, id }];
+
+const walletsApi = baseApi.injectEndpoints({
+    endpoints: (builder) => ({
+        accountWallets: builder.query<ListPage<Wallet>, { accountId: string; params: ListQuery }>({
+            query: ({ accountId, params }) => ({ url: accountWallets(accountId), params }),
+            providesTags: (_result, _error, { accountId }) => tags(accountId),
+        }),
+        accountWallet: builder.query<Wallet, WalletKey>({
+            query: walletPath,
+            providesTags: (_result, _error, { accountId }) => tags(accountId),
+        }),
+        createWallet: builder.mutation<Wallet, { accountId: string; name: string }>({
+            query: (body) => ({
+                url: "/wallets/create-treasury-account",
+                method: "POST",
+                body,
+            }),
+            invalidatesTags: (_result, error, { accountId }) => (error ? [] : tags(accountId)),
+        }),
+        renameWallet: builder.mutation<Wallet, WalletKey & { name: string }>({
+            query: ({ name, ...wallet }) => ({
+                url: `${walletPath(wallet)}/edit`,
+                method: "PATCH",
+                body: { name },
+            }),
+            invalidatesTags: (_result, error, { accountId }) => (error ? [] : tags(accountId)),
+        }),
+        closeWallet: builder.mutation<void, WalletKey>({
+            query: (wallet) => ({
+                url: `${walletPath(wallet)}/close`,
+                method: "POST",
+                responseHandler: "content-type",
+            }),
+            invalidatesTags: (_result, error, { accountId }) => (error ? [] : tags(accountId)),
+        }),
+    }),
+});
+
+export const {
+    useAccountWalletsQuery,
+    useAccountWalletQuery,
+    useCreateWalletMutation,
+    useRenameWalletMutation,
+    useCloseWalletMutation,
+} = walletsApi;

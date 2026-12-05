@@ -1,6 +1,7 @@
 package com.jexis.jexis_backend.wallet.application.useCases;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
@@ -34,13 +35,13 @@ public class GetAccountWalletsUseCase {
                 ? Sort.Direction.DESC
                 : Sort.Direction.fromString(sortDirection);
 
-        String property = switch (sortBy == null ? "" : sortBy.trim().toLowerCase()) {
+        String property = switch (sortBy == null ? "" : sortBy.trim().toLowerCase(Locale.ROOT)) {
             case "name" -> "name";
             case "availablebalance", "balance" -> "availableBalance";
             default -> "createdAt";
         };
 
-        return Sort.by(direction, property);
+        return Sort.by(direction, property, "id");
     }
 
     private String normalize(String value) {
