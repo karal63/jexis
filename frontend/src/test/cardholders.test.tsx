@@ -301,7 +301,11 @@ describe("account cardholders", () => {
             return Response.json({}, { status: 404 });
         });
 
-        await user.click(await screen.findByRole("button", { name: "Edit cardholder" }));
+        const edit = await screen.findByRole("button", { name: "Edit cardholder" });
+        expect(
+            screen.getByRole("heading", { name: "Jane Smith" }).closest("header"),
+        ).toContainElement(edit);
+        await user.click(edit);
         const form = within(screen.getByRole("dialog", { name: "Edit cardholder" }));
         await user.selectOptions(form.getByRole("combobox", { name: "Status" }), "inactive");
         const street = form.getByRole("textbox", { name: "Street address" });

@@ -9,6 +9,7 @@ import { useAccountWalletQuery, type Wallet, type WalletKey } from "@/features/w
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
+import { RecordHeader } from "@/shared/ui/record-header";
 
 function WalletDetails({
     wallet,
@@ -28,12 +29,9 @@ function WalletDetails({
 
     return (
         <>
-            <header className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="wrap-anywhere font-display text-2xl font-bold tracking-tight">
-                    {wallet.name}
-                </h1>
+            <RecordHeader title={wallet.name}>
                 {canManage && (
-                    <div className="flex flex-wrap gap-2">
+                    <>
                         <Button variant="secondary" onClick={() => setAction("rename")}>
                             <Pencil size={15} aria-hidden="true" />
                             {t("wallets.action.rename")}
@@ -45,9 +43,9 @@ function WalletDetails({
                         >
                             {t("wallets.action.close")}
                         </Button>
-                    </div>
+                    </>
                 )}
-            </header>
+            </RecordHeader>
             <dl className="grid gap-5 rounded-lg border bg-card p-5 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                     <dt className="text-sm text-muted-foreground">{t("wallets.balance")}</dt>

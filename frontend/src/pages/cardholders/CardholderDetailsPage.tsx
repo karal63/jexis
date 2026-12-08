@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Pencil } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, type To } from "react-router-dom";
 import { useAccountPermissions } from "@/features/accounts";
@@ -14,21 +14,29 @@ import { useAccountCardholderQuery, type Cardholder } from "@/features/cardholde
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
+import { RecordHeader } from "@/shared/ui/record-header";
 import { RecordTabs } from "@/shared/ui/record-tabs";
 
-function CardholderDetails({
+function CardholderRecord({
     cardholder,
     accountId,
+    walletId,
+    resource,
+    tabs,
     backTo,
     backState,
 }: {
     cardholder: Cardholder;
     accountId: string;
+    walletId?: string;
+    resource?: "cards";
+    tabs: { id: string; label: string; to: To }[];
     backTo: To;
     backState?: unknown;
 }) {
     const { t, locale } = useI18n();
     const navigate = useNavigate();
+    const { state: detailsState } = useLocation();
     const [action, setAction] = useState<"edit" | "delete" | null>(null);
     const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
         new Date(cardholder.createdAt),
@@ -48,38 +56,9 @@ function CardholderDetails({
 
     return (
         <>
-            <dl className="grid gap-5 rounded-lg border bg-card p-5 sm:grid-cols-2 lg:grid-cols-4">
-                <div>
-                    <dt className="text-sm text-muted-foreground">{t("common.email")}</dt>
-                    <dd className="mt-1 wrap-anywhere text-sm font-medium">
-                        {cardholder.user.email}
-                    </dd>
-                </div>
-                <div>
-                    <dt className="text-sm text-muted-foreground">{t("team.status")}</dt>
-                    <dd className="mt-1 text-sm font-medium">
-                        {cardholderStatusLabel(t, cardholder.status)}
-                    </dd>
-                </div>
-                <div>
-                    <dt className="text-sm text-muted-foreground">
-                        {t("cardholders.billingAddress")}
-                    </dt>
-                    <dd className="mt-1 wrap-anywhere text-sm font-medium">
-                        {address.map((line, index) => (
-                            <span key={index} className="block">
-                                {line}
-                            </span>
-                        ))}
-                    </dd>
-                </div>
-                <div>
-                    <dt className="text-sm text-muted-foreground">{t("team.createdAt")}</dt>
-                    <dd className="mt-1 text-sm font-medium">{date}</dd>
-                </div>
-            </dl>
-            <div className="flex flex-wrap gap-2">
+            <RecordHeader title={cardholderName(cardholder.user)}>
                 <Button variant="secondary" onClick={() => setAction("edit")}>
+                    <Pencil size={15} aria-hidden="true" />
                     {t("cardholders.action.edit")}
                 </Button>
                 <Button
@@ -89,7 +68,52 @@ function CardholderDetails({
                 >
                     {t("cardholders.action.delete")}
                 </Button>
-            </div>
+            </RecordHeader>
+            <RecordTabs
+                label={t("cardholders.title")}
+                tabs={tabs}
+                active={resource ?? "details"}
+                state={detailsState}
+            />
+            {resource === "cards" ? (
+                <CardsTable
+                    accountId={accountId}
+                    walletId={walletId}
+                    cardholderId={cardholder.id}
+                    fromCardholder
+                />
+            ) : (
+                <dl className="grid gap-5 rounded-lg border bg-card p-5 sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                        <dt className="text-sm text-muted-foreground">{t("common.email")}</dt>
+                        <dd className="mt-1 wrap-anywhere text-sm font-medium">
+                            {cardholder.user.email}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-sm text-muted-foreground">{t("team.status")}</dt>
+                        <dd className="mt-1 text-sm font-medium">
+                            {cardholderStatusLabel(t, cardholder.status)}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-sm text-muted-foreground">
+                            {t("cardholders.billingAddress")}
+                        </dt>
+                        <dd className="mt-1 wrap-anywhere text-sm font-medium">
+                            {address.map((line, index) => (
+                                <span key={index} className="block">
+                                    {line}
+                                </span>
+                            ))}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-sm text-muted-foreground">{t("team.createdAt")}</dt>
+                        <dd className="mt-1 text-sm font-medium">{date}</dd>
+                    </div>
+                </dl>
+            )}
             {action && (
                 <CardholderActionDialog
                     key={action}
@@ -143,7 +167,7 @@ export default function CardholderDetailsPage() {
     } = useAccountCardholderQuery({ accountId, cardholderId }, { refetchOnMountOrArgChange: true });
     const apiError = error && getApiError(error, t);
 
-    if (resource && (resource !== "cards" || !canViewCards)) {
+    if (resource !== undefined && (resource !== "cards" || !canViewCards)) {
         return <Navigate to={detailsTo} replace state={location.state} />;
     }
 
@@ -169,33 +193,16 @@ export default function CardholderDetailsPage() {
                     )}
                 </div>
             ) : cardholder ? (
-                <>
-                    <h1 className="wrap-anywhere font-display text-2xl font-bold tracking-tight">
-                        {cardholderName(cardholder.user)}
-                    </h1>
-                    <RecordTabs
-                        label={t("cardholders.title")}
-                        tabs={tabs}
-                        active={resource ?? "details"}
-                        state={location.state}
-                    />
-                    {resource === "cards" ? (
-                        <CardsTable
-                            accountId={accountId}
-                            walletId={walletId}
-                            cardholderId={cardholder.id}
-                            fromCardholder
-                        />
-                    ) : (
-                        <CardholderDetails
-                            key={cardholderId}
-                            cardholder={cardholder}
-                            accountId={accountId}
-                            backTo={backTo}
-                            backState={walletReturn?.state}
-                        />
-                    )}
-                </>
+                <CardholderRecord
+                    key={`${accountId}/${cardholderId}`}
+                    cardholder={cardholder}
+                    accountId={accountId}
+                    walletId={walletId}
+                    resource={resource}
+                    tabs={tabs}
+                    backTo={backTo}
+                    backState={walletReturn?.state}
+                />
             ) : (
                 <p role="status" className="text-sm text-muted-foreground">
                     {t("route.loading")}

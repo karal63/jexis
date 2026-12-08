@@ -206,12 +206,18 @@ describe("account cards", () => {
         await screen.findByRole("table", { name: "Cards" });
         await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "active");
         await user.click(await screen.findByRole("link", { name: "Card ending in 4242" }));
-        await screen.findByRole("heading", { name: "Card ending in 4242" });
+        const heading = await screen.findByRole("heading", { name: "Card ending in 4242" });
+        expect(heading.closest("header")).toContainElement(
+            screen.getByRole("button", { name: "Edit card" }),
+        );
         expect(screen.queryByRole("button", { name: "View card details" })).not.toBeInTheDocument();
         for (const resource of ["Transactions", "Disputes"]) {
             const tabs = within(screen.getByRole("navigation", { name: "Cards" }));
             await user.click(tabs.getByRole("link", { name: resource }));
             await screen.findByRole("table", { name: resource });
+            expect(
+                screen.getByRole("heading", { name: "Card ending in 4242" }).closest("header"),
+            ).toContainElement(screen.getByRole("button", { name: "Edit card" }));
             expect(
                 fetch.mock.calls.some(([request]) =>
                     new URL((request as Request).url).pathname.endsWith(

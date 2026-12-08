@@ -1,4 +1,4 @@
-import { ArrowLeft, Eye } from "lucide-react";
+import { ArrowLeft, Eye, Pencil } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, type To } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
@@ -23,26 +23,30 @@ import { DisputeRecords, TransactionRecords } from "@/features/records/Financial
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
+import { RecordHeader } from "@/shared/ui/record-header";
 import { RecordTabs } from "@/shared/ui/record-tabs";
 
 const activityTabs = ["transactions", "disputes"] as const;
 
-function CardDetails({
+function CardRecord({
     card,
     cardKey,
     directory,
+    resource,
     backTo,
     backState,
 }: {
     card: Card;
     cardKey: CardKey;
     directory: string;
+    resource?: (typeof activityTabs)[number];
     backTo: To;
     backState?: unknown;
 }) {
     const { t, locale } = useI18n();
     const navigate = useNavigate();
     const { state: detailsState } = useLocation();
+    const detailsPath = `${directory}/${cardKey.cardId}`;
     const userId = useAppSelector((state) => state.session.user?.id);
     const [action, setAction] = useState<CardAction | null>(null);
     const [revealing, setRevealing] = useState(false);
@@ -70,63 +74,27 @@ function CardDetails({
 
     return (
         <>
-            <dl className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-2 lg:grid-cols-3">
-                {Object.entries(fields).map(([label, value]) => (
-                    <div className="min-w-0" key={label}>
-                        <dt className="text-sm text-muted-foreground">{label}</dt>
-                        <dd className="mt-1 text-sm font-medium wrap-anywhere">{value ?? "—"}</dd>
-                    </div>
-                ))}
-            </dl>
-            <section className="space-y-3 rounded-lg border bg-card p-5">
-                <h2 className="font-display text-lg font-semibold">{t("cards.limits")}</h2>
-                {card.spendingLimits?.length ? (
-                    <dl className="space-y-2">
-                        {card.spendingLimits.map(({ interval, amount }, index) => (
-                            <div
-                                key={`${interval}-${index}`}
-                                className="flex flex-wrap justify-between gap-2 text-sm"
-                            >
-                                <dt>{t(`cards.interval.${interval}`)}</dt>
-                                <dd className="font-medium tabular-nums">
-                                    {formatCardAmount(amount, card.currency, locale)}
-                                </dd>
-                            </div>
-                        ))}
-                    </dl>
-                ) : (
-                    <p className="text-sm text-muted-foreground">{t("cards.noLimits")}</p>
-                )}
-            </section>
-            {pendingReplacement && (
-                <p role="status" className="text-sm text-muted-foreground">
-                    {t("cards.replacementPending")}
-                </p>
-            )}
-            {card.replacementCardId && (
-                <Link
-                    to={`${directory}/${card.replacementCardId}`}
-                    state={detailsState}
-                    className="inline-flex text-sm font-medium text-brand-leaf underline-offset-4 hover:underline"
-                >
-                    {t("cards.viewReplacement")}
-                </Link>
-            )}
-            <div className="flex flex-wrap gap-2">
+            <RecordHeader title={t("cards.endingIn", { last4: card.last4 })}>
                 {canReveal && (
-                    <Button onClick={() => setRevealing(true)}>
-                        <Eye aria-hidden="true" size={16} />
+                    <Button variant="secondary" onClick={() => setRevealing(true)}>
+                        <Eye aria-hidden="true" size={15} />
                         {t("cards.reveal")}
                     </Button>
                 )}
                 {card.status !== "canceled" && (
                     <Button variant="secondary" onClick={() => setAction("edit")}>
+                        <Pencil aria-hidden="true" size={15} />
                         {t("cards.edit")}
                     </Button>
                 )}
                 {(card.status !== "canceled" || pendingReplacement) && (
                     <Button variant="secondary" onClick={() => setAction("replace")}>
                         {t(pendingReplacement ? "cards.resumeReplacement" : "cards.replace")}
+                    </Button>
+                )}
+                {import.meta.env.DEV && card.status === "active" && (
+                    <Button variant="secondary" onClick={() => setAction("testPayment")}>
+                        {t("cards.testPayment")}
                     </Button>
                 )}
                 {!pendingReplacement && (
@@ -138,12 +106,72 @@ function CardDetails({
                         {t("cards.delete")}
                     </Button>
                 )}
-                {import.meta.env.DEV && card.status === "active" && (
-                    <Button variant="secondary" onClick={() => setAction("testPayment")}>
-                        {t("cards.testPayment")}
-                    </Button>
-                )}
-            </div>
+            </RecordHeader>
+            <RecordTabs
+                label={t("accounts.navCards")}
+                tabs={[
+                    { id: "details", label: t("cards.details"), to: detailsPath },
+                    ...activityTabs.map((tab) => ({
+                        id: tab,
+                        label: t(`team.records.${tab}`),
+                        to: `${detailsPath}/${tab}`,
+                    })),
+                ]}
+                active={resource ?? "details"}
+                state={detailsState}
+            />
+            {resource === "transactions" ? (
+                <TransactionRecords scope={cardKey} useQuery={useCardTransactionsQuery} />
+            ) : resource === "disputes" ? (
+                <DisputeRecords scope={cardKey} useQuery={useCardDisputesQuery} />
+            ) : (
+                <>
+                    <dl className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-2 lg:grid-cols-3">
+                        {Object.entries(fields).map(([label, value]) => (
+                            <div className="min-w-0" key={label}>
+                                <dt className="text-sm text-muted-foreground">{label}</dt>
+                                <dd className="mt-1 text-sm font-medium wrap-anywhere">
+                                    {value ?? "—"}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+                    <section className="space-y-3 rounded-lg border bg-card p-5">
+                        <h2 className="font-display text-lg font-semibold">{t("cards.limits")}</h2>
+                        {card.spendingLimits?.length ? (
+                            <dl className="space-y-2">
+                                {card.spendingLimits.map(({ interval, amount }, index) => (
+                                    <div
+                                        key={`${interval}-${index}`}
+                                        className="flex flex-wrap justify-between gap-2 text-sm"
+                                    >
+                                        <dt>{t(`cards.interval.${interval}`)}</dt>
+                                        <dd className="font-medium tabular-nums">
+                                            {formatCardAmount(amount, card.currency, locale)}
+                                        </dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        ) : (
+                            <p className="text-sm text-muted-foreground">{t("cards.noLimits")}</p>
+                        )}
+                    </section>
+                    {pendingReplacement && (
+                        <p role="status" className="text-sm text-muted-foreground">
+                            {t("cards.replacementPending")}
+                        </p>
+                    )}
+                    {card.replacementCardId && (
+                        <Link
+                            to={`${directory}/${card.replacementCardId}`}
+                            state={detailsState}
+                            className="inline-flex text-sm font-medium text-brand-leaf underline-offset-4 hover:underline"
+                        >
+                            {t("cards.viewReplacement")}
+                        </Link>
+                    )}
+                </>
+            )}
             {action && (
                 <CardActionDialog
                     key={action}
@@ -198,7 +226,7 @@ export default function CardDetailsPage() {
               }
             : directory + directorySearch;
 
-    if (resource && resource !== "transactions" && resource !== "disputes") {
+    if (resource !== undefined && resource !== "transactions" && resource !== "disputes") {
         return <Navigate to={detailsPath} replace state={location.state} />;
     }
 
@@ -224,38 +252,15 @@ export default function CardDetailsPage() {
                     </Button>
                 </div>
             ) : card ? (
-                <>
-                    <h1 className="font-display text-2xl font-bold tracking-tight">
-                        {t("cards.endingIn", { last4: card.last4 })}
-                    </h1>
-                    <RecordTabs
-                        label={t("accounts.navCards")}
-                        tabs={[
-                            { id: "details", label: t("cards.details"), to: detailsPath },
-                            ...activityTabs.map((tab) => ({
-                                id: tab,
-                                label: t(`team.records.${tab}`),
-                                to: `${detailsPath}/${tab}`,
-                            })),
-                        ]}
-                        active={resource ?? "details"}
-                        state={location.state}
-                    />
-                    {resource === "transactions" ? (
-                        <TransactionRecords scope={cardKey} useQuery={useCardTransactionsQuery} />
-                    ) : resource === "disputes" ? (
-                        <DisputeRecords scope={cardKey} useQuery={useCardDisputesQuery} />
-                    ) : (
-                        <CardDetails
-                            key={`${accountId}/${cardId}`}
-                            card={card}
-                            cardKey={cardKey}
-                            directory={directory}
-                            backTo={backTo}
-                            backState={cardholderReturn?.state}
-                        />
-                    )}
-                </>
+                <CardRecord
+                    key={`${accountId}/${cardId}`}
+                    card={card}
+                    cardKey={cardKey}
+                    directory={directory}
+                    resource={resource}
+                    backTo={backTo}
+                    backState={cardholderReturn?.state}
+                />
             ) : (
                 <p role="status" className="text-sm text-muted-foreground">
                     {t("route.loading")}
