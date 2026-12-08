@@ -138,6 +138,7 @@ export const en = {
     "accounts.upgrade": "Upgrade",
     "accounts.switchAccount": "Switch account",
     "accounts.toggleSidebar": "Toggle sidebar",
+    "accounts.closeSidebar": "Close sidebar",
     "accounts.navComingSoon": "Coming soon",
     "accounts.navWorkspace": "Workspace",
     "accounts.navTransactions": "Transactions",

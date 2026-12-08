@@ -7,5 +7,12 @@ afterEach(() => {
 });
 Object.defineProperty(window, "matchMedia", {
     writable: true,
-    value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    value: (query: string) => {
+        const minWidth = /^\(min-width: (\d+)px\)$/.exec(query);
+        return {
+            matches: minWidth !== null && window.innerWidth >= Number(minWidth[1]),
+            addEventListener() {},
+            removeEventListener() {},
+        };
+    },
 });

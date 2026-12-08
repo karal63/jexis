@@ -138,6 +138,7 @@ export const pl: Record<TranslationKey, string> = {
     "accounts.upgrade": "Ulepsz plan",
     "accounts.switchAccount": "Zmień konto",
     "accounts.toggleSidebar": "Przełącz pasek boczny",
+    "accounts.closeSidebar": "Zamknij pasek boczny",
     "accounts.navComingSoon": "Wkrótce",
     "accounts.navWorkspace": "Obszar roboczy",
     "accounts.navTransactions": "Transakcje",

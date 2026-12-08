@@ -1001,6 +1001,51 @@ describe("all accounts", () => {
         ).toHaveAttribute("href", "/app/accounts");
     });
 
+    it("opens the mobile sidebar as a dialog and closes it after switching accounts", async ({
+        onTestFinished,
+    }) => {
+        vi.stubGlobal("innerWidth", 390);
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+        });
+        vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            const pathname = new URL((input as Request).url).pathname;
+            if (pathname.endsWith("/permissions")) return json([]);
+            if (pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
+            if (pathname.endsWith("/accounts/me"))
+                return json({ items: accounts, totalItems: 2, totalPages: 1 });
+            if (pathname.endsWith("/accounts/account-1")) return json(accounts[0]);
+            if (pathname.endsWith("/accounts/account-2")) return json(accounts[1]);
+            return json({}, 404);
+        });
+        mount("/app/accounts/account-1");
+        const browser = userEvent.setup();
+        await screen.findByRole("heading", { name: "North Studio" });
+        const toggle = screen.getByRole("button", { name: "Toggle sidebar" });
+        expect(toggle).toHaveAttribute("aria-expanded", "false");
+        expect(screen.queryByRole("navigation", { name: "Account overview" })).toBeNull();
+
+        await browser.click(toggle);
+        const drawer = screen.getByRole("dialog", { name: "Account overview" });
+        expect(toggle).toHaveAttribute("aria-controls", drawer.id);
+        const close = within(drawer).getByRole("button", { name: "Close sidebar" });
+        expect(close).toHaveFocus();
+        await browser.click(close);
+        expect(toggle).toHaveFocus();
+
+        await browser.click(toggle);
+        const switcher = screen.getByRole("button", { name: "Switch account" });
+        await browser.click(switcher);
+        expect(screen.getByRole("dialog", { name: "Switch account" })).toHaveFocus();
+        await browser.keyboard("{Escape}");
+        expect(screen.queryByRole("dialog", { name: "Switch account" })).toBeNull();
+        expect(switcher).toHaveFocus();
+        await browser.click(switcher);
+        await browser.click(await screen.findByRole("link", { name: "West Works" }));
+        expect(await screen.findByRole("heading", { name: "West Works" })).toBeInTheDocument();
+        expect(screen.queryByRole("dialog", { name: "Account overview" })).toBeNull();
+    });
+
     it("loads the sidebar plan only for accounts the user can manage", async () => {
         const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
             const url = new URL((input as Request).url);
