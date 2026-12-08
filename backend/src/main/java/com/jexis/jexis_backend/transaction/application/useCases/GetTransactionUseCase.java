@@ -39,4 +39,8 @@ public class GetTransactionUseCase {
     public Transaction execute(UUID id) {
         return repo.findById(id).orElseThrow(TransactionNotFoundException::new);
     }
+
+    public Transaction execute(UUID accountId, UUID id) {
+        return repo.findByIdAndWalletAccountId(id, accountId).orElseThrow(TransactionNotFoundException::new);
+    }
 }

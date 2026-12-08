@@ -38,6 +38,14 @@ public class GetTransactionsUseCase {
         return repo.findTransactionsWithFilters(pageable, normalize(search), type, status, direction);
     }
 
+    public Page<Transaction> executeForAccount(UUID accountId, UUID walletId, int page, int pageSize, String search,
+                                               TransactionType type, TransactionStatus status, TransactionDirection direction,
+                                               String sortBy, String sortDirection) {
+        Sort sort = buildSort(sortBy, sortDirection).and(Sort.by("id"));
+        Pageable pageable = PageRequest.of(page - 1, pageSize, sort);
+        return repo.findAccountTransactionsWithFilters(pageable, accountId, walletId, normalize(search), type, status, direction);
+    }
+
     private Sort buildSort(String sortBy, String sortDirection) {
         Sort.Direction direction = sortDirection == null || sortDirection.isBlank()
                 ? Sort.Direction.DESC

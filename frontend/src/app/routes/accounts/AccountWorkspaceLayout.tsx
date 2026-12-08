@@ -32,6 +32,7 @@ import { useLogoutMutation } from "@/features/auth";
 import { roleLabel } from "@/features/members/memberRoles";
 import { useAccountSubscriptionPlanQuery } from "@/features/subscriptions/subscriptionsApi";
 import { setTheme, type Theme } from "@/features/theme/store/themeSlice";
+import { transactionsDirectory } from "@/features/transactions/transactionLabels";
 import { getApiError } from "@/shared/api/apiError";
 import { sessionEnded } from "@/shared/api/sessionEvents";
 import { useI18n } from "@/shared/i18n/useI18n";
@@ -62,6 +63,8 @@ export default function AccountWorkspaceLayout() {
     const cardsPath = `${accountPath}/cards`;
     const cardsOpen = useMatch(`${cardsPath}/*`);
     const canViewWallets = can("account.wallets.view");
+    const transactionsPath = transactionsDirectory(accountId);
+    const transactionsOpen = useMatch(`${transactionsPath}/*`);
     const canManageCardholders = can("account.cardholders.manage");
     const cardholdersPath = `${accountPath}/cardholders`;
     const cardholdersOpen = useMatch(`${cardholdersPath}/*`);
@@ -76,6 +79,7 @@ export default function AccountWorkspaceLayout() {
         onboarding?.status === "COMPLETED" ||
         teamOpen ||
         cardsOpen ||
+        transactionsOpen ||
         walletsOpen ||
         cardholdersOpen ||
         subscriptionOpen;
@@ -363,7 +367,16 @@ export default function AccountWorkspaceLayout() {
                                     label: t("accounts.overview"),
                                     icon: LayoutDashboard,
                                 },
-                                { label: t("accounts.navTransactions"), icon: ArrowLeftRight },
+                                ...(canViewWallets
+                                    ? [
+                                          {
+                                              to: transactionsPath,
+                                              label: t("accounts.navTransactions"),
+                                              icon: ArrowLeftRight,
+                                              matchChildren: true,
+                                          },
+                                      ]
+                                    : []),
                                 ...(canManageCards
                                     ? [
                                           {

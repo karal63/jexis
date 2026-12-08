@@ -1,8 +1,9 @@
-import { ArrowLeft, CircleX, Pencil } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, CircleX, Pencil } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAccountPermissions } from "@/features/accounts";
 import { CardholdersTable } from "@/features/cardholders/CardholdersTable";
+import { transactionsDirectory } from "@/features/transactions/transactionLabels";
 import { WalletActionDialog } from "@/features/wallets/WalletActionDialog";
 import { formatWalletBalance } from "@/features/wallets/walletBalance";
 import { useAccountWalletQuery, type Wallet, type WalletKey } from "@/features/wallets/walletsApi";
@@ -32,6 +33,14 @@ function WalletDetails({
             <RecordHeader
                 title={wallet.name}
                 actions={[
+                    {
+                        label: t("accounts.navTransactions"),
+                        icon: <ArrowLeftRight aria-hidden="true" size={16} />,
+                        onSelect: () =>
+                            navigate(
+                                `${transactionsDirectory(accountId)}?${new URLSearchParams({ walletId: wallet.id })}`,
+                            ),
+                    },
                     canManage && {
                         label: t("wallets.action.rename"),
                         icon: <Pencil aria-hidden="true" size={16} />,
