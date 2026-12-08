@@ -30,12 +30,14 @@ export interface Card {
     currency: string;
     expYear: number;
     createdAt: string;
-    cardHolder: CardOption & { account: { connectAccountId: string } };
+    cardHolder: CardOption & { account: { connectAccountId: string }; user?: Card["user"] };
     treasuryAccount: CardOption;
     user: { id: string; firstName: string; lastName: string; email: string };
     spendingLimits: SpendingLimit[] | null;
     pendingReplacementReason: ReplacementReason | null;
     replacementCardId: string | null;
+    cardholderDeleted?: boolean;
+    walletDeleted?: boolean;
 }
 
 type CreateCard = { accountId: string; cardHolderId: string; walletId: string };
@@ -44,16 +46,21 @@ export type EditCard = { status?: CardStatus; spendingLimits?: SpendingLimit[] }
 const accountCards = (accountId: string) => `/accounts/${accountId}/cards`;
 export const cardPath = (cardId: string) => `/cards/${cardId}`;
 const tags = (id: string) => [{ type: "AccountCards" as const, id }];
+const cardWithRelationsTags = (id: string) => [
+    ...tags(id),
+    { type: "AccountCardholders" as const, id },
+    { type: "AccountWallets" as const, id },
+];
 
 const cardsApi = baseApi.injectEndpoints({
     endpoints: (builder) => ({
         accountCards: builder.query<ListPage<Card>, AccountList>({
             query: ({ accountId, params }) => ({ url: accountCards(accountId), params }),
-            providesTags: (_result, _error, { accountId }) => tags(accountId),
+            providesTags: (_result, _error, { accountId }) => cardWithRelationsTags(accountId),
         }),
         accountCard: builder.query<Card, CardKey>({
             query: ({ accountId, cardId }) => `${accountCards(accountId)}/${cardId}`,
-            providesTags: (_result, _error, { accountId }) => tags(accountId),
+            providesTags: (_result, _error, { accountId }) => cardWithRelationsTags(accountId),
         }),
         cardTransactions: builder.query<ListPage<Transaction>, CardKey & { params: ListQuery }>({
             query: ({ cardId, params }) => ({ url: `${cardPath(cardId)}/transactions`, params }),

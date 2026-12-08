@@ -50,6 +50,11 @@ public interface CardHolderRepository extends JpaRepository<CardHolder, UUID> {
             SELECT c FROM CardHolder c
             WHERE c.isDeleted = false
               AND c.account.id = :accountId
+              AND (CAST(:walletId AS uuid) IS NULL OR EXISTS (
+                  SELECT 1 FROM Card card WHERE card.cardHolder.id = c.id AND card.isDeleted = false
+                    AND card.treasuryAccount.id = :walletId AND card.treasuryAccount.account.id = :accountId
+                    AND card.treasuryAccount.isDeleted = false
+              ))
               AND (
                   :search IS NULL
                   OR lower(cast(c.id as text)) LIKE concat('%', CAST(:search AS text), '%')
@@ -69,6 +74,7 @@ public interface CardHolderRepository extends JpaRepository<CardHolder, UUID> {
             """)
     Page<CardHolder> findAccountCardHoldersWithFilters(
             @Param("accountId") UUID accountId,
+            @Param("walletId") UUID walletId,
             Pageable pageable,
             @Param("search") String search,
             @Param("status") CardHolderStatus status);

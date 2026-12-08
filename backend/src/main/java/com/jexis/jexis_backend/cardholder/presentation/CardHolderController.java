@@ -99,13 +99,14 @@ public class CardHolderController {
     @PreAuthorize("@cardHolderAuthorization.canView(authentication.principal.id(), #id)")
     public CardHolderPageResponseDto getCardHoldersByAccount(
             @PathVariable UUID id,
+            @RequestParam(required = false) UUID walletId,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) CardHolderStatus status,
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDirection) {
-        Page<CardHolder> cardHolder = getAccountCardHoldersUseCase.execute(id, page, pageSize, search, status, sortBy,
+        Page<CardHolder> cardHolder = getAccountCardHoldersUseCase.execute(id, walletId, page, pageSize, search, status, sortBy,
                 sortDirection);
         return mapToPageResponse(cardHolder, page, pageSize);
     }

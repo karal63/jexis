@@ -1,99 +1,33 @@
-import { Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { cardStatuses, useAccountCardsQuery, type Card } from "@/features/cards/cardsApi";
-import { cardStatusLabel, cardTypeLabel } from "@/features/cards/cardLabels";
+import { cardholderDetailsPath, cardholderName } from "@/features/cardholders/cardholderLabels";
+import { useAccountCardholderQuery } from "@/features/cardholders/cardholdersApi";
+import { cardsDirectory } from "@/features/cards/cardLabels";
+import { CardsTable } from "@/features/cards/CardsTable";
 import { CreateCardDialog } from "@/features/cards/CreateCardDialog";
+import { useAccountWalletQuery } from "@/features/wallets/walletsApi";
 import { useI18n } from "@/shared/i18n/useI18n";
-import { useServerList, type ListColumn } from "@/shared/lib/useServerList";
 import { Button } from "@/shared/ui/button";
-import { ServerList } from "@/shared/ui/server-list";
 
 export default function CardsPage() {
     const { accountId = "" } = useParams();
-    const { t, locale } = useI18n();
+    const { t } = useI18n();
     const location = useLocation();
+    const params = new URLSearchParams(location.search);
+    const walletId = params.get("walletId") || undefined;
+    const cardholderId = params.get("cardholderId") || undefined;
+    const { currentData: wallet } = useAccountWalletQuery(
+        { accountId, walletId: walletId ?? "" },
+        { skip: !walletId },
+    );
+    const { currentData: cardholder } = useAccountCardholderQuery(
+        { accountId, cardholderId: cardholderId ?? "" },
+        { skip: !cardholderId },
+    );
     const navigate = useNavigate();
     const [creating, setCreating] = useState(false);
-    const dates = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
     const detailsState = { directorySearch: location.search };
-    const columns: ListColumn<Card>[] = [
-        {
-            id: "last4",
-            label: t("team.last4"),
-            sortBy: "last4",
-            render: (card) => (
-                <Link
-                    to={card.id}
-                    state={detailsState}
-                    aria-label={t("cards.endingIn", { last4: card.last4 })}
-                    className="font-semibold text-brand-leaf underline-offset-4 hover:underline focus-visible:outline-ring"
-                >
-                    •••• {card.last4}
-                </Link>
-            ),
-        },
-        {
-            id: "status",
-            label: t("team.status"),
-            sortBy: "status",
-            render: (card) => (
-                <span className="inline-flex rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
-                    {cardStatusLabel(t, card.status)}
-                </span>
-            ),
-        },
-        { id: "brand", label: t("team.brand"), sortBy: "brand", render: (card) => card.brand },
-        {
-            id: "type",
-            label: t("team.type"),
-            sortBy: "type",
-            render: (card) => cardTypeLabel(t, card.type),
-        },
-        {
-            id: "cardholder",
-            label: t("team.cardholder"),
-            sortBy: "cardholder",
-            render: (card) => card.cardHolder.name,
-        },
-        {
-            id: "wallet",
-            label: t("team.wallet"),
-            sortBy: "wallet",
-            render: (card) => card.treasuryAccount.name,
-        },
-        {
-            id: "createdAt",
-            label: t("team.createdAt"),
-            sortBy: "createdAt",
-            render: (card) => dates.format(new Date(card.createdAt)),
-        },
-    ];
-    const filters = [
-        {
-            name: "status",
-            label: t("team.status"),
-            options: cardStatuses.map((value) => ({ value, label: cardStatusLabel(t, value) })),
-        },
-        { name: "brand", label: t("team.brand") },
-        {
-            name: "type",
-            label: t("team.type"),
-            options: ["virtual", "physical"].map((value) => ({
-                value,
-                label: cardTypeLabel(t, value),
-            })),
-        },
-    ];
-    const state = useServerList({
-        columns,
-        filters,
-        defaultSort: { sortBy: "createdAt", sortDirection: "desc" },
-    });
-    const result = useAccountCardsQuery(
-        { accountId, params: state.query },
-        { refetchOnMountOrArgChange: true },
-    );
 
     return (
         <section className="space-y-5">
@@ -106,15 +40,49 @@ export default function CardsPage() {
                     {t("cards.create")}
                 </Button>
             </header>
-            <ServerList
-                label={t("accounts.navCards")}
-                columns={columns}
-                filters={filters}
-                state={state}
-                result={result}
-                searchPlaceholder={t("cards.search")}
-                empty={t("team.empty.cards")}
-            />
+            {(walletId || cardholderId) && (
+                <nav
+                    aria-label={t("cards.relatedRecords")}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"
+                >
+                    {walletId &&
+                        (wallet ? (
+                            <Link
+                                className="rounded-md bg-accent px-3 py-1.5 font-medium text-accent-foreground hover:underline"
+                                to={`/app/accounts/${accountId}/wallets/${wallet.id}`}
+                            >
+                                {wallet.name}
+                            </Link>
+                        ) : (
+                            <span className="text-muted-foreground">{t("team.wallet")}</span>
+                        ))}
+                    {walletId && cardholderId && (
+                        <ChevronRight
+                            size={14}
+                            aria-hidden="true"
+                            className="text-muted-foreground"
+                        />
+                    )}
+                    {cardholderId &&
+                        (cardholder ? (
+                            <Link
+                                className="rounded-md bg-accent px-3 py-1.5 font-medium text-accent-foreground hover:underline"
+                                to={cardholderDetailsPath(accountId, cardholder.id, walletId)}
+                            >
+                                {cardholderName(cardholder.user)}
+                            </Link>
+                        ) : (
+                            <span className="text-muted-foreground">{t("team.cardholder")}</span>
+                        ))}
+                    <Link
+                        to={cardsDirectory(accountId)}
+                        className="font-medium text-brand-leaf underline-offset-4 hover:underline"
+                    >
+                        {t("cards.showAll")}
+                    </Link>
+                </nav>
+            )}
+            <CardsTable accountId={accountId} walletId={walletId} cardholderId={cardholderId} />
             {creating && (
                 <CreateCardDialog
                     key={accountId}

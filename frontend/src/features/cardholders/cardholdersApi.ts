@@ -58,7 +58,14 @@ const cardholdersApi = baseApi.injectEndpoints({
             { accountId: string; params: ListQuery }
         >({
             query: ({ accountId, params }) => ({ url: accountCardholders(accountId), params }),
-            providesTags: (_result, _error, { accountId }) => tags(accountId),
+            providesTags: (_result, _error, { accountId, params }) =>
+                params.walletId
+                    ? [
+                          ...tags(accountId),
+                          { type: "AccountCards", id: accountId },
+                          { type: "AccountWallets", id: accountId },
+                      ]
+                    : tags(accountId),
         }),
         accountCardholder: builder.query<Cardholder, CardholderKey>({
             query: cardholderPath,

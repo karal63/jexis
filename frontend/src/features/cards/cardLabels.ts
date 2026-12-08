@@ -3,6 +3,8 @@ import type { CardStatus } from "./cardsApi";
 
 export const cardStatusLabel = (t: Translator, status: CardStatus) => t(`team.value.${status}`);
 
+export const cardsDirectory = (accountId: string) => `/app/accounts/${accountId}/cards`;
+
 export function cardTypeLabel(t: Translator, type: string) {
     return type === "virtual" || type === "physical" ? t(`team.value.${type}`) : type;
 }

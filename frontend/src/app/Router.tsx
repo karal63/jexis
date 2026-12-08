@@ -137,7 +137,7 @@ export default function Router() {
                                         element={<CreateCardholderPage />}
                                     />
                                     <Route
-                                        path="cardholders/:cardholderId"
+                                        path="cardholders/:cardholderId/:resource?"
                                         element={<CardholderDetailsPage />}
                                     />
                                 </Route>

@@ -34,6 +34,8 @@ public class AccountCardController {
     @GetMapping
     public CardPageResponseDto list(
             @PathVariable UUID accountId,
+            @RequestParam(required = false) UUID walletId,
+            @RequestParam(required = false) UUID cardholderId,
             @RequestParam(defaultValue = "1") @Min(1) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int pageSize,
             @RequestParam(required = false) String search,
@@ -42,7 +44,7 @@ public class AccountCardController {
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDirection) {
-        var result = getAccountCards.execute(accountId, page, pageSize, search, status, brand, type, sortBy,
+        var result = getAccountCards.execute(accountId, walletId, cardholderId, page, pageSize, search, status, brand, type, sortBy,
                 sortDirection);
         return new CardPageResponseDto(result.getContent().stream().map(dtoHelper::toCardDto).toList(),
                 page, pageSize, result.getTotalElements(), result.getTotalPages());

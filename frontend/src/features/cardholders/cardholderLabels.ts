@@ -13,3 +13,8 @@ export function cardholdersDirectory(accountId: string, search?: unknown) {
     const suffix = typeof search === "string" && search.startsWith("?") ? search : "";
     return `/app/accounts/${accountId}/cardholders${suffix}`;
 }
+
+export function cardholderDetailsPath(accountId: string, cardholderId: string, walletId?: string) {
+    const search = walletId ? `?${new URLSearchParams({ walletId })}` : "";
+    return `${cardholdersDirectory(accountId)}/${cardholderId}${search}`;
+}

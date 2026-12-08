@@ -1,10 +1,17 @@
 import { ArrowLeft, Eye } from "lucide-react";
-import { useState } from "react";
-import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useState, type ReactNode } from "react";
+import { Link, Navigate, useLocation, useNavigate, useParams, type To } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
+import { cardholderDetailsPath } from "@/features/cardholders/cardholderLabels";
 import { CardActionDialog, type CardAction } from "@/features/cards/CardActionDialog";
+import { CardRelationLink } from "@/features/cards/CardRelationLink";
 import { CardSecretsDialog } from "@/features/cards/CardSecretsDialog";
-import { cardStatusLabel, cardTypeLabel, formatCardAmount } from "@/features/cards/cardLabels";
+import {
+    cardsDirectory,
+    cardStatusLabel,
+    cardTypeLabel,
+    formatCardAmount,
+} from "@/features/cards/cardLabels";
 import {
     useAccountCardQuery,
     useCardDisputesQuery,
@@ -15,8 +22,8 @@ import {
 import { DisputeRecords, TransactionRecords } from "@/features/records/FinancialRecords";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
-import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
+import { RecordTabs } from "@/shared/ui/record-tabs";
 
 const activityTabs = ["transactions", "disputes"] as const;
 
@@ -24,15 +31,18 @@ function CardDetails({
     card,
     cardKey,
     directory,
-    directorySearch,
+    backTo,
+    backState,
 }: {
     card: Card;
     cardKey: CardKey;
     directory: string;
-    directorySearch: string;
+    backTo: To;
+    backState?: unknown;
 }) {
     const { t, locale } = useI18n();
     const navigate = useNavigate();
+    const { state: detailsState } = useLocation();
     const userId = useAppSelector((state) => state.session.user?.id);
     const [action, setAction] = useState<CardAction | null>(null);
     const [revealing, setRevealing] = useState(false);
@@ -40,27 +50,28 @@ function CardDetails({
     const pendingReplacement = !!card.pendingReplacementReason;
     const person =
         [card.user.firstName, card.user.lastName].filter(Boolean).join(" ") || card.user.email;
-    const fields = [
-        [t("team.status"), cardStatusLabel(t, card.status)],
-        [t("team.cardholder"), card.cardHolder.name],
-        [t("cards.assignedTo"), person],
-        [t("team.wallet"), card.treasuryAccount.name],
-        [t("team.brand"), card.brand],
-        [t("team.type"), cardTypeLabel(t, card.type)],
-        [t("team.currency"), card.currency.toUpperCase()],
-        [t("cards.expiryYear"), card.expYear],
-        [
-            t("team.createdAt"),
-            new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
-                new Date(card.createdAt),
-            ),
-        ],
-    ];
+    const fields: Record<string, ReactNode> = {
+        [t("team.status")]: cardStatusLabel(t, card.status),
+        [t("team.cardholder")]: (
+            <CardRelationLink accountId={cardKey.accountId} card={card} relation="cardholder" />
+        ),
+        [t("cards.assignedTo")]: person,
+        [t("team.wallet")]: (
+            <CardRelationLink accountId={cardKey.accountId} card={card} relation="wallet" />
+        ),
+        [t("team.brand")]: card.brand,
+        [t("team.type")]: cardTypeLabel(t, card.type),
+        [t("team.currency")]: card.currency.toUpperCase(),
+        [t("cards.expiryYear")]: card.expYear,
+        [t("team.createdAt")]: new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
+            new Date(card.createdAt),
+        ),
+    };
 
     return (
         <>
             <dl className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-2 lg:grid-cols-3">
-                {fields.map(([label, value]) => (
+                {Object.entries(fields).map(([label, value]) => (
                     <div className="min-w-0" key={label}>
                         <dt className="text-sm text-muted-foreground">{label}</dt>
                         <dd className="mt-1 text-sm font-medium wrap-anywhere">{value ?? "—"}</dd>
@@ -95,7 +106,7 @@ function CardDetails({
             {card.replacementCardId && (
                 <Link
                     to={`${directory}/${card.replacementCardId}`}
-                    state={{ directorySearch }}
+                    state={detailsState}
                     className="inline-flex text-sm font-medium text-brand-leaf underline-offset-4 hover:underline"
                 >
                     {t("cards.viewReplacement")}
@@ -145,10 +156,10 @@ function CardDetails({
                         if (replacement) {
                             navigate(`${directory}/${replacement.id}`, {
                                 replace: true,
-                                state: { directorySearch },
+                                state: detailsState,
                             });
                         } else if (action === "delete") {
-                            navigate(directory + directorySearch, { replace: true });
+                            navigate(backTo, { replace: true, state: backState });
                         }
                     }}
                 />
@@ -164,7 +175,7 @@ export default function CardDetailsPage() {
     const { accountId = "", cardId = "", resource } = useParams();
     const { t } = useI18n();
     const location = useLocation();
-    const directory = `/app/accounts/${accountId}/cards`;
+    const directory = cardsDirectory(accountId);
     const directorySearch =
         typeof location.state?.directorySearch === "string" &&
         location.state.directorySearch.startsWith("?")
@@ -177,19 +188,29 @@ export default function CardDetailsPage() {
         error,
         refetch,
     } = useAccountCardQuery(cardKey, { refetchOnMountOrArgChange: true });
+    const cardholderReturn =
+        card && !card.cardholderDeleted ? location.state?.cardholderReturn : undefined;
+    const backTo =
+        cardholderReturn && card
+            ? {
+                  pathname: `${cardholderDetailsPath(accountId, card.cardHolder.id)}/cards`,
+                  search: cardholderReturn.search,
+              }
+            : directory + directorySearch;
 
     if (resource && resource !== "transactions" && resource !== "disputes") {
-        return <Navigate to={detailsPath} replace state={{ directorySearch }} />;
+        return <Navigate to={detailsPath} replace state={location.state} />;
     }
 
     return (
         <section className="space-y-5">
             <Link
-                to={directory + directorySearch}
+                to={backTo}
+                state={cardholderReturn?.state}
                 className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
             >
                 <ArrowLeft size={16} aria-hidden="true" />
-                {t("cards.back")}
+                {t(cardholderReturn ? "cards.backToCardholder" : "cards.back")}
             </Link>
             {error ? (
                 <div className="flex flex-wrap items-center gap-3">
@@ -207,27 +228,19 @@ export default function CardDetailsPage() {
                     <h1 className="font-display text-2xl font-bold tracking-tight">
                         {t("cards.endingIn", { last4: card.last4 })}
                     </h1>
-                    <nav
-                        aria-label={t("accounts.navCards")}
-                        className="flex gap-4 overflow-x-auto border-b border-border"
-                    >
-                        {(["details", ...activityTabs] as const).map((tab) => (
-                            <Link
-                                key={tab}
-                                to={tab === "details" ? detailsPath : `${detailsPath}/${tab}`}
-                                aria-current={tab === (resource ?? "details") ? "page" : undefined}
-                                state={{ directorySearch }}
-                                className={cn(
-                                    "whitespace-nowrap border-b-2 px-1 py-2.5 text-sm font-semibold focus-visible:outline-ring",
-                                    tab === (resource ?? "details")
-                                        ? "border-brand-leaf text-brand-leaf"
-                                        : "border-transparent text-muted-foreground hover:text-foreground",
-                                )}
-                            >
-                                {t(tab === "details" ? "cards.details" : `team.records.${tab}`)}
-                            </Link>
-                        ))}
-                    </nav>
+                    <RecordTabs
+                        label={t("accounts.navCards")}
+                        tabs={[
+                            { id: "details", label: t("cards.details"), to: detailsPath },
+                            ...activityTabs.map((tab) => ({
+                                id: tab,
+                                label: t(`team.records.${tab}`),
+                                to: `${detailsPath}/${tab}`,
+                            })),
+                        ]}
+                        active={resource ?? "details"}
+                        state={location.state}
+                    />
                     {resource === "transactions" ? (
                         <TransactionRecords scope={cardKey} useQuery={useCardTransactionsQuery} />
                     ) : resource === "disputes" ? (
@@ -238,7 +251,8 @@ export default function CardDetailsPage() {
                             card={card}
                             cardKey={cardKey}
                             directory={directory}
-                            directorySearch={directorySearch}
+                            backTo={backTo}
+                            backState={cardholderReturn?.state}
                         />
                     )}
                 </>

@@ -1,8 +1,11 @@
 import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams, type To } from "react-router-dom";
+import { useAccountPermissions } from "@/features/accounts";
+import { CardsTable } from "@/features/cards/CardsTable";
 import { CardholderActionDialog } from "@/features/cardholders/CardholderActionDialog";
 import {
+    cardholderDetailsPath,
     cardholderName,
     cardholderStatusLabel,
     cardholdersDirectory,
@@ -11,15 +14,18 @@ import { useAccountCardholderQuery, type Cardholder } from "@/features/cardholde
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
+import { RecordTabs } from "@/shared/ui/record-tabs";
 
 function CardholderDetails({
     cardholder,
     accountId,
-    directory,
+    backTo,
+    backState,
 }: {
     cardholder: Cardholder;
     accountId: string;
-    directory: string;
+    backTo: To;
+    backState?: unknown;
 }) {
     const { t, locale } = useI18n();
     const navigate = useNavigate();
@@ -42,23 +48,6 @@ function CardholderDetails({
 
     return (
         <>
-            <header className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="wrap-anywhere font-display text-2xl font-bold tracking-tight">
-                    {cardholderName(cardholder.user)}
-                </h1>
-                <div className="flex flex-wrap gap-2">
-                    <Button variant="secondary" onClick={() => setAction("edit")}>
-                        {t("cardholders.action.edit")}
-                    </Button>
-                    <Button
-                        variant="secondary"
-                        className="border-danger-line text-danger"
-                        onClick={() => setAction("delete")}
-                    >
-                        {t("cardholders.action.delete")}
-                    </Button>
-                </div>
-            </header>
             <dl className="grid gap-5 rounded-lg border bg-card p-5 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                     <dt className="text-sm text-muted-foreground">{t("common.email")}</dt>
@@ -89,6 +78,18 @@ function CardholderDetails({
                     <dd className="mt-1 text-sm font-medium">{date}</dd>
                 </div>
             </dl>
+            <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={() => setAction("edit")}>
+                    {t("cardholders.action.edit")}
+                </Button>
+                <Button
+                    variant="secondary"
+                    className="border-danger-line text-danger"
+                    onClick={() => setAction("delete")}
+                >
+                    {t("cardholders.action.delete")}
+                </Button>
+            </div>
             {action && (
                 <CardholderActionDialog
                     key={action}
@@ -98,7 +99,8 @@ function CardholderDetails({
                     onClose={() => setAction(null)}
                     onSuccess={() => {
                         setAction(null);
-                        if (action === "delete") navigate(directory, { replace: true });
+                        if (action === "delete")
+                            navigate(backTo, { replace: true, state: backState });
                     }}
                 />
             )}
@@ -107,10 +109,33 @@ function CardholderDetails({
 }
 
 export default function CardholderDetailsPage() {
-    const { accountId = "", cardholderId = "" } = useParams();
+    const { accountId = "", cardholderId = "", resource } = useParams();
     const { t } = useI18n();
     const location = useLocation();
-    const directory = cardholdersDirectory(accountId, location.state?.directorySearch);
+    const { can } = useAccountPermissions(accountId);
+    const canViewCards = can("account.cards.manage");
+    const detailsPath = cardholderDetailsPath(accountId, cardholderId);
+    const detailsTo = { pathname: detailsPath, search: location.search };
+    const tabs = [{ id: "details", label: t("cards.details"), to: detailsTo }];
+    if (canViewCards) {
+        tabs.push({
+            id: "cards",
+            label: t("accounts.navCards"),
+            to: { ...detailsTo, pathname: `${detailsPath}/cards` },
+        });
+    }
+    const walletId = new URLSearchParams(location.search).get("walletId") || undefined;
+    const walletReturn = walletId ? location.state?.walletReturn : undefined;
+    const backTo = walletReturn
+        ? {
+              pathname: `/app/accounts/${accountId}/wallets/${walletId}`,
+              search: walletReturn.search,
+          }
+        : cardholdersDirectory(
+              accountId,
+              location.state?.directorySearch ??
+                  (walletId ? `?${new URLSearchParams({ walletId })}` : ""),
+          );
     const {
         currentData: cardholder,
         error,
@@ -118,14 +143,19 @@ export default function CardholderDetailsPage() {
     } = useAccountCardholderQuery({ accountId, cardholderId }, { refetchOnMountOrArgChange: true });
     const apiError = error && getApiError(error, t);
 
+    if (resource && (resource !== "cards" || !canViewCards)) {
+        return <Navigate to={detailsTo} replace state={location.state} />;
+    }
+
     return (
         <section className="space-y-5">
             <Link
-                to={directory}
+                to={backTo}
+                state={walletReturn?.state}
                 className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
             >
                 <ArrowLeft size={16} aria-hidden="true" />
-                {t("cardholders.back")}
+                {t(walletReturn ? "wallets.backToWallet" : "cardholders.back")}
             </Link>
             {apiError ? (
                 <div className="flex flex-wrap items-center gap-3">
@@ -139,12 +169,33 @@ export default function CardholderDetailsPage() {
                     )}
                 </div>
             ) : cardholder ? (
-                <CardholderDetails
-                    key={cardholderId}
-                    cardholder={cardholder}
-                    accountId={accountId}
-                    directory={directory}
-                />
+                <>
+                    <h1 className="wrap-anywhere font-display text-2xl font-bold tracking-tight">
+                        {cardholderName(cardholder.user)}
+                    </h1>
+                    <RecordTabs
+                        label={t("cardholders.title")}
+                        tabs={tabs}
+                        active={resource ?? "details"}
+                        state={location.state}
+                    />
+                    {resource === "cards" ? (
+                        <CardsTable
+                            accountId={accountId}
+                            walletId={walletId}
+                            cardholderId={cardholder.id}
+                            fromCardholder
+                        />
+                    ) : (
+                        <CardholderDetails
+                            key={cardholderId}
+                            cardholder={cardholder}
+                            accountId={accountId}
+                            backTo={backTo}
+                            backState={walletReturn?.state}
+                        />
+                    )}
+                </>
             ) : (
                 <p role="status" className="text-sm text-muted-foreground">
                     {t("route.loading")}

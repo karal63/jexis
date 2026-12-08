@@ -100,9 +100,14 @@ class AccountPermissionsControllerTest {
     }
     @Test void adminCanListCardsForTheirAccount() throws Exception {
         membership(Role.ADMIN);
+        UUID walletId = UUID.randomUUID();
+        UUID cardholderId = UUID.randomUUID();
         when(context.getBean(GetAccountCardsUseCase.class)
-                .execute(accountId, 1, 20, null, null, null, null, null, null)).thenReturn(Page.empty());
-        mvc.perform(get("/accounts/{id}/cards", accountId)).andExpect(status().isOk())
+                .execute(accountId, walletId, cardholderId, 1, 20, null, null, null, null, null, null))
+                .thenReturn(Page.empty());
+        mvc.perform(get("/accounts/{id}/cards", accountId)
+                .param("walletId", walletId.toString()).param("cardholderId", cardholderId.toString()))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalItems").value(0));
         mvc.perform(get("/accounts/{id}/cards", accountId).param("pageSize", "101"))
                 .andExpect(status().isBadRequest());

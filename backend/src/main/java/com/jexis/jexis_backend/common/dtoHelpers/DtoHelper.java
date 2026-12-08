@@ -130,7 +130,9 @@ public class DtoHelper {
                 card.getExpYear(),
                 card.getCreatedAt(),
                 card.isReplacementPending() ? card.getReplacementReason() : null,
-                card.getReplacementCard() == null ? null : card.getReplacementCard().getId());
+                card.getReplacementCard() == null ? null : card.getReplacementCard().getId(),
+                Boolean.TRUE.equals(card.getCardHolder().getIsDeleted()),
+                Boolean.TRUE.equals(card.getTreasuryAccount().getIsDeleted()));
     }
 
     public MemberResponseDto toMemberDto(Member member) {

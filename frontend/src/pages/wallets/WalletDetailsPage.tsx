@@ -2,6 +2,7 @@ import { ArrowLeft, Pencil } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAccountPermissions } from "@/features/accounts";
+import { CardholdersTable } from "@/features/cardholders/CardholdersTable";
 import { WalletActionDialog } from "@/features/wallets/WalletActionDialog";
 import { formatWalletBalance } from "@/features/wallets/walletBalance";
 import { useAccountWalletQuery, type Wallet, type WalletKey } from "@/features/wallets/walletsApi";
@@ -71,6 +72,14 @@ function WalletDetails({
                     </dd>
                 </div>
             </dl>
+            {can("account.cardholders.manage") && (
+                <section className="space-y-3" aria-labelledby="wallet-cardholders">
+                    <h2 id="wallet-cardholders" className="font-display text-lg font-semibold">
+                        {t("cardholders.title")}
+                    </h2>
+                    <CardholdersTable accountId={accountId} walletId={wallet.id} fromWallet />
+                </section>
+            )}
             {action && canManage && (
                 <WalletActionDialog
                     key={action}

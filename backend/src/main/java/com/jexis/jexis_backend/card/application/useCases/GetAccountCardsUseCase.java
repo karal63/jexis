@@ -16,13 +16,14 @@ import org.springframework.stereotype.Service;
 public class GetAccountCardsUseCase {
     private final CardRepository repository;
 
-    public Page<Card> execute(UUID accountId, int page, int pageSize, String search, CardStatus status, String brand,
-            String type, String sortBy, String sortDirection) {
-        return execute(accountId, null, page, pageSize, search, status, brand, type, sortBy, sortDirection);
+    public Page<Card> execute(UUID accountId, UUID walletId, UUID cardholderId, int page, int pageSize,
+            String search, CardStatus status, String brand, String type, String sortBy, String sortDirection) {
+        return execute(accountId, null, walletId, cardholderId, page, pageSize, search, status, brand, type, sortBy,
+                sortDirection);
     }
 
-    Page<Card> execute(UUID accountId, UUID userId, int page, int pageSize, String search, CardStatus status,
-            String brand, String type, String sortBy, String sortDirection) {
+    Page<Card> execute(UUID accountId, UUID userId, UUID walletId, UUID cardholderId, int page, int pageSize,
+            String search, CardStatus status, String brand, String type, String sortBy, String sortDirection) {
         Sort.Direction direction = sortDirection == null || sortDirection.isBlank()
                 ? Sort.Direction.DESC
                 : Sort.Direction.fromString(sortDirection);
@@ -36,8 +37,8 @@ public class GetAccountCardsUseCase {
             default -> "createdAt";
         };
         var pageable = PageRequest.of(Math.max(0, page - 1), pageSize, Sort.by(direction, property, "id"));
-        return repository.findAccountCardsWithFilters(pageable, accountId, userId, normalize(search), status,
-                normalize(brand), normalize(type));
+        return repository.findAccountCardsWithFilters(pageable, accountId, userId, walletId, cardholderId,
+                normalize(search), status, normalize(brand), normalize(type));
     }
 
     private String normalize(String value) {

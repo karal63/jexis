@@ -87,12 +87,27 @@ function mount(
 }
 
 describe("account cardholders", () => {
-    it.each(["", "/new", "/c1"])("guards the cardholder route %s", async (suffix) => {
+    it.each(["", "/new", "/c1", "/c1/cards"])("guards the cardholder route %s", async (suffix) => {
         const fetch = mount(directory + suffix, () => undefined, false);
         await screen.findByRole("heading", { name: "Acme" });
         expect(screen.queryByRole("link", { name: "Cardholders" })).not.toBeInTheDocument();
         expect(
             fetch.mock.calls.some(([request]) => (request as Request).url.includes(apiPath)),
+        ).toBe(false);
+    });
+
+    it("keeps the cards tab behind the cards permission", async () => {
+        const fetch = mount(directory + "/c1/cards", (_request, url) => {
+            if (url.pathname === apiPath + "/c1") return Response.json(cardholder);
+        });
+
+        const tabs = within(await screen.findByRole("navigation", { name: "Cardholders" }));
+        expect(tabs.getByRole("link", { name: "Details" })).toHaveAttribute("aria-current", "page");
+        expect(tabs.queryByRole("link", { name: "Cards" })).not.toBeInTheDocument();
+        expect(
+            fetch.mock.calls.some(([request]) =>
+                new URL((request as Request).url).pathname.endsWith(account + "/cards"),
+            ),
         ).toBe(false);
     });
 

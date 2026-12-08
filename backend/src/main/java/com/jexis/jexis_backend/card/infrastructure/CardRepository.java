@@ -79,6 +79,8 @@ public interface CardRepository extends JpaRepository<Card, UUID> {
                 WHERE c.isDeleted = false
                   AND (CAST(:userId AS uuid) IS NULL OR c.user.id = :userId)
                   AND c.treasuryAccount.account.id = :accountId AND c.cardHolder.account.id = :accountId
+                  AND (CAST(:walletId AS uuid) IS NULL OR c.treasuryAccount.id = :walletId)
+                  AND (CAST(:cardholderId AS uuid) IS NULL OR c.cardHolder.id = :cardholderId)
                   AND (
                       :search IS NULL
                       OR lower(c.last4) LIKE concat('%', CAST(:search AS text), '%')
@@ -94,6 +96,8 @@ public interface CardRepository extends JpaRepository<Card, UUID> {
             Pageable pageable,
             @Param("accountId") UUID accountId,
             @Param("userId") UUID userId,
+            @Param("walletId") UUID walletId,
+            @Param("cardholderId") UUID cardholderId,
             @Param("search") String search,
             @Param("status") CardStatus status,
             @Param("brand") String brand,

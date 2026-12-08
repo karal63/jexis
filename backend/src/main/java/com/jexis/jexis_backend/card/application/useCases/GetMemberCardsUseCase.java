@@ -22,7 +22,7 @@ public class GetMemberCardsUseCase {
     public Page<Card> execute(UUID accountId, UUID memberId, int page, int pageSize, String search, CardStatus status, String brand,
             String type, String sortBy, String sortDirection) {
         UUID userId = getMemberUseCase.execute(accountId, memberId).getUser().getId();
-        return getAccountCardsUseCase.execute(accountId, userId, page, pageSize, search, status, brand, type,
+        return getAccountCardsUseCase.execute(accountId, userId, null, null, page, pageSize, search, status, brand, type,
                 sortBy, sortDirection);
     }
 }

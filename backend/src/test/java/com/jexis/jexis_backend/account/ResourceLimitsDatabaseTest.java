@@ -288,9 +288,9 @@ class ResourceLimitsDatabaseTest {
         assertThat(result.limit()).isEqualTo(2);
         assertThat(result.reason()).isEqualTo("LIMIT_EXCEEDED");
         assertThat(checker.execute(accountId, AccountResource.MEMBERS, 1).allowed()).isTrue();
-        assertThat(listCardHolders.execute(accountId, 1, 1, " TEST ", null, "member", "asc").getTotalElements())
+        assertThat(listCardHolders.execute(accountId, null, 1, 1, " TEST ", null, "member", "asc").getTotalElements())
                 .isEqualTo(2);
-        assertThat(listCardHolders.execute(accountId, 1, 20, " TEST ", CardHolderStatus.inactive, null, null)
+        assertThat(listCardHolders.execute(accountId, null, 1, 20, " TEST ", CardHolderStatus.inactive, null, null)
                 .getTotalElements()).isEqualTo(1);
     }
 

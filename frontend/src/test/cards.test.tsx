@@ -54,7 +54,11 @@ function mount(
         const url = new URL(request.url);
         url.pathname = url.pathname.replace(/^\/api(?=\/)/, "");
         if (url.pathname === account + "/permissions") {
-            return json(allowed ? ["account.cards.manage"] : []);
+            return json(
+                allowed
+                    ? ["account.cards.manage", "account.cardholders.manage", "account.wallets.view"]
+                    : [],
+            );
         }
         if (url.pathname === account + "/onboarding") return json({ status: "COMPLETED" });
         if (url.pathname === account)
@@ -95,6 +99,93 @@ describe("account cards", () => {
         expect(fetch.mock.calls.some(([request]) => (request as Request).url.includes(cards))).toBe(
             false,
         );
+    });
+
+    it("shows related records inside a wallet and cardholder and keeps the wallet scope on return", async () => {
+        const user = userEvent.setup();
+        const walletPath = account + "/wallets";
+        const holderPath = account + "/card-holders";
+        const wallet = {
+            ...card.treasuryAccount,
+            currency: "USD",
+            availableBalance: 0,
+            createdAt: card.createdAt,
+            updatedAt: card.createdAt,
+        };
+        const holder = {
+            ...card.cardHolder,
+            user: card.user,
+            status: "active",
+            billingCountry: "US",
+            createdAt: card.createdAt,
+        };
+        const { fetch } = mount("/app" + walletPath, (_request, url) => {
+            if (url.pathname === walletPath) return page([wallet]);
+            if (url.pathname === walletPath + "/wallet") return json(wallet);
+            if (url.pathname === holderPath) return page([holder]);
+            if (url.pathname === holderPath + "/holder") return json(holder);
+            if (url.pathname === cards) return page([card]);
+            if (url.pathname === cards + "/c1") return json(card);
+        });
+        const requestsTo = (path: string) =>
+            fetch.mock.calls
+                .map(([request]) => new URL((request as Request).url))
+                .filter((url) => url.pathname.endsWith(path));
+
+        const walletTable = within(await screen.findByRole("table", { name: "Wallets" }));
+        expect(
+            walletTable.queryByRole("columnheader", { name: "Cardholders" }),
+        ).not.toBeInTheDocument();
+        await user.click(await walletTable.findByRole("link", { name: "Operations" }));
+        await screen.findByRole("heading", { name: "Operations" });
+        const holderTable = within(await screen.findByRole("table", { name: "Cardholders" }));
+        const holderLink = await holderTable.findByRole("link", { name: "Sam Smith" });
+        expect(requestsTo(holderPath).at(-1)?.searchParams.get("walletId")).toBe("wallet");
+        expect(holderTable.queryByRole("columnheader", { name: "Cards" })).not.toBeInTheDocument();
+        await user.click(holderLink);
+        await screen.findByRole("heading", { name: "Sam Smith" });
+
+        const holderTabs = within(screen.getByRole("navigation", { name: "Cardholders" }));
+        expect(holderTabs.getByRole("link", { name: "Details" })).toHaveAttribute(
+            "aria-current",
+            "page",
+        );
+        expect(screen.getByText("Billing address")).toBeInTheDocument();
+        expect(screen.queryByRole("table", { name: "Cards" })).not.toBeInTheDocument();
+        await user.click(holderTabs.getByRole("link", { name: "Cards" }));
+        expect(holderTabs.getByRole("link", { name: "Cards" })).toHaveAttribute(
+            "aria-current",
+            "page",
+        );
+        expect(screen.queryByText("Billing address")).not.toBeInTheDocument();
+        const cardTable = within(await screen.findByRole("table", { name: "Cards" }));
+        await cardTable.findByRole("link", { name: "Card ending in 4242" });
+        await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "active");
+        await waitFor(() =>
+            expect(requestsTo(cards).at(-1)?.searchParams.get("status")).toBe("active"),
+        );
+        const cardLink = await cardTable.findByRole("link", { name: "Card ending in 4242" });
+        expect(requestsTo(cards).at(-1)?.searchParams.get("walletId")).toBe("wallet");
+        expect(requestsTo(cards).at(-1)?.searchParams.get("cardholderId")).toBe("holder");
+        expect(cardTable.getByRole("link", { name: "Operations" })).toHaveAttribute(
+            "href",
+            `/app${walletPath}/wallet`,
+        );
+        await user.click(cardLink);
+        expect(await screen.findByRole("link", { name: "Acme Cardholder" })).toHaveAttribute(
+            "href",
+            `/app${account}/cardholders/holder`,
+        );
+        await user.click(screen.getByRole("link", { name: "Back to cardholder" }));
+        expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue("active");
+        expect(
+            within(screen.getByRole("navigation", { name: "Cardholders" })).getByRole("link", {
+                name: "Cards",
+            }),
+        ).toHaveAttribute("aria-current", "page");
+        await user.click(screen.getByRole("link", { name: "Back to wallet" }));
+        await screen.findByRole("table", { name: "Cardholders" });
+        expect(await screen.findByRole("link", { name: "Sam Smith" })).toBeInTheDocument();
     });
 
     it("lists all account cards, loads individual card activity, and restores filters", async () => {

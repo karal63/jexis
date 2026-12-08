@@ -26,10 +26,10 @@ public class GetAccountCardHoldersUseCase {
         return cardRepo.findAllByAccountIdAndIsDeletedFalse(accountId);
     }
 
-    public Page<CardHolder> execute(UUID accountId, int page, int pageSize, String search, CardHolderStatus status,
+    public Page<CardHolder> execute(UUID accountId, UUID walletId, int page, int pageSize, String search, CardHolderStatus status,
             String sortBy, String sortDirection) {
         Pageable pageable = PageRequest.of(Math.max(0, page - 1), pageSize, buildSort(sortBy, sortDirection));
-        return cardRepo.findAccountCardHoldersWithFilters(accountId, pageable, normalize(search), status);
+        return cardRepo.findAccountCardHoldersWithFilters(accountId, walletId, pageable, normalize(search), status);
     }
 
     private Sort buildSort(String sortBy, String sortDirection) {

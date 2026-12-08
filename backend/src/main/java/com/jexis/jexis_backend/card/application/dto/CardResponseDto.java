@@ -25,5 +25,7 @@ public record CardResponseDto(
         Long expYear,
         LocalDateTime createdAt,
         CardReplacementReason pendingReplacementReason,
-        UUID replacementCardId) {
+        UUID replacementCardId,
+        boolean cardholderDeleted,
+        boolean walletDeleted) {
 }
