@@ -141,7 +141,9 @@ export default function AccountWorkspaceLayout() {
 
     return (
         <WorkspaceShell
+            sidebarLabel={t("accounts.accountOverview")}
             sidebarToggleLabel={t("accounts.toggleSidebar")}
+            sidebarCloseLabel={t("accounts.closeSidebar")}
             navbar={t(
                 subscriptionOpen
                     ? "accounts.subscription"
@@ -330,7 +332,7 @@ export default function AccountWorkspaceLayout() {
                     </Dialog.Root>
                 </div>
             }
-            sidebar={(collapsed) => (
+            sidebar={(collapsed, portalContainer) => (
                 <WorkspaceSidebar
                     collapsed={collapsed}
                     label={t("accounts.accountOverview")}
@@ -348,6 +350,7 @@ export default function AccountWorkspaceLayout() {
                                 planName={planName}
                                 collapsed={collapsed}
                                 section={subscriptionOpen ? "subscription" : undefined}
+                                portalContainer={portalContainer}
                             />
                         ) : undefined
                     }

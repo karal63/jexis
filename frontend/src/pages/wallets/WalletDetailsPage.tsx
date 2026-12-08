@@ -1,4 +1,4 @@
-import { ArrowLeft, Pencil } from "lucide-react";
+import { ArrowLeft, CircleX, Pencil } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAccountPermissions } from "@/features/accounts";
@@ -29,23 +29,22 @@ function WalletDetails({
 
     return (
         <>
-            <RecordHeader title={wallet.name}>
-                {canManage && (
-                    <>
-                        <Button variant="secondary" onClick={() => setAction("rename")}>
-                            <Pencil size={15} aria-hidden="true" />
-                            {t("wallets.action.rename")}
-                        </Button>
-                        <Button
-                            variant="secondary"
-                            className="border-danger-line text-danger"
-                            onClick={() => setAction("close")}
-                        >
-                            {t("wallets.action.close")}
-                        </Button>
-                    </>
-                )}
-            </RecordHeader>
+            <RecordHeader
+                title={wallet.name}
+                actions={[
+                    canManage && {
+                        label: t("wallets.action.rename"),
+                        icon: <Pencil aria-hidden="true" size={16} />,
+                        onSelect: () => setAction("rename"),
+                    },
+                    canManage && {
+                        label: t("wallets.action.close"),
+                        icon: <CircleX aria-hidden="true" size={16} />,
+                        destructive: true,
+                        onSelect: () => setAction("close"),
+                    },
+                ]}
+            />
             <dl className="grid gap-5 rounded-lg border bg-card p-5 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                     <dt className="text-sm text-muted-foreground">{t("wallets.balance")}</dt>

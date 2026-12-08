@@ -44,6 +44,19 @@
     --color-danger-line: var(--danger-line);
 }
 
+/* Animating left keeps the account switcher's fixed positioning relative to the viewport. */
+@keyframes workspace-drawer-in {
+    from {
+        left: calc(-1 * var(--workspace-drawer-width));
+    }
+}
+
+@keyframes workspace-drawer-out {
+    to {
+        left: calc(-1 * var(--workspace-drawer-width));
+    }
+}
+
 :root {
     --background: #fafaf9;
     --foreground: #171a17;

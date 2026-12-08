@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, Building2, Check, ChevronsUpDown } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -12,12 +12,14 @@ export function AccountSwitcher({
     planName,
     collapsed,
     section,
+    portalContainer,
 }: {
     accountId: string;
     name: string;
     planName?: string;
     collapsed: boolean;
     section?: "subscription";
+    portalContainer?: RefObject<HTMLElement | null>;
 }) {
     const { t } = useI18n();
     const nameId = useId();
@@ -202,7 +204,7 @@ export function AccountSwitcher({
                             </Link>
                         </div>
                     </div>,
-                    document.body,
+                    portalContainer?.current ?? document.body,
                 )}
         </>
     );

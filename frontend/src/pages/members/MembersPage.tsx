@@ -87,7 +87,7 @@ export default function MembersPage() {
                 <h1 className="font-display text-2xl font-bold tracking-tight">
                     {t("team.members")}
                 </h1>
-                <Button onClick={() => setAction({ type: "add" })}>
+                <Button size="small" onClick={() => setAction({ type: "add" })}>
                     <MemberActionIcon type="add" />
                     {t("team.action.add")}
                 </Button>

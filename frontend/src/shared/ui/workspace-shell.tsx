@@ -1,6 +1,14 @@
-import { Leaf, PanelLeft, Zap, type LucideIcon } from "lucide-react";
-import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Link, NavLink } from "react-router-dom";
+import * as Dialog from "@radix-ui/react-dialog";
+import { Leaf, PanelLeft, X, Zap, type LucideIcon } from "lucide-react";
+import {
+    useId,
+    useRef,
+    useState,
+    useSyncExternalStore,
+    type ReactNode,
+    type RefObject,
+} from "react";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { cn } from "@/shared/lib/utils";
 
 export function WorkspaceNavbar({
@@ -55,7 +63,7 @@ export function WorkspaceSidebar({
     return (
         <aside
             className={cn(
-                "flex max-h-[40dvh] flex-col border-b bg-sidebar px-3 py-2 md:h-full md:max-h-none md:border-r md:border-b-0 md:py-4",
+                "flex h-full flex-col bg-sidebar px-3 py-2 md:border-r md:py-4",
                 collapsed ? "md:w-14 md:px-1.5" : "md:w-60",
             )}
         >
@@ -73,7 +81,7 @@ export function WorkspaceSidebar({
             {accountSwitcher && <div className="mb-5">{accountSwitcher}</div>}
             <nav
                 aria-label={label}
-                className="min-h-0 flex-1 space-y-3 overflow-y-auto md:space-y-5"
+                className="min-h-0 flex-1 space-y-3 overflow-y-auto max-md:overscroll-contain md:space-y-5"
             >
                 {groups.map(({ label, links }) => (
                     <div key={label}>
@@ -87,7 +95,7 @@ export function WorkspaceSidebar({
                                 {label}
                             </p>
                         )}
-                        <ul className="grid grid-cols-2 gap-1 md:grid-cols-1">
+                        <ul className="grid grid-cols-1 gap-1">
                             {links.map(({ to, label, icon: Icon, matchChildren }) => (
                                 <li key={label}>
                                     {to ? (
@@ -111,7 +119,12 @@ export function WorkspaceSidebar({
                                                 className="shrink-0"
                                                 size={17}
                                             />
-                                            <span className={cn(collapsed && "md:sr-only")}>
+                                            <span
+                                                className={cn(
+                                                    "max-md:wrap-anywhere",
+                                                    collapsed && "md:sr-only",
+                                                )}
+                                            >
                                                 {label}
                                             </span>
                                         </NavLink>
@@ -131,7 +144,12 @@ export function WorkspaceSidebar({
                                                 className="shrink-0"
                                                 size={17}
                                             />
-                                            <span className={cn(collapsed && "md:sr-only")}>
+                                            <span
+                                                className={cn(
+                                                    "max-md:wrap-anywhere",
+                                                    collapsed && "md:sr-only",
+                                                )}
+                                            >
                                                 {label}
                                             </span>
                                         </span>
@@ -162,60 +180,107 @@ export function WorkspaceShell({
     navbar,
     navbarActions,
     sidebar,
+    sidebarLabel,
     sidebarToggleLabel,
+    sidebarCloseLabel,
     children,
 }: {
     navbar: ReactNode;
     navbarActions?: ReactNode;
-    sidebar: (collapsed: boolean) => ReactNode;
+    sidebar: (collapsed: boolean, portalContainer?: RefObject<HTMLDivElement | null>) => ReactNode;
+    sidebarLabel: string;
     sidebarToggleLabel: string;
+    sidebarCloseLabel: string;
     children: ReactNode;
 }) {
-    const [sidebarOpen, setSidebarOpen] = useState(true);
+    const [desktopExpanded, setDesktopExpanded] = useState(true);
     const sidebarId = useId();
+    const drawer = useRef<HTMLDivElement>(null);
     const isDesktop = useSyncExternalStore(subscribeToDesktop, isDesktopViewport, () => false);
+    const location = useLocation();
+    const [openedAt, setOpenedAt] = useState<typeof location | null>(null);
+    const mobileOpen = !isDesktop && openedAt === location;
+    if (openedAt && !mobileOpen) setOpenedAt(null);
+
+    const Toggle = isDesktop ? "button" : Dialog.Trigger;
+    const desktopToggleProps = isDesktop
+        ? {
+              "aria-controls": sidebarId,
+              "aria-expanded": desktopExpanded,
+              onClick: () => setDesktopExpanded((expanded) => !expanded),
+          }
+        : {};
 
     return (
-        <div
-            data-workspace-shell
-            className={cn(
-                "grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] bg-background text-foreground transition-[grid-template-columns] duration-200 motion-reduce:transition-none md:grid-rows-[auto_minmax(0,1fr)]",
-                sidebarOpen
-                    ? "md:grid-cols-[15rem_minmax(0,1fr)]"
-                    : "md:grid-cols-[3.5rem_minmax(0,1fr)]",
-            )}
-        >
-            <WorkspaceNavbar
-                leading={
-                    <button
-                        type="button"
-                        aria-label={sidebarToggleLabel}
-                        aria-controls={sidebarId}
-                        aria-expanded={sidebarOpen}
-                        title={sidebarToggleLabel}
-                        onClick={() => setSidebarOpen((open) => !open)}
-                        className="grid size-9 shrink-0 place-items-center rounded-md border text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                        <PanelLeft aria-hidden="true" size={17} />
-                    </button>
-                }
-                actions={navbarActions}
-            >
-                {navbar}
-            </WorkspaceNavbar>
+        <Dialog.Root open={mobileOpen} onOpenChange={(open) => setOpenedAt(open ? location : null)}>
             <div
-                id={sidebarId}
-                inert={!sidebarOpen && !isDesktop}
+                data-workspace-shell
                 className={cn(
-                    "col-start-1 row-start-2 grid min-h-0 overflow-hidden transition-[grid-template-rows] duration-200 motion-reduce:transition-none md:row-span-2 md:row-start-1 md:grid-rows-[minmax(0,1fr)] md:transition-none",
-                    sidebarOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+                    "grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] bg-background text-foreground transition-[grid-template-columns] duration-200 motion-reduce:transition-none",
+                    desktopExpanded
+                        ? "md:grid-cols-[15rem_minmax(0,1fr)]"
+                        : "md:grid-cols-[3.5rem_minmax(0,1fr)]",
                 )}
             >
-                <div className="min-h-0 overflow-hidden">{sidebar(!sidebarOpen)}</div>
+                <WorkspaceNavbar
+                    leading={
+                        <Toggle
+                            type="button"
+                            aria-label={sidebarToggleLabel}
+                            title={sidebarToggleLabel}
+                            className="grid size-9 shrink-0 place-items-center rounded-md border text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                            {...desktopToggleProps}
+                        >
+                            <PanelLeft aria-hidden="true" size={17} />
+                        </Toggle>
+                    }
+                    actions={navbarActions}
+                >
+                    {navbar}
+                </WorkspaceNavbar>
+                {isDesktop && (
+                    <div
+                        id={sidebarId}
+                        className="col-start-1 row-span-2 row-start-1 min-h-0 overflow-hidden"
+                    >
+                        {sidebar(!desktopExpanded)}
+                    </div>
+                )}
+                <main className="col-start-1 row-start-2 overflow-y-auto px-4 py-8 sm:px-6 md:col-start-2 lg:px-10 lg:py-12">
+                    <div className="mx-auto w-full max-w-6xl">{children}</div>
+                </main>
             </div>
-            <main className="col-start-1 row-start-3 overflow-y-auto px-4 py-8 sm:px-6 md:col-start-2 md:row-start-2 lg:px-10 lg:py-12">
-                <div className="mx-auto w-full max-w-6xl">{children}</div>
-            </main>
-        </div>
+            {!isDesktop && (
+                <Dialog.Portal>
+                    <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 motion-safe:animation-duration-200 motion-safe:fade-in motion-safe:fade-out motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=open]:animate-in" />
+                    <Dialog.Content
+                        ref={drawer}
+                        aria-describedby={undefined}
+                        className="fixed inset-y-0 left-0 z-50 flex w-(--workspace-drawer-width) flex-col bg-sidebar text-foreground shadow-xl outline-none [--workspace-drawer-width:60vw] motion-safe:data-[state=closed]:animate-[workspace-drawer-out_200ms_ease-in_both] motion-safe:data-[state=open]:animate-[workspace-drawer-in_200ms_ease-out_both]"
+                        onEscapeKeyDown={(event) => {
+                            const activeDialog = document.activeElement?.closest('[role="dialog"]');
+                            if (
+                                activeDialog &&
+                                activeDialog !== drawer.current &&
+                                drawer.current?.contains(activeDialog)
+                            ) {
+                                event.preventDefault();
+                            }
+                        }}
+                    >
+                        <Dialog.Title className="sr-only">{sidebarLabel}</Dialog.Title>
+                        <div className="flex shrink-0 justify-end px-3 pt-2">
+                            <Dialog.Close
+                                aria-label={sidebarCloseLabel}
+                                className="grid size-10 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                            >
+                                <X aria-hidden="true" size={20} />
+                            </Dialog.Close>
+                        </div>
+                        <div className="min-h-0 flex-1">{sidebar(false, drawer)}</div>
+                    </Dialog.Content>
+                </Dialog.Portal>
+            )}
+        </Dialog.Root>
     );
 }

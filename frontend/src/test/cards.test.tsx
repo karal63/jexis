@@ -231,6 +231,35 @@ describe("account cards", () => {
         expect(queries.at(-1)?.searchParams.get("status")).toBe("active");
     });
 
+    it("opens card actions from the compact header and restores focus after the dialog", async ({
+        onTestFinished,
+    }) => {
+        vi.stubGlobal("innerWidth", 859);
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+        });
+        mount(directory + "/c1", (_request, url) => {
+            if (url.pathname === cards + "/c1") return json(card);
+        });
+
+        const user = userEvent.setup();
+        const trigger = await screen.findByRole("button", { name: "Actions" });
+        expect(screen.queryByRole("button", { name: "Edit card" })).toBeNull();
+        trigger.focus();
+        await user.keyboard("{Enter}");
+        expect(screen.getByRole("menuitem", { name: "View card details" })).toBeVisible();
+        expect(screen.getByRole("menuitem", { name: "Delete card" })).toBeVisible();
+        await user.keyboard("{Escape}");
+        expect(trigger).toHaveFocus();
+
+        await user.click(trigger);
+        await user.click(screen.getByRole("menuitem", { name: "Edit card" }));
+        const editDialog = await screen.findByRole("dialog", { name: "Edit card" });
+        expect(screen.queryByRole("menu")).toBeNull();
+        await user.click(within(editDialog).getByRole("button", { name: "Cancel" }));
+        expect(trigger).toHaveFocus();
+    });
+
     it("creates a card from account resources and applies status and spending limits", async () => {
         const user = userEvent.setup();
         const create = vi.fn();
