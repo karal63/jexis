@@ -1,4 +1,4 @@
-import { ArrowLeft, Pencil } from "lucide-react";
+import { ArrowLeft, Pencil, UserRoundMinus } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, type To } from "react-router-dom";
 import { useAccountPermissions } from "@/features/accounts";
@@ -56,19 +56,22 @@ function CardholderRecord({
 
     return (
         <>
-            <RecordHeader title={cardholderName(cardholder.user)}>
-                <Button variant="secondary" onClick={() => setAction("edit")}>
-                    <Pencil size={15} aria-hidden="true" />
-                    {t("cardholders.action.edit")}
-                </Button>
-                <Button
-                    variant="secondary"
-                    className="border-danger-line text-danger"
-                    onClick={() => setAction("delete")}
-                >
-                    {t("cardholders.action.delete")}
-                </Button>
-            </RecordHeader>
+            <RecordHeader
+                title={cardholderName(cardholder.user)}
+                actions={[
+                    {
+                        label: t("cardholders.action.edit"),
+                        icon: <Pencil aria-hidden="true" size={16} />,
+                        onSelect: () => setAction("edit"),
+                    },
+                    {
+                        label: t("cardholders.action.delete"),
+                        icon: <UserRoundMinus aria-hidden="true" size={16} />,
+                        destructive: true,
+                        onSelect: () => setAction("delete"),
+                    },
+                ]}
+            />
             <RecordTabs
                 label={t("cardholders.title")}
                 tabs={tabs}

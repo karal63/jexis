@@ -25,7 +25,7 @@ export default function CardholdersPage() {
                 <h1 className="font-display text-2xl font-bold tracking-tight">
                     {t("cardholders.title")}
                 </h1>
-                <Button to="new" state={directoryState}>
+                <Button size="small" to="new" state={directoryState}>
                     <Plus size={16} aria-hidden="true" />
                     {t("cardholders.action.create")}
                 </Button>

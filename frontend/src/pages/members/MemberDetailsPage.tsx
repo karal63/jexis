@@ -13,6 +13,7 @@ import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
+import { RecordHeader } from "@/shared/ui/record-header";
 import { MemberRecords } from "@/features/records/FinancialRecords";
 
 const resourceNames = ["cards", "transactions", "authorizations", "disputes"] as const;
@@ -79,48 +80,32 @@ function MemberDetails({
                 </div>
             ) : member ? (
                 <>
-                    <header className="flex flex-wrap items-start justify-between gap-4">
-                        <div className="min-w-0">
-                            <h1 className="font-display text-2xl font-bold tracking-tight break-words">
-                                {member.effectiveDisplayName || member.user.email}
-                            </h1>
-                            <p className="mt-1 text-sm break-words text-muted-foreground">
-                                {member.user.email} · {roleLabel(t, member.role)}
-                            </p>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                            <Button
-                                size="small"
-                                variant="secondary"
-                                onClick={() => setAction({ type: "name", member })}
-                            >
-                                <MemberActionIcon type="name" />
-                                {t("team.action.name")}
-                            </Button>
-                            {!isOwner && can("account.members.roles.edit") && (
-                                <Button
-                                    size="small"
-                                    variant="inverse"
-                                    className="text-brand-leaf"
-                                    onClick={() => setAction({ type: "role", member })}
-                                >
-                                    <MemberActionIcon type="role" />
-                                    {t("team.action.role")}
-                                </Button>
-                            )}
-                            {!isOwner && (
-                                <Button
-                                    size="small"
-                                    variant="secondary"
-                                    className="border-danger-line bg-danger-bg text-danger hover:border-danger hover:bg-danger-bg"
-                                    onClick={() => setAction({ type: "remove", member })}
-                                >
-                                    <MemberActionIcon type="remove" />
-                                    {t("team.action.remove")}
-                                </Button>
-                            )}
-                        </div>
-                    </header>
+                    <RecordHeader
+                        title={member.effectiveDisplayName || member.user.email}
+                        subtitle={`${member.user.email} · ${roleLabel(t, member.role)}`}
+                        actions={[
+                            {
+                                label: t("team.action.name"),
+                                icon: <MemberActionIcon type="name" />,
+                                onSelect: () => setAction({ type: "name", member }),
+                            },
+                            !isOwner &&
+                                can("account.members.roles.edit") && {
+                                    label: t("team.action.role"),
+                                    icon: <MemberActionIcon type="role" />,
+                                    variant: "inverse",
+                                    className: "text-brand-leaf",
+                                    onSelect: () => setAction({ type: "role", member }),
+                                },
+                            !isOwner && {
+                                label: t("team.action.remove"),
+                                icon: <MemberActionIcon type="remove" />,
+                                destructive: true,
+                                className: "bg-danger-bg hover:border-danger hover:bg-danger-bg",
+                                onSelect: () => setAction({ type: "remove", member }),
+                            },
+                        ]}
+                    />
                     <nav
                         aria-label={t("team.records")}
                         className="flex gap-4 overflow-x-auto border-b border-border"

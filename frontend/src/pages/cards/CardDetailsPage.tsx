@@ -1,4 +1,4 @@
-import { ArrowLeft, Eye, Pencil } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Eye, FlaskConical, Pencil, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, type To } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
@@ -74,39 +74,38 @@ function CardRecord({
 
     return (
         <>
-            <RecordHeader title={t("cards.endingIn", { last4: card.last4 })}>
-                {canReveal && (
-                    <Button variant="secondary" onClick={() => setRevealing(true)}>
-                        <Eye aria-hidden="true" size={15} />
-                        {t("cards.reveal")}
-                    </Button>
-                )}
-                {card.status !== "canceled" && (
-                    <Button variant="secondary" onClick={() => setAction("edit")}>
-                        <Pencil aria-hidden="true" size={15} />
-                        {t("cards.edit")}
-                    </Button>
-                )}
-                {(card.status !== "canceled" || pendingReplacement) && (
-                    <Button variant="secondary" onClick={() => setAction("replace")}>
-                        {t(pendingReplacement ? "cards.resumeReplacement" : "cards.replace")}
-                    </Button>
-                )}
-                {import.meta.env.DEV && card.status === "active" && (
-                    <Button variant="secondary" onClick={() => setAction("testPayment")}>
-                        {t("cards.testPayment")}
-                    </Button>
-                )}
-                {!pendingReplacement && (
-                    <Button
-                        variant="secondary"
-                        className="border-danger-line text-danger"
-                        onClick={() => setAction("delete")}
-                    >
-                        {t("cards.delete")}
-                    </Button>
-                )}
-            </RecordHeader>
+            <RecordHeader
+                title={t("cards.endingIn", { last4: card.last4 })}
+                actions={[
+                    canReveal && {
+                        label: t("cards.reveal"),
+                        icon: <Eye aria-hidden="true" size={16} />,
+                        onSelect: () => setRevealing(true),
+                    },
+                    card.status !== "canceled" && {
+                        label: t("cards.edit"),
+                        icon: <Pencil aria-hidden="true" size={16} />,
+                        onSelect: () => setAction("edit"),
+                    },
+                    (card.status !== "canceled" || pendingReplacement) && {
+                        label: t(pendingReplacement ? "cards.resumeReplacement" : "cards.replace"),
+                        icon: <ArrowLeftRight aria-hidden="true" size={16} />,
+                        onSelect: () => setAction("replace"),
+                    },
+                    import.meta.env.DEV &&
+                        card.status === "active" && {
+                            label: t("cards.testPayment"),
+                            icon: <FlaskConical aria-hidden="true" size={16} />,
+                            onSelect: () => setAction("testPayment"),
+                        },
+                    !pendingReplacement && {
+                        label: t("cards.delete"),
+                        icon: <Trash2 aria-hidden="true" size={16} />,
+                        destructive: true,
+                        onSelect: () => setAction("delete"),
+                    },
+                ]}
+            />
             <RecordTabs
                 label={t("accounts.navCards")}
                 tabs={[

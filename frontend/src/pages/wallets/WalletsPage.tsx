@@ -71,7 +71,7 @@ export default function WalletsPage() {
                     {t("wallets.title")}
                 </h1>
                 {canManage && (
-                    <Button onClick={() => setCreating(true)}>
+                    <Button size="small" onClick={() => setCreating(true)}>
                         <Plus size={16} aria-hidden="true" />
                         {t("wallets.action.create")}
                     </Button>

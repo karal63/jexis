@@ -35,7 +35,7 @@ export default function CardsPage() {
                 <h1 className="font-display text-2xl font-bold tracking-tight">
                     {t("accounts.navCards")}
                 </h1>
-                <Button onClick={() => setCreating(true)}>
+                <Button size="small" onClick={() => setCreating(true)}>
                     <Plus size={16} aria-hidden="true" />
                     {t("cards.create")}
                 </Button>

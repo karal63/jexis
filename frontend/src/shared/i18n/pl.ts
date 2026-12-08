@@ -9,6 +9,7 @@ export const pl: Record<TranslationKey, string> = {
     "common.getStarted": "Rozpocznij",
     "common.backToJexis": "Wróć do Jexis",
     "common.email": "Adres e-mail",
+    "common.actions": "Działania",
     "common.password": "Hasło",
     "common.wait": "Proszę czekać…",
     "common.requestOne": "Poproś o nowy",

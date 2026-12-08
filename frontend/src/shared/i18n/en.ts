@@ -7,6 +7,7 @@ export const en = {
     "common.getStarted": "Get started",
     "common.backToJexis": "Back to Jexis",
     "common.email": "Email address",
+    "common.actions": "Actions",
     "common.password": "Password",
     "common.wait": "Please wait…",
     "common.requestOne": "Request one",
