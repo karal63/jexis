@@ -38,4 +38,13 @@ public class GetCardUseCase {
     public Card execute(UUID id) {
         return repo.findByIdAndIsDeletedFalse(id).orElseThrow(CardNotFoundException::new);
     }
+
+    public Card execute(UUID accountId, UUID cardId) {
+        Card card = execute(cardId);
+        if (!accountId.equals(card.getTreasuryAccount().getAccount().getId())
+                || !accountId.equals(card.getCardHolder().getAccount().getId())) {
+            throw new CardNotFoundException();
+        }
+        return card;
+    }
 }

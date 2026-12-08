@@ -7,12 +7,16 @@ import { Button } from "@/shared/ui/button";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 
-export function AccountMembershipBoundary() {
+export function AccountMembershipBoundary({ children }: { children?: ReactNode }) {
     const { accountId = "" } = useParams();
-    return <AccountMembership key={accountId} accountId={accountId} />;
+    return (
+        <AccountMembership key={accountId} accountId={accountId}>
+            {children}
+        </AccountMembership>
+    );
 }
 
-function AccountMembership({ accountId }: { accountId: string }) {
+function AccountMembership({ accountId, children }: { accountId: string; children?: ReactNode }) {
     const access = useAccountPermissions(accountId, true);
     const [initialRequestId] = useState(access.isFetching ? undefined : access.requestId);
     const [verifiedEntry, setVerifiedEntry] = useState(false);
@@ -36,7 +40,7 @@ function AccountMembership({ accountId }: { accountId: string }) {
     // Keep mounted pages during background revalidation; an unchanged grant must not
     // restart failed requests or interrupt forms. Every new account entry waits for a fresh result.
     return verifiedEntry && access.ready ? (
-        <Outlet />
+        (children ?? <Outlet />)
     ) : (
         <PageLoader label={t("accounts.loadingAccount")} />
     );

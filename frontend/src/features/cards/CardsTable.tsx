@@ -1,0 +1,122 @@
+import { Link, useLocation } from "react-router-dom";
+import { useI18n } from "@/shared/i18n/useI18n";
+import { useServerList, type ListColumn } from "@/shared/lib/useServerList";
+import { ServerList } from "@/shared/ui/server-list";
+import { cardsDirectory, cardStatusLabel, cardTypeLabel } from "./cardLabels";
+import { CardRelationLink } from "./CardRelationLink";
+import { cardStatuses, useAccountCardsQuery, type Card } from "./cardsApi";
+
+export function CardsTable({
+    accountId,
+    walletId,
+    cardholderId,
+    fromCardholder,
+}: {
+    accountId: string;
+    walletId?: string;
+    cardholderId?: string;
+    fromCardholder?: boolean;
+}) {
+    const { t, locale } = useI18n();
+    const location = useLocation();
+    const detailsState = fromCardholder
+        ? { cardholderReturn: { search: location.search, state: location.state } }
+        : { directorySearch: location.search };
+    const dates = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+    const columns: ListColumn<Card>[] = [
+        {
+            id: "last4",
+            label: t("team.last4"),
+            sortBy: "last4",
+            render: (card) => (
+                <Link
+                    to={`${cardsDirectory(accountId)}/${card.id}`}
+                    state={detailsState}
+                    aria-label={t("cards.endingIn", { last4: card.last4 })}
+                    className="font-semibold text-brand-leaf underline-offset-4 hover:underline focus-visible:outline-ring"
+                >
+                    •••• {card.last4}
+                </Link>
+            ),
+        },
+        {
+            id: "status",
+            label: t("team.status"),
+            sortBy: "status",
+            render: (card) => (
+                <span className="inline-flex rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
+                    {cardStatusLabel(t, card.status)}
+                </span>
+            ),
+        },
+        { id: "brand", label: t("team.brand"), sortBy: "brand", render: (card) => card.brand },
+        {
+            id: "type",
+            label: t("team.type"),
+            sortBy: "type",
+            render: (card) => cardTypeLabel(t, card.type),
+        },
+        {
+            id: "cardholder",
+            label: t("team.cardholder"),
+            sortBy: "cardholder",
+            render: (card) => (
+                <CardRelationLink accountId={accountId} card={card} relation="cardholder" />
+            ),
+        },
+        {
+            id: "wallet",
+            label: t("team.wallet"),
+            sortBy: "wallet",
+            render: (card) => (
+                <CardRelationLink accountId={accountId} card={card} relation="wallet" />
+            ),
+        },
+        {
+            id: "createdAt",
+            label: t("team.createdAt"),
+            sortBy: "createdAt",
+            render: (card) => dates.format(new Date(card.createdAt)),
+        },
+    ];
+    const visibleColumns = fromCardholder
+        ? columns.filter(({ id }) => id !== "cardholder")
+        : columns;
+    const filters = [
+        {
+            name: "status",
+            label: t("team.status"),
+            options: cardStatuses.map((value) => ({ value, label: cardStatusLabel(t, value) })),
+        },
+        { name: "brand", label: t("team.brand") },
+        {
+            name: "type",
+            label: t("team.type"),
+            options: ["virtual", "physical"].map((value) => ({
+                value,
+                label: cardTypeLabel(t, value),
+            })),
+        },
+    ];
+    const state = useServerList({
+        columns: visibleColumns,
+        filters,
+        defaultSort: { sortBy: "createdAt", sortDirection: "desc" },
+    });
+    const result = useAccountCardsQuery(
+        { accountId, params: { ...state.query, walletId, cardholderId } },
+        { refetchOnMountOrArgChange: true },
+    );
+
+    return (
+        <ServerList
+            label={t("accounts.navCards")}
+            columns={visibleColumns}
+            filters={filters}
+            state={state}
+            result={result}
+            searchPlaceholder={t("cards.search")}
+            empty={t("team.empty.cards")}
+        />
+    );
+}

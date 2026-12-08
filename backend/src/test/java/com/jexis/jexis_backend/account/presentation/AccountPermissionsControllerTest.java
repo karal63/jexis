@@ -3,6 +3,11 @@ package com.jexis.jexis_backend.account.presentation;
 import com.jexis.jexis_backend.account.application.security.AccountAuthorization;
 import com.jexis.jexis_backend.account.application.useCases.*;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
+import com.jexis.jexis_backend.card.application.useCases.GetAccountCardsUseCase;
+import com.jexis.jexis_backend.card.application.useCases.GetCardUseCase;
+import com.jexis.jexis_backend.card.presentation.AccountCardController;
+import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
+import com.jexis.jexis_backend.cardholder.application.security.CardHolderAuthorization;
 import com.jexis.jexis_backend.common.web.error.GlobalExceptionHandler;
 import com.jexis.jexis_backend.member.application.useCases.*;
 import com.jexis.jexis_backend.member.application.security.MemberAuthorization;
@@ -13,6 +18,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.*;
 import org.springframework.context.annotation.*;
+import org.springframework.data.domain.Page;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -33,9 +39,14 @@ class AccountPermissionsControllerTest {
         @Bean AccountPermissionsController permissions(AccountAuthorization authorization, MemberRepository repo) {
             return new AccountPermissionsController(authorization, new MemberAuthorization(
                     new HasRoleUseCase(repo), new CanAccessUseCase(repo), new GetMemberUseCase(repo)),
-                    new WalletAuthorization(new HasRoleUseCase(repo), null, null, null));
+                    new WalletAuthorization(new HasRoleUseCase(repo), null, null, null),
+                    new CardHolderAuthorization(new HasRoleUseCase(repo), null));
         }
         @Bean DeleteAccountUseCase deleteAccount() { return mock(DeleteAccountUseCase.class); }
+        @Bean GetAccountCardsUseCase getAccountCards() { return mock(GetAccountCardsUseCase.class); }
+        @Bean AccountCardController cards(GetAccountCardsUseCase getAccountCards) {
+            return new AccountCardController(getAccountCards, mock(GetCardUseCase.class), mock(DtoHelper.class));
+        }
         @Bean AccountController accounts(AccountAuthorization authorization, DeleteAccountUseCase deletion) {
             return new AccountController(null, deletion, null, null, null, null, null,
                     mock(AccountOnboardingUseCase.class), authorization);
@@ -49,7 +60,8 @@ class AccountPermissionsControllerTest {
     @BeforeEach void setup() {
         context = new AnnotationConfigApplicationContext(Config.class);
         repository = context.getBean(MemberRepository.class);
-        mvc = MockMvcBuilders.standaloneSetup(context.getBean(AccountPermissionsController.class), context.getBean(AccountController.class))
+        mvc = MockMvcBuilders.standaloneSetup(context.getBean(AccountPermissionsController.class),
+                context.getBean(AccountController.class), context.getBean(AccountCardController.class))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
@@ -64,12 +76,12 @@ class AccountPermissionsControllerTest {
     @Test void ownerHasAllPermissions() throws Exception {
         membership(Role.OWNER);
         mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isOk())
-                .andExpect(content().json("[\"account.settings.manage\",\"account.onboarding.manage\",\"account.delete\",\"account.members.manage\",\"account.members.roles.edit\",\"account.wallets.view\",\"account.wallets.manage\"]"));
+                .andExpect(content().json("[\"account.settings.manage\",\"account.onboarding.manage\",\"account.cards.manage\",\"account.delete\",\"account.members.manage\",\"account.members.roles.edit\",\"account.wallets.view\",\"account.wallets.manage\",\"account.cardholders.manage\"]"));
     }
     @Test void adminCanManageButCannotDelete() throws Exception {
         membership(Role.ADMIN);
         mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isOk())
-                .andExpect(content().json("[\"account.settings.manage\",\"account.onboarding.manage\",\"account.members.manage\",\"account.wallets.view\"]"));
+                .andExpect(content().json("[\"account.settings.manage\",\"account.onboarding.manage\",\"account.cards.manage\",\"account.members.manage\",\"account.wallets.view\",\"account.cardholders.manage\"]"));
         mvc.perform(post("/accounts/{id}/delete", accountId)).andExpect(status().isForbidden());
         verifyNoInteractions(context.getBean(DeleteAccountUseCase.class));
     }
@@ -79,8 +91,26 @@ class AccountPermissionsControllerTest {
                 .andExpect(content().json("[]"));
         mvc.perform(post("/accounts/{id}/onboarding", accountId)).andExpect(status().isForbidden());
         mvc.perform(post("/accounts/{id}/delete", accountId)).andExpect(status().isForbidden());
+        mvc.perform(get("/accounts/{id}/cards", accountId)).andExpect(status().isForbidden());
+        mvc.perform(get("/accounts/{id}/cards/{cardId}", accountId, UUID.randomUUID())).andExpect(status().isForbidden());
+        verifyNoInteractions(context.getBean(GetAccountCardsUseCase.class));
     }
     @Test void nonmemberCannotReadPermissions() throws Exception {
         mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isForbidden());
+    }
+    @Test void adminCanListCardsForTheirAccount() throws Exception {
+        membership(Role.ADMIN);
+        UUID walletId = UUID.randomUUID();
+        UUID cardholderId = UUID.randomUUID();
+        when(context.getBean(GetAccountCardsUseCase.class)
+                .execute(accountId, walletId, cardholderId, 1, 20, null, null, null, null, null, null))
+                .thenReturn(Page.empty());
+        mvc.perform(get("/accounts/{id}/cards", accountId)
+                .param("walletId", walletId.toString()).param("cardholderId", cardholderId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(0));
+        mvc.perform(get("/accounts/{id}/cards", accountId).param("pageSize", "101"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/accounts/{id}/cards", UUID.randomUUID())).andExpect(status().isForbidden());
     }
 }

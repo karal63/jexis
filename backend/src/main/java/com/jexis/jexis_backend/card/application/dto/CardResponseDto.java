@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import com.jexis.jexis_backend.card.domain.enums.CardReplacementReason;
 import com.jexis.jexis_backend.card.domain.enums.CardStatus;
 import com.jexis.jexis_backend.cardholder.application.dto.CardHolderResponseDto;
 import com.jexis.jexis_backend.common.dto.SpendingLimit;
@@ -22,5 +23,9 @@ public record CardResponseDto(
         String type,
         String currency,
         Long expYear,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        CardReplacementReason pendingReplacementReason,
+        UUID replacementCardId,
+        boolean cardholderDeleted,
+        boolean walletDeleted) {
 }

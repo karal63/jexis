@@ -6,6 +6,7 @@ import {
     ChartNoAxesColumn,
     Check,
     ChevronLeft,
+    ContactRound,
     CreditCard,
     Landmark,
     LayoutDashboard,
@@ -57,7 +58,13 @@ export default function AccountWorkspaceLayout() {
     const accountPath = `/app/accounts/${accountId}`;
     const { can, ready: permissionsReady } = useAccountPermissions(accountId);
     const canManageMembers = can("account.members.manage");
+    const canManageCards = can("account.cards.manage");
+    const cardsPath = `${accountPath}/cards`;
+    const cardsOpen = useMatch(`${cardsPath}/*`);
     const canViewWallets = can("account.wallets.view");
+    const canManageCardholders = can("account.cardholders.manage");
+    const cardholdersPath = `${accountPath}/cardholders`;
+    const cardholdersOpen = useMatch(`${cardholdersPath}/*`);
     const walletsPath = `${accountPath}/wallets`;
     const walletsOpen = useMatch(`${walletsPath}/*`);
     const subscriptionPath = `${accountPath}/subscription`;
@@ -66,7 +73,12 @@ export default function AccountWorkspaceLayout() {
     const teamOpen = useMatch(`${accountPath}/members/*`);
     const settingsOpen = useMatch(`${accountPath}/settings`);
     const showWorkspace =
-        onboarding?.status === "COMPLETED" || teamOpen || walletsOpen || subscriptionOpen;
+        onboarding?.status === "COMPLETED" ||
+        teamOpen ||
+        cardsOpen ||
+        walletsOpen ||
+        cardholdersOpen ||
+        subscriptionOpen;
     const subscriptionQuery = useAccountSubscriptionPlanQuery(accountId, {
         skip: !accountId || !showWorkspace || !canManageSubscription,
         refetchOnMountOrArgChange: true,
@@ -135,11 +147,15 @@ export default function AccountWorkspaceLayout() {
                     ? "accounts.subscription"
                     : teamOpen
                       ? "accounts.navTeam"
-                      : walletsOpen
-                        ? "wallets.title"
-                        : settingsOpen
-                          ? "settings.title"
-                          : "accounts.home",
+                      : cardsOpen
+                        ? "accounts.navCards"
+                        : walletsOpen
+                          ? "wallets.title"
+                          : cardholdersOpen
+                            ? "cardholders.title"
+                            : settingsOpen
+                              ? "settings.title"
+                              : "accounts.home",
             )}
             navbarActions={
                 <div className="relative">
@@ -345,7 +361,26 @@ export default function AccountWorkspaceLayout() {
                                     icon: LayoutDashboard,
                                 },
                                 { label: t("accounts.navTransactions"), icon: ArrowLeftRight },
-                                { label: t("accounts.navCards"), icon: CreditCard },
+                                ...(canManageCards
+                                    ? [
+                                          {
+                                              to: cardsPath,
+                                              label: t("accounts.navCards"),
+                                              icon: CreditCard,
+                                              matchChildren: true,
+                                          },
+                                      ]
+                                    : []),
+                                ...(canManageCardholders
+                                    ? [
+                                          {
+                                              to: cardholdersPath,
+                                              label: t("cardholders.title"),
+                                              icon: ContactRound,
+                                              matchChildren: true,
+                                          },
+                                      ]
+                                    : []),
                                 ...(canViewWallets
                                     ? [
                                           {

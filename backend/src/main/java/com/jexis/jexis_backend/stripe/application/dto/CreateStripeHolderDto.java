@@ -1,5 +1,8 @@
 package com.jexis.jexis_backend.stripe.application.dto;
 
+import java.time.Instant;
+import java.time.LocalDate;
+
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 
@@ -23,5 +26,10 @@ public record CreateStripeHolderDto(
         @NotBlank String city,
         @NotBlank String state,
         @NotBlank String country,
-        @NotBlank String postalCode) {
+        @NotBlank String postalCode,
+        String addressLine2,
+        LocalDate dateOfBirth,
+        Instant acceptedAt,
+        String acceptanceIp,
+        String acceptanceUserAgent) {
 }

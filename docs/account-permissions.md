@@ -9,6 +9,10 @@
 | `account.delete` | Yes | No | No |
 | `account.wallets.view` | Yes | Yes | No |
 | `account.wallets.manage` | Yes | No | No |
+| `account.cardholders.manage` | Yes | Yes | No |
+| `account.cards.manage` | Yes | Yes | No |
+
+An owner or admin can issue a 24-hour cardholder setup link. The link authorizes the selected member to sign in and create their own cardholder record for that account.
 
 Frontend consumers import `useAccountPermissions`, `PermissionGate`, and `RequireAccountPermission` from `@/features/accounts`. Use `can(permission)` for conditional actions, `PermissionGate` for hidden UI, and a `RequireAccountPermission` parent route for direct URL protection. Every account route belongs under `AccountMembershipBoundary`.
 

@@ -110,6 +110,7 @@ describe("account wallets", () => {
         await screen.findByRole("heading", { name: "Operations" });
         expect(screen.queryByRole("button", { name: "Rename wallet" })).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Close wallet" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("table", { name: "Cardholders" })).not.toBeInTheDocument();
         await user.click(screen.getByRole("link", { name: "Back to wallets" }));
         expect(await screen.findByRole("searchbox")).toHaveValue("Operations");
         await waitFor(() => expect(screen.getByRole("button", { name: "Previous" })).toBeEnabled());

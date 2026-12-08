@@ -1,0 +1,425 @@
+import { loadStripe } from "@stripe/stripe-js/pure";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Provider } from "react-redux";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import App from "@/app/App";
+import { createAppStore } from "@/app/store";
+import { sessionReceived } from "@/features/auth/model/sessionSlice";
+import type { Card } from "@/features/cards/cardsApi";
+
+vi.mock("@stripe/stripe-js/pure", () => ({ loadStripe: vi.fn() }));
+
+const account = "/accounts/acme";
+const cards = account + "/cards";
+const directory = "/app" + cards;
+const card: Card = {
+    id: "c1",
+    last4: "4242",
+    status: "active",
+    type: "virtual",
+    brand: "Visa",
+    currency: "usd",
+    createdAt: "2026-01-01T00:00:00",
+    expYear: 2030,
+    cardHolder: {
+        id: "holder",
+        name: "Acme Cardholder",
+        account: { connectAccountId: "acct_acme" },
+    },
+    treasuryAccount: { id: "wallet", name: "Operations" },
+    user: { id: "admin", firstName: "Sam", lastName: "Smith", email: "sam@example.com" },
+    spendingLimits: null,
+    pendingReplacementReason: null,
+    replacementCardId: null,
+};
+const replacement = { ...card, id: "c2", last4: "6789" };
+
+function json(body: unknown, status = 200) {
+    return Response.json(body, { status });
+}
+
+function page(items: unknown[]) {
+    return json({ items, page: 1, pageSize: 20, totalPages: 1, totalItems: items.length });
+}
+
+function mount(
+    path: string,
+    handle: (request: Request, url: URL) => Response | Promise<Response> | undefined,
+    allowed = true,
+) {
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const request = input as Request;
+        const url = new URL(request.url);
+        url.pathname = url.pathname.replace(/^\/api(?=\/)/, "");
+        if (url.pathname === account + "/permissions") {
+            return json(
+                allowed
+                    ? ["account.cards.manage", "account.cardholders.manage", "account.wallets.view"]
+                    : [],
+            );
+        }
+        if (url.pathname === account + "/onboarding") return json({ status: "COMPLETED" });
+        if (url.pathname === account)
+            return json({ id: "acme", firstName: "Acme", owner: { id: "owner" } });
+        return (await handle(request, url)) ?? json({}, 404);
+    });
+    const store = createAppStore();
+    store.dispatch(
+        sessionReceived({
+            ...card.user,
+            roles: ["USER"],
+            phoneNumber: null,
+            isActivated: true,
+            createdAt: "",
+            updatedAt: "",
+        }),
+    );
+    render(
+        <Provider store={store}>
+            <MemoryRouter initialEntries={[path]}>
+                <App />
+            </MemoryRouter>
+        </Provider>,
+    );
+    return { fetch, store };
+}
+
+afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.mocked(loadStripe).mockReset();
+});
+
+describe("account cards", () => {
+    it.each(["", "/c1", "/c1/transactions"])("guards the card route %s", async (suffix) => {
+        const { fetch } = mount(directory + suffix, () => undefined, false);
+        await screen.findByRole("heading", { name: "Acme" });
+        expect(screen.queryByRole("link", { name: "Cards" })).not.toBeInTheDocument();
+        expect(fetch.mock.calls.some(([request]) => (request as Request).url.includes(cards))).toBe(
+            false,
+        );
+    });
+
+    it("shows related records inside a wallet and cardholder and keeps the wallet scope on return", async () => {
+        const user = userEvent.setup();
+        const walletPath = account + "/wallets";
+        const holderPath = account + "/card-holders";
+        const wallet = {
+            ...card.treasuryAccount,
+            currency: "USD",
+            availableBalance: 0,
+            createdAt: card.createdAt,
+            updatedAt: card.createdAt,
+        };
+        const holder = {
+            ...card.cardHolder,
+            user: card.user,
+            status: "active",
+            billingCountry: "US",
+            createdAt: card.createdAt,
+        };
+        const { fetch } = mount("/app" + walletPath, (_request, url) => {
+            if (url.pathname === walletPath) return page([wallet]);
+            if (url.pathname === walletPath + "/wallet") return json(wallet);
+            if (url.pathname === holderPath) return page([holder]);
+            if (url.pathname === holderPath + "/holder") return json(holder);
+            if (url.pathname === cards) return page([card]);
+            if (url.pathname === cards + "/c1") return json(card);
+        });
+        const requestsTo = (path: string) =>
+            fetch.mock.calls
+                .map(([request]) => new URL((request as Request).url))
+                .filter((url) => url.pathname.endsWith(path));
+
+        const walletTable = within(await screen.findByRole("table", { name: "Wallets" }));
+        expect(
+            walletTable.queryByRole("columnheader", { name: "Cardholders" }),
+        ).not.toBeInTheDocument();
+        await user.click(await walletTable.findByRole("link", { name: "Operations" }));
+        await screen.findByRole("heading", { name: "Operations" });
+        const holderTable = within(await screen.findByRole("table", { name: "Cardholders" }));
+        const holderLink = await holderTable.findByRole("link", { name: "Sam Smith" });
+        expect(requestsTo(holderPath).at(-1)?.searchParams.get("walletId")).toBe("wallet");
+        expect(holderTable.queryByRole("columnheader", { name: "Cards" })).not.toBeInTheDocument();
+        await user.click(holderLink);
+        await screen.findByRole("heading", { name: "Sam Smith" });
+
+        const holderTabs = within(screen.getByRole("navigation", { name: "Cardholders" }));
+        expect(holderTabs.getByRole("link", { name: "Details" })).toHaveAttribute(
+            "aria-current",
+            "page",
+        );
+        expect(screen.getByText("Billing address")).toBeInTheDocument();
+        expect(screen.queryByRole("table", { name: "Cards" })).not.toBeInTheDocument();
+        await user.click(holderTabs.getByRole("link", { name: "Cards" }));
+        expect(holderTabs.getByRole("link", { name: "Cards" })).toHaveAttribute(
+            "aria-current",
+            "page",
+        );
+        expect(screen.queryByText("Billing address")).not.toBeInTheDocument();
+        const cardTable = within(await screen.findByRole("table", { name: "Cards" }));
+        await cardTable.findByRole("link", { name: "Card ending in 4242" });
+        await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "active");
+        await waitFor(() =>
+            expect(requestsTo(cards).at(-1)?.searchParams.get("status")).toBe("active"),
+        );
+        const cardLink = await cardTable.findByRole("link", { name: "Card ending in 4242" });
+        expect(requestsTo(cards).at(-1)?.searchParams.get("walletId")).toBe("wallet");
+        expect(requestsTo(cards).at(-1)?.searchParams.get("cardholderId")).toBe("holder");
+        expect(cardTable.getByRole("link", { name: "Operations" })).toHaveAttribute(
+            "href",
+            `/app${walletPath}/wallet`,
+        );
+        await user.click(cardLink);
+        expect(await screen.findByRole("link", { name: "Acme Cardholder" })).toHaveAttribute(
+            "href",
+            `/app${account}/cardholders/holder`,
+        );
+        await user.click(screen.getByRole("link", { name: "Back to cardholder" }));
+        expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue("active");
+        expect(
+            within(screen.getByRole("navigation", { name: "Cardholders" })).getByRole("link", {
+                name: "Cards",
+            }),
+        ).toHaveAttribute("aria-current", "page");
+        await user.click(screen.getByRole("link", { name: "Back to wallet" }));
+        await screen.findByRole("table", { name: "Cardholders" });
+        expect(await screen.findByRole("link", { name: "Sam Smith" })).toBeInTheDocument();
+    });
+
+    it("lists all account cards, loads individual card activity, and restores filters", async () => {
+        const user = userEvent.setup();
+        const queries: URL[] = [];
+        const { fetch } = mount("/app" + account, (_request, url) => {
+            if (url.pathname === cards) {
+                queries.push(url);
+                return page([card]);
+            }
+            if (url.pathname === cards + "/c1")
+                return json({ ...card, user: { ...card.user, id: "other-member" } });
+            if (url.pathname === "/cards/c1/transactions" || url.pathname === "/cards/c1/disputes")
+                return page([]);
+        });
+
+        await user.click(await screen.findByRole("link", { name: "Cards" }));
+        await screen.findByRole("table", { name: "Cards" });
+        await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "active");
+        await user.click(await screen.findByRole("link", { name: "Card ending in 4242" }));
+        const heading = await screen.findByRole("heading", { name: "Card ending in 4242" });
+        expect(heading.closest("header")).toContainElement(
+            screen.getByRole("button", { name: "Edit card" }),
+        );
+        expect(screen.queryByRole("button", { name: "View card details" })).not.toBeInTheDocument();
+        for (const resource of ["Transactions", "Disputes"]) {
+            const tabs = within(screen.getByRole("navigation", { name: "Cards" }));
+            await user.click(tabs.getByRole("link", { name: resource }));
+            await screen.findByRole("table", { name: resource });
+            expect(
+                screen.getByRole("heading", { name: "Card ending in 4242" }).closest("header"),
+            ).toContainElement(screen.getByRole("button", { name: "Edit card" }));
+            expect(
+                fetch.mock.calls.some(([request]) =>
+                    new URL((request as Request).url).pathname.endsWith(
+                        "/cards/c1/" + resource.toLowerCase(),
+                    ),
+                ),
+            ).toBe(true);
+        }
+        await user.click(screen.getByRole("link", { name: "Back to cards" }));
+        expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue("active");
+        expect(queries.at(-1)?.searchParams.get("status")).toBe("active");
+    });
+
+    it("creates a card from account resources and applies status and spending limits", async () => {
+        const user = userEvent.setup();
+        const create = vi.fn();
+        const edit = vi.fn();
+        let current = card;
+        mount(directory, async (request, url) => {
+            if (url.pathname === cards) return page([]);
+            if (url.pathname === cards + "/c1") return json(current);
+            if (url.pathname === account + "/card-holders") {
+                expect(url.searchParams.get("status")).toBe("active");
+                const search = url.searchParams.get("search");
+                const holder = { ...card.cardHolder, user: card.user };
+                if (search) return page(search === "sam@example.com" ? [holder] : []);
+                return page([
+                    holder,
+                    { id: "other-holder", user: { ...card.user, email: "other@example.com" } },
+                ]);
+            }
+            if (url.pathname === account + "/wallets") {
+                const search = url.searchParams.get("search");
+                if (search) return page(search === "Operations" ? [card.treasuryAccount] : []);
+                return page([card.treasuryAccount, { id: "travel", name: "Travel" }]);
+            }
+            if (url.pathname === "/cards/create") {
+                create(await request.json());
+                return json(card);
+            }
+            if (url.pathname === "/cards/c1/edit") {
+                current = { ...card, ...(await request.json()) };
+                edit(request.method, current.status, current.spendingLimits);
+                return json(current);
+            }
+            return json({}, 404);
+        });
+
+        await user.click(await screen.findByRole("button", { name: "Create card" }));
+        const createDialog = within(screen.getByRole("dialog"));
+        const createButton = createDialog.getByRole("button", { name: "Create card" });
+        const cardholderGroup = within(createDialog.getByRole("group", { name: "Cardholder" }));
+        const walletGroup = within(createDialog.getByRole("group", { name: "Wallet" }));
+        const walletSearch = walletGroup.getByRole("searchbox");
+        expect(createButton).toBeDisabled();
+        expect(createDialog.queryByRole("group", { name: "Assigned to" })).toBeNull();
+
+        await cardholderGroup.findByRole("radio", { name: "Sam Smith (other@example.com)" });
+        await user.type(cardholderGroup.getByRole("searchbox"), "sam@example.com");
+        await user.click(
+            await cardholderGroup.findByRole("radio", { name: "Sam Smith (sam@example.com)" }),
+        );
+        expect(cardholderGroup.getAllByRole("radio")).toHaveLength(1);
+
+        await walletGroup.findByRole("radio", { name: "Travel" });
+        await user.type(walletSearch, "Operations");
+        await user.click(await walletGroup.findByRole("radio", { name: "Operations" }));
+        expect(walletGroup.getAllByRole("radio")).toHaveLength(1);
+        await user.clear(walletSearch);
+        await user.type(walletSearch, "missing{Enter}");
+        await walletGroup.findByText("No matching options.");
+        expect(walletGroup.getByRole("radio", { name: "Operations" })).toBeChecked();
+        expect(create).not.toHaveBeenCalled();
+
+        await user.click(createButton);
+        await user.click(await screen.findByRole("button", { name: "Edit card" }));
+        expect(create).toHaveBeenCalledWith({
+            accountId: "acme",
+            cardHolderId: "holder",
+            walletId: "wallet",
+        });
+
+        const editDialog = screen.getByRole("dialog");
+        await user.selectOptions(
+            within(editDialog).getByRole("combobox", { name: "Status" }),
+            "inactive",
+        );
+        await user.click(within(editDialog).getByRole("button", { name: "Add limit" }));
+        await user.type(within(editDialog).getByRole("textbox", { name: "Amount (USD)" }), "12.34");
+        await user.click(within(editDialog).getByRole("button", { name: "Save changes" }));
+        await screen.findByText("$12.34");
+        expect(edit).toHaveBeenCalledWith("PATCH", "inactive", [
+            { amount: 1234, interval: "per_authorization" },
+        ]);
+    });
+
+    it("resumes a pending replacement with its original reason and can delete the new card", async () => {
+        const user = userEvent.setup();
+        const replace = vi.fn();
+        const remove = vi.fn();
+        mount(directory + "/c1", async (request, url) => {
+            if (url.pathname === cards + "/c1")
+                return json({ ...card, status: "canceled", pendingReplacementReason: "stolen" });
+            if (url.pathname === cards + "/c2") return json(replacement);
+            if (url.pathname === cards) return page([]);
+            if (url.pathname === "/cards/c1/replace") {
+                replace(await request.json());
+                return json(replacement);
+            }
+            if (url.pathname === "/cards/c2/delete") {
+                remove(request.method);
+                return new Response(null, { status: 204 });
+            }
+            return json({}, 404);
+        });
+
+        await user.click(await screen.findByRole("button", { name: "Resume replacement" }));
+        const replaceDialog = screen.getByRole("alertdialog", { name: "Replace card" });
+        expect(within(replaceDialog).getByRole("combobox", { name: "Reason" })).toBeDisabled();
+        await user.click(within(replaceDialog).getByRole("button", { name: "Replace card" }));
+        await screen.findByRole("heading", { name: "Card ending in 6789" });
+        expect(replace).toHaveBeenCalledWith({ replacementReason: "stolen" });
+        await user.click(screen.getByRole("button", { name: "Delete card" }));
+        await user.click(
+            within(screen.getByRole("alertdialog", { name: "Delete card" })).getByRole("button", {
+                name: "Delete card",
+            }),
+        );
+        await screen.findByRole("heading", { name: "Cards" });
+        expect(remove).toHaveBeenCalledWith("POST");
+    });
+
+    it("uses a display session and nonce for Stripe iframes without putting credentials in Redux", async () => {
+        vi.stubEnv("VITE_STRIPE_PUBLISHABLE_KEY", "pk_test_example");
+        const user = userEvent.setup();
+        const calls: string[] = [];
+        const destroy = vi.fn();
+        const create = vi.fn((name: string) => {
+            let ready: (() => void) | undefined;
+            return {
+                destroy,
+                on: (_event: string, handler: () => void) => {
+                    ready = handler;
+                },
+                mount: (parent: HTMLElement) => {
+                    const iframe = document.createElement("iframe");
+                    iframe.title = name;
+                    parent.append(iframe);
+                    ready?.();
+                },
+            };
+        });
+        const retrieveIssuingCard = vi.fn(async () => {
+            calls.push("retrieve");
+            return {};
+        });
+        vi.mocked(loadStripe).mockResolvedValue({
+            createEphemeralKeyNonce: vi.fn(async () => {
+                calls.push("nonce");
+                return { nonce: "nonce-example" };
+            }),
+            retrieveIssuingCard,
+            elements: () => ({ create }),
+        } as unknown as Awaited<ReturnType<typeof loadStripe>>);
+
+        const { store } = mount(directory + "/c1", async (request, url) => {
+            if (url.pathname === cards + "/c1") return json(card);
+            if (url.pathname === "/cards/c1/display-session") {
+                expect(request.method).toBe("POST");
+                calls.push("session");
+                return json({ stripeCardId: "ic_example" });
+            }
+            if (url.pathname === "/cards/c1/ephemeral-key") {
+                expect(await request.json()).toEqual({ nonce: "nonce-example" });
+                calls.push("key");
+                return json({ ephemeralKeySecret: "ek_transient_example" });
+            }
+            return json({}, 404);
+        });
+
+        await user.click(await screen.findByRole("button", { name: "View card details" }));
+        await waitFor(() => expect(create).toHaveBeenCalledTimes(3));
+        expect(calls).toEqual(["session", "nonce", "key", "retrieve"]);
+        expect(loadStripe).toHaveBeenCalledWith("pk_test_example", {
+            stripeAccount: "acct_acme",
+            betas: ["issuing_elements_2"],
+        });
+        expect(retrieveIssuingCard).toHaveBeenCalledWith("ic_example", {
+            nonce: "nonce-example",
+            ephemeralKeySecret: "ek_transient_example",
+        });
+        expect(JSON.stringify(store.getState())).not.toContain("ek_transient_example");
+        for (const name of [
+            "issuingCardNumberDisplay",
+            "issuingCardExpiryDisplay",
+            "issuingCardCvcDisplay",
+        ]) {
+            expect(screen.getByTitle(name)).toBeInTheDocument();
+        }
+
+        await user.click(screen.getByRole("button", { name: "Hide details" }));
+        expect(destroy).toHaveBeenCalledTimes(3);
+        expect(screen.queryByTitle("issuingCardNumberDisplay")).not.toBeInTheDocument();
+    });
+});

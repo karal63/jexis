@@ -48,6 +48,13 @@ const disputeReasons = [
 
 type Resource = "cards" | "transactions" | "authorizations" | "disputes";
 
+type RecordsQuery<Row, Scope> = (args: Scope & { params: ListQuery }) => {
+    currentData?: ListPage<Row>;
+    isFetching: boolean;
+    error?: unknown;
+    refetch: () => unknown;
+};
+
 function valueLabel(t: Translator, value: string) {
     const key = `team.value.${value.toLowerCase()}` as TranslationKey;
     return Object.hasOwn(en, key) ? t(key) : value;
@@ -113,7 +120,7 @@ function Cards({ member }: { member: MemberKey }) {
     return (
         <Records
             resource="cards"
-            member={member}
+            scope={member}
             columns={columns}
             filters={filters}
             useQuery={useMemberCardsQuery}
@@ -121,7 +128,13 @@ function Cards({ member }: { member: MemberKey }) {
     );
 }
 
-function Transactions({ member }: { member: MemberKey }) {
+export function TransactionRecords<Scope>({
+    scope,
+    useQuery,
+}: {
+    scope: Scope;
+    useQuery: RecordsQuery<Transaction, Scope>;
+}) {
     const { t, date, value, amount } = useRecordFormat();
     const columns = [
         column<Transaction>(t, "merchantname", "team.merchant", (row) => row.merchantName),
@@ -144,10 +157,10 @@ function Transactions({ member }: { member: MemberKey }) {
     return (
         <Records
             resource="transactions"
-            member={member}
+            scope={scope}
             columns={columns}
             filters={filters}
-            useQuery={useMemberTransactionsQuery}
+            useQuery={useQuery}
         />
     );
 }
@@ -190,7 +203,7 @@ function Authorizations({ member }: { member: MemberKey }) {
     return (
         <Records
             resource="authorizations"
-            member={member}
+            scope={member}
             columns={columns}
             filters={filters}
             useQuery={useMemberAuthorizationsQuery}
@@ -198,7 +211,13 @@ function Authorizations({ member }: { member: MemberKey }) {
     );
 }
 
-function Disputes({ member }: { member: MemberKey }) {
+export function DisputeRecords<Scope>({
+    scope,
+    useQuery,
+}: {
+    scope: Scope;
+    useQuery: RecordsQuery<Dispute, Scope>;
+}) {
     const { t, date, value, amount } = useRecordFormat();
     const columns = [
         column<Dispute>(t, "reason", "team.reason", (row) => value(row.reason)),
@@ -219,31 +238,26 @@ function Disputes({ member }: { member: MemberKey }) {
     return (
         <Records
             resource="disputes"
-            member={member}
+            scope={scope}
             columns={columns}
             filters={filters}
-            useQuery={useMemberDisputesQuery}
+            useQuery={useQuery}
         />
     );
 }
 
-function Records<Row extends { id: string }>({
+function Records<Row extends { id: string }, Scope>({
     resource,
-    member,
+    scope,
     columns,
     filters,
     useQuery,
 }: {
     resource: Resource;
-    member: MemberKey;
+    scope: Scope;
     columns: ListColumn<Row>[];
     filters: NonNullable<Parameters<typeof useServerList<Row>>[0]["filters"]>;
-    useQuery: (args: MemberKey & { params: ListQuery }) => {
-        currentData?: ListPage<Row>;
-        isFetching: boolean;
-        error?: unknown;
-        refetch: () => unknown;
-    };
+    useQuery: RecordsQuery<Row, Scope>;
 }) {
     const { t } = useI18n();
     const state = useServerList({
@@ -251,7 +265,7 @@ function Records<Row extends { id: string }>({
         filters,
         defaultSort: { sortBy: "createdAt", sortDirection: "desc" },
     });
-    const result = useQuery({ ...member, params: state.query });
+    const result = useQuery({ ...scope, params: state.query });
 
     return (
         <ServerList
@@ -267,9 +281,13 @@ function Records<Row extends { id: string }>({
 
 const memberRecords = {
     cards: Cards,
-    transactions: Transactions,
+    transactions: ({ member }: { member: MemberKey }) => (
+        <TransactionRecords scope={member} useQuery={useMemberTransactionsQuery} />
+    ),
     authorizations: Authorizations,
-    disputes: Disputes,
+    disputes: ({ member }: { member: MemberKey }) => (
+        <DisputeRecords scope={member} useQuery={useMemberDisputesQuery} />
+    ),
 };
 
 export function MemberRecords({ member, resource }: { member: MemberKey; resource: Resource }) {

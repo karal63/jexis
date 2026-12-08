@@ -3,6 +3,7 @@ package com.jexis.jexis_backend.account.presentation;
 import com.jexis.jexis_backend.account.application.dto.AccountPermission;
 import com.jexis.jexis_backend.account.application.security.AccountAuthorization;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
+import com.jexis.jexis_backend.cardholder.application.security.CardHolderAuthorization;
 import com.jexis.jexis_backend.member.application.security.MemberAuthorization;
 import com.jexis.jexis_backend.wallet.application.security.WalletAuthorization;
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ public class AccountPermissionsController {
     private final AccountAuthorization authorization;
     private final MemberAuthorization memberAuthorization;
     private final WalletAuthorization walletAuthorization;
+    private final CardHolderAuthorization cardHolderAuthorization;
 
     @GetMapping("/accounts/{accountId}/permissions")
     @PreAuthorize("@accountAuthorization.canView(authentication.principal.id(), #accountId)")
@@ -27,12 +29,14 @@ public class AccountPermissionsController {
         if (authorization.canEdit(user.id(), accountId)) {
             permissions.add(AccountPermission.MANAGE_SETTINGS);
             permissions.add(AccountPermission.MANAGE_ONBOARDING);
+            permissions.add(AccountPermission.MANAGE_CARDS);
         }
         if (authorization.canDelete(user.id(), accountId)) permissions.add(AccountPermission.DELETE_ACCOUNT);
         if (memberAuthorization.canManage(user.id(), accountId)) permissions.add(AccountPermission.MANAGE_MEMBERS);
         if (memberAuthorization.canEdit(user.id(), accountId)) permissions.add(AccountPermission.EDIT_MEMBER_ROLES);
         if (walletAuthorization.canView(user.id(), accountId)) permissions.add(AccountPermission.VIEW_WALLETS);
         if (walletAuthorization.canCreate(user.id(), accountId)) permissions.add(AccountPermission.MANAGE_WALLETS);
+        if (cardHolderAuthorization.canView(user.id(), accountId)) permissions.add(AccountPermission.MANAGE_CARDHOLDERS);
         return List.copyOf(permissions);
     }
 }

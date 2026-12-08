@@ -7,7 +7,7 @@ import com.jexis.jexis_backend.card.domain.entities.Card;
 import com.jexis.jexis_backend.card.domain.enums.CardStatus;
 import com.jexis.jexis_backend.card.infrastructure.CardRepository;
 import com.jexis.jexis_backend.stripe.application.useCases.CreateStripeCardUseCase;
-import com.jexis.jexis_backend.stripe.application.useCases.EditCardStatusUseCase;
+import com.jexis.jexis_backend.stripe.application.useCases.UpdateStripeCardUseCase;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,7 +20,7 @@ public class CardReplacementTransactions {
     private final GetLockedCardUseCase getLockedCard;
     private final CheckAccountResourceLimitUseCase checkLimit;
     private final CardRepository repository;
-    private final EditCardStatusUseCase editStripeCard;
+    private final UpdateStripeCardUseCase editStripeCard;
     private final CreateStripeCardUseCase createStripeCard;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

@@ -2,12 +2,14 @@ import { ArrowLeft, Pencil } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAccountPermissions } from "@/features/accounts";
+import { CardholdersTable } from "@/features/cardholders/CardholdersTable";
 import { WalletActionDialog } from "@/features/wallets/WalletActionDialog";
 import { formatWalletBalance } from "@/features/wallets/walletBalance";
 import { useAccountWalletQuery, type Wallet, type WalletKey } from "@/features/wallets/walletsApi";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
+import { RecordHeader } from "@/shared/ui/record-header";
 
 function WalletDetails({
     wallet,
@@ -27,12 +29,9 @@ function WalletDetails({
 
     return (
         <>
-            <header className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="wrap-anywhere font-display text-2xl font-bold tracking-tight">
-                    {wallet.name}
-                </h1>
+            <RecordHeader title={wallet.name}>
                 {canManage && (
-                    <div className="flex flex-wrap gap-2">
+                    <>
                         <Button variant="secondary" onClick={() => setAction("rename")}>
                             <Pencil size={15} aria-hidden="true" />
                             {t("wallets.action.rename")}
@@ -44,9 +43,9 @@ function WalletDetails({
                         >
                             {t("wallets.action.close")}
                         </Button>
-                    </div>
+                    </>
                 )}
-            </header>
+            </RecordHeader>
             <dl className="grid gap-5 rounded-lg border bg-card p-5 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                     <dt className="text-sm text-muted-foreground">{t("wallets.balance")}</dt>
@@ -71,6 +70,14 @@ function WalletDetails({
                     </dd>
                 </div>
             </dl>
+            {can("account.cardholders.manage") && (
+                <section className="space-y-3" aria-labelledby="wallet-cardholders">
+                    <h2 id="wallet-cardholders" className="font-display text-lg font-semibold">
+                        {t("cardholders.title")}
+                    </h2>
+                    <CardholdersTable accountId={accountId} walletId={wallet.id} fromWallet />
+                </section>
+            )}
             {action && canManage && (
                 <WalletActionDialog
                     key={action}

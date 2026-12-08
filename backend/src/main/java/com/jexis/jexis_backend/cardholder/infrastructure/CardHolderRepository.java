@@ -16,7 +16,7 @@ import com.jexis.jexis_backend.cardholder.domain.enums.CardHolderStatus;
 public interface CardHolderRepository extends JpaRepository<CardHolder, UUID> {
     long countByAccountIdAndIsDeletedFalse(UUID accountId);
 
-    Optional<CardHolder> findByUserEmailAndAccountId(String email, UUID accountId);
+    boolean existsByUserIdAndAccountIdAndIsDeletedFalse(UUID userId, UUID accountId);
 
     List<CardHolder> findAllByAccountIdAndIsDeletedFalse(UUID accountId);
 
@@ -50,6 +50,11 @@ public interface CardHolderRepository extends JpaRepository<CardHolder, UUID> {
             SELECT c FROM CardHolder c
             WHERE c.isDeleted = false
               AND c.account.id = :accountId
+              AND (CAST(:walletId AS uuid) IS NULL OR EXISTS (
+                  SELECT 1 FROM Card card WHERE card.cardHolder.id = c.id AND card.isDeleted = false
+                    AND card.treasuryAccount.id = :walletId AND card.treasuryAccount.account.id = :accountId
+                    AND card.treasuryAccount.isDeleted = false
+              ))
               AND (
                   :search IS NULL
                   OR lower(cast(c.id as text)) LIKE concat('%', CAST(:search AS text), '%')
@@ -62,12 +67,14 @@ public interface CardHolderRepository extends JpaRepository<CardHolder, UUID> {
                   OR lower(coalesce(c.billingPostalCode, '')) LIKE concat('%', CAST(:search AS text), '%')
                   OR lower(c.user.firstName) LIKE concat('%', CAST(:search AS text), '%')
                   OR lower(c.user.lastName) LIKE concat('%', CAST(:search AS text), '%')
+                  OR lower(concat(c.user.firstName, ' ', c.user.lastName)) LIKE concat('%', CAST(:search AS text), '%')
                   OR lower(c.user.email) LIKE concat('%', CAST(:search AS text), '%')
               )
               AND (:status IS NULL OR c.status = :status)
             """)
     Page<CardHolder> findAccountCardHoldersWithFilters(
             @Param("accountId") UUID accountId,
+            @Param("walletId") UUID walletId,
             Pageable pageable,
             @Param("search") String search,
             @Param("status") CardHolderStatus status);

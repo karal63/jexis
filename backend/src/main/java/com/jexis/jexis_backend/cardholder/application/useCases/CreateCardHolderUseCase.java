@@ -1,6 +1,8 @@
 package com.jexis.jexis_backend.cardholder.application.useCases;
 
-import java.util.Optional;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.Locale;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,11 +14,12 @@ import com.jexis.jexis_backend.account.application.useCases.GetAccountUseCase;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.card.domain.exceptions.UserIsNotMemberException;
 import com.jexis.jexis_backend.cardholder.application.dto.CreateCardHolderDto;
+import com.jexis.jexis_backend.cardholder.application.dto.CardHolderTermsAcceptance;
 import com.jexis.jexis_backend.cardholder.domain.entities.CardHolder;
 import com.jexis.jexis_backend.cardholder.domain.enums.CardHolderStatus;
 import com.jexis.jexis_backend.cardholder.domain.exceptions.CardHolderExistsException;
+import com.jexis.jexis_backend.cardholder.domain.exceptions.CardHolderBirthDateException;
 import com.jexis.jexis_backend.cardholder.infrastructure.CardHolderRepository;
-import com.jexis.jexis_backend.common.logging.AsyncLogger;
 import com.jexis.jexis_backend.member.application.useCases.CanAccessUseCase;
 import com.jexis.jexis_backend.stripe.application.dto.CreateStripeHolderDto;
 import com.jexis.jexis_backend.stripe.application.useCases.CreateStripeHolderUseCase;
@@ -24,8 +27,6 @@ import com.jexis.jexis_backend.user.application.useCases.GetUserUseCase;
 import com.jexis.jexis_backend.user.domain.entities.User;
 
 import com.stripe.model.issuing.Cardholder;
-
-import jakarta.servlet.http.HttpServletRequest;
 
 @Service
 public class CreateCardHolderUseCase {
@@ -38,7 +39,7 @@ public class CreateCardHolderUseCase {
     private final CheckAccountResourceLimitUseCase checkLimit;
 
     public CreateCardHolderUseCase(CardHolderRepository repo, GetAccountUseCase getAccountUseCase,
-            CreateStripeHolderUseCase createStripeHolder, GetUserUseCase getUserUseCase, AsyncLogger logger,
+            CreateStripeHolderUseCase createStripeHolder, GetUserUseCase getUserUseCase,
             CanAccessUseCase canAccessUseCase, LockAccountUseCase lockAccount,
             CheckAccountResourceLimitUseCase checkLimit) {
         this.lockAccount = lockAccount;
@@ -51,7 +52,11 @@ public class CreateCardHolderUseCase {
     }
 
     @Transactional
-    public CardHolder execute(CreateCardHolderDto body, HttpServletRequest request) {
+    public CardHolder execute(CreateCardHolderDto body, CardHolderTermsAcceptance acceptance) {
+        LocalDate today = LocalDate.ofInstant(acceptance.acceptedAt(), ZoneOffset.UTC);
+        if (!body.dateOfBirth().isBefore(today.minusYears(13))) {
+            throw new CardHolderBirthDateException();
+        }
         lockAccount.execute(body.accountId());
         if (!canAccessUseCase.execute(body.userId(), body.accountId())) {
             throw new UserIsNotMemberException();
@@ -59,15 +64,14 @@ public class CreateCardHolderUseCase {
 
         Account account = getAccountUseCase.execute(body.accountId());
         User user = getUserUseCase.execute(body.userId());
-        Optional<CardHolder> existingCardHolder = repo.findByUserEmailAndAccountId(user.getEmail(), account.getId());
-
-        if (existingCardHolder.isPresent()) {
+        if (repo.existsByUserIdAndAccountIdAndIsDeletedFalse(user.getId(), account.getId())) {
             throw new CardHolderExistsException(user.getEmail());
         }
 
         checkLimit.requireCapacity(account.getId(), AccountResource.CARDHOLDERS, 1);
 
-        Cardholder stripeCardHolder = createStripeHolder.execute(request, new CreateStripeHolderDto(
+        String country = body.country().toUpperCase(Locale.ROOT);
+        Cardholder stripeCardHolder = createStripeHolder.execute(new CreateStripeHolderDto(
                 account.getConnectAccountId(),
                 user.getFirstName(),
                 user.getLastName(),
@@ -76,12 +80,18 @@ public class CreateCardHolderUseCase {
                 body.addressLine1(),
                 body.city(),
                 body.state(),
-                body.country(),
-                body.postalCode()));
+                country,
+                body.postalCode(),
+                body.addressLine2(),
+                body.dateOfBirth(),
+                acceptance.acceptedAt(),
+                acceptance.ipAddress(),
+                acceptance.userAgent()));
 
         CardHolder cardHolder = new CardHolder(stripeCardHolder.getId(), account, user, user.getFirstName(),
-                body.addressLine1(), body.city(), body.state(), body.country(),
+                body.addressLine1(), body.city(), body.state(), country,
                 body.postalCode(), CardHolderStatus.valueOf(stripeCardHolder.getStatus()));
+        cardHolder.setBillingAddressLine2(body.addressLine2());
 
         return repo.save(cardHolder);
     }

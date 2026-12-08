@@ -13,7 +13,7 @@ import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
-import { MemberRecords } from "./MemberRecords";
+import { MemberRecords } from "@/features/records/FinancialRecords";
 
 const resourceNames = ["cards", "transactions", "authorizations", "disputes"] as const;
 
