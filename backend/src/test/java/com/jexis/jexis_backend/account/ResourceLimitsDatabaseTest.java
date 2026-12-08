@@ -13,6 +13,7 @@ import com.jexis.jexis_backend.cardholder.application.useCases.GetCardHolderUseC
 import com.jexis.jexis_backend.cardholder.application.useCases.CreateCardHolderUseCase;
 import com.jexis.jexis_backend.cardholder.application.useCases.GetAccountCardHoldersUseCase;
 import com.jexis.jexis_backend.cardholder.application.dto.CreateCardHolderDto;
+import com.jexis.jexis_backend.cardholder.application.dto.CardHolderTermsAcceptance;
 import com.jexis.jexis_backend.common.logging.AsyncLogger;
 import com.jexis.jexis_backend.cardholder.infrastructure.CardHolderRepository;
 import com.jexis.jexis_backend.wallet.application.useCases.GetWalletUseCase;
@@ -52,6 +53,8 @@ import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
 import com.jexis.jexis_backend.wallet.application.useCases.CreateWalletUseCase;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.*;
@@ -77,6 +80,10 @@ import static org.mockito.Mockito.*;
 @ExtendWith(SpringExtension.class)
 @ContextConfiguration(classes = ResourceLimitsDatabaseTest.Config.class)
 class ResourceLimitsDatabaseTest {
+    private static final LocalDate BIRTH_DATE = LocalDate.of(1990, 5, 16);
+    private static final CardHolderTermsAcceptance ACCEPTANCE = new CardHolderTermsAcceptance(
+            Instant.parse("2026-01-15T12:00:00Z"), "192.0.2.1", "Test browser");
+
     @TestConfiguration @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = {AccountRepository.class, CardRepository.class,
             MemberRepository.class, SubscriptionRepository.class, PlanEntitlementRepository.class,
@@ -105,8 +112,7 @@ class ResourceLimitsDatabaseTest {
         }
         @Bean PlatformTransactionManager transactionManager(EntityManagerFactory emf) { return new JpaTransactionManager(emf); }
         @Bean CreateStripeCardUseCase stripeCreate() { return mock(CreateStripeCardUseCase.class); }
-        @Bean EditCardStatusUseCase stripeEdit() { return mock(EditCardStatusUseCase.class); }
-        @Bean SetCardLimitsUseCase stripeLimits() { return mock(SetCardLimitsUseCase.class); }
+        @Bean UpdateStripeCardUseCase stripeEdit() { return mock(UpdateStripeCardUseCase.class); }
         @Bean CreateStripeHolderUseCase stripeHolder() { return mock(CreateStripeHolderUseCase.class); }
         @Bean AsyncLogger logger() { return mock(AsyncLogger.class); }
         @Bean CreateTreasuryAccount stripeTreasury() { return mock(CreateTreasuryAccount.class); }
@@ -126,7 +132,7 @@ class ResourceLimitsDatabaseTest {
     @Autowired EditCardUseCase editCard;
     @Autowired DeleteCardUseCase deleteCard;
     @Autowired CreateStripeCardUseCase stripeCreate;
-    @Autowired EditCardStatusUseCase stripeEdit;
+    @Autowired UpdateStripeCardUseCase stripeEdit;
     @Autowired CreateCardHolderUseCase createHolder;
     @Autowired GetAccountCardHoldersUseCase listCardHolders;
     @Autowired CreateStripeHolderUseCase stripeHolder;
@@ -186,16 +192,19 @@ class ResourceLimitsDatabaseTest {
         stripeCardholder.setId("ich_replacement");
         stripeCardholder.setStatus("active");
         when(stripeHolder.execute(any())).thenReturn(stripeCardholder);
-        var request = new CreateCardHolderDto(accountId, userId, "Street", "City", "CA", "us", "12345", "Suite 2");
+        var request = new CreateCardHolderDto(accountId, userId, "Street", "City", "CA", "us", "12345", "Suite 2",
+                BIRTH_DATE, true, null);
 
-        var created = createHolder.execute(request);
+        var created = createHolder.execute(request, ACCEPTANCE);
 
         assertThat(created.getUser().getId()).isEqualTo(userId);
         assertThat(created.getBillingAddressLine2()).isEqualTo("Suite 2");
         assertThat(created.getBillingCountry()).isEqualTo("US");
-        assertThatThrownBy(() -> createHolder.execute(request)).isInstanceOf(CardHolderExistsException.class);
+        assertThatThrownBy(() -> createHolder.execute(request, ACCEPTANCE)).isInstanceOf(CardHolderExistsException.class);
         verify(stripeHolder, times(1)).execute(argThat(body ->
-                body.country().equals("US") && body.addressLine2().equals("Suite 2")));
+                body.country().equals("US") && body.addressLine2().equals("Suite 2")
+                        && BIRTH_DATE.equals(body.dateOfBirth())
+                        && ACCEPTANCE.ipAddress().equals(body.acceptanceIp())));
     }
 
     @Test void publishedPlanLoadsBothActiveBillingPricesOutsideTheRepositoryTransaction() {
@@ -309,7 +318,8 @@ class ResourceLimitsDatabaseTest {
                 ready.countDown();
                 if (!start.await(5, TimeUnit.SECONDS)) throw new AssertionError("start timed out");
                 try {
-                    createHolder.execute(new CreateCardHolderDto(accountId, candidate, "Street", "City", "State", "US", "12345", null));
+                    createHolder.execute(new CreateCardHolderDto(accountId, candidate, "Street", "City", "State",
+                            "US", "12345", null, BIRTH_DATE, true, null), ACCEPTANCE);
                     return true;
                 } catch (ResourceLimitException ex) {
                     assertThat(ex.getCode()).isEqualTo("LIMIT_EXCEEDED");
@@ -515,7 +525,7 @@ class ResourceLimitsDatabaseTest {
             em.persist(new SubscriptionEntitlement(em.find(Subscription.class, subscriptionId),
                     em.find(Entitlement.class, cardEntitlementId), "2"));
             CreateCardDto request = new CreateCardDto();
-            request.setAccountId(accountId); request.setUserId(userId);
+            request.setAccountId(accountId);
             request.setCardHolderId(original.getCardHolder().getId()); request.setWalletId(original.getTreasuryAccount().getId());
             return request;
         });
@@ -551,6 +561,18 @@ class ResourceLimitsDatabaseTest {
         assertThatThrownBy(() -> editCard.execute(deleted, new EditCardDto(CardStatus.active, null)))
                 .isInstanceOf(ResourceLimitException.class);
         verifyNoInteractions(stripeEdit);
+    }
+
+    @Test void cardStatusAndSpendingLimitChangesUseOneStripeUpdate() {
+        UUID cardId = tx.execute(s -> card(em.find(Account.class, accountId), CardStatus.active, false).getId());
+        var changes = new EditCardDto(CardStatus.inactive, List.of());
+
+        Card edited = editCard.execute(cardId, changes);
+
+        verify(stripeEdit).execute(any(), eq(edited.getStripeCardId()), eq(CardStatus.inactive), eq(List.of()));
+        verifyNoMoreInteractions(stripeEdit);
+        assertThat(edited.getStatus()).isEqualTo(CardStatus.inactive);
+        assertThat(edited.getSpendingLimits()).isEmpty();
     }
 
     @Test void downgradeAllowsReplacementButDeniesGrowth() {

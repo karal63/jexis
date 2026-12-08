@@ -6,7 +6,8 @@ export type AccountPermission =
     | "account.members.roles.edit"
     | "account.wallets.view"
     | "account.wallets.manage"
-    | "account.cardholders.manage";
+    | "account.cardholders.manage"
+    | "account.cards.manage";
 
 export interface Account {
     id: string;

@@ -4,7 +4,10 @@ import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.card.domain.entities.Card;
 import com.jexis.jexis_backend.card.domain.enums.CardStatus;
 import com.jexis.jexis_backend.card.infrastructure.CardRepository;
+import com.jexis.jexis_backend.card.application.useCases.GetAccountCardsUseCase;
+import com.jexis.jexis_backend.card.application.useCases.GetCardUseCase;
 import com.jexis.jexis_backend.card.application.useCases.GetMemberCardsUseCase;
+import com.jexis.jexis_backend.card.domain.exceptions.CardNotFoundException;
 import com.jexis.jexis_backend.cardholder.domain.entities.CardHolder;
 import com.jexis.jexis_backend.cardholder.domain.enums.CardHolderStatus;
 import com.jexis.jexis_backend.transaction.domain.entities.Transaction;
@@ -53,7 +56,8 @@ class MemberResourcesDatabaseTest {
     @Configuration @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = {CardRepository.class, TransactionRepository.class,
             AuthorizationRepository.class, DisputeRepository.class, MemberRepository.class})
-    @Import({GetMemberUseCase.class, GetAccountMembersUseCase.class, GetMemberCardsUseCase.class, GetMemberTransactionsUseCase.class,
+    @Import({GetMemberUseCase.class, GetAccountMembersUseCase.class, GetAccountCardsUseCase.class, GetCardUseCase.class,
+            GetMemberCardsUseCase.class, GetMemberTransactionsUseCase.class,
             GetMemberAuthorizationsUseCase.class, GetMemberDisputesUseCase.class})
     static class Config {
         @Bean DataSource dataSource() {
@@ -70,6 +74,8 @@ class MemberResourcesDatabaseTest {
     }
     @PersistenceContext EntityManager em;
     @Autowired GetMemberCardsUseCase cards;
+    @Autowired GetAccountCardsUseCase accountCards;
+    @Autowired GetCardUseCase getCard;
     @Autowired GetAccountMembersUseCase directory;
     @Autowired GetMemberUseCase getMember;
     @Autowired GetMemberTransactionsUseCase transactions;
@@ -78,7 +84,7 @@ class MemberResourcesDatabaseTest {
     @Autowired AuthorizationRepository authorizationRepository;
     Account account;
     Member member;
-    Card first, second, deleted;
+    Card first, second, deleted, otherMember, otherCompany;
 
     @BeforeEach void seed() {
         User user = user(); account = account(user);
@@ -86,8 +92,8 @@ class MemberResourcesDatabaseTest {
         first = records(account, user, false, "Alpha", 100L);
         second = records(account, user, false, "Beta", 200L);
         deleted = records(account, user, true, "Deleted", 300L);
-        records(account, user(), false, "Other member", 400L);
-        records(account(user), user, false, "Other company", 500L);
+        otherMember = records(account, user(), false, "Other member", 400L);
+        otherCompany = records(account(user), user, false, "Other company", 500L);
         // Bank transfers have no member/card owner and must not appear in member lists.
         Wallet bankWallet = new Wallet("Bank", unique(), account); em.persist(bankWallet);
         em.persist(new Transaction(bankWallet, null, unique(), TransactionType.OUTBOUND_TRANSFER, 600L, "usd",
@@ -126,6 +132,21 @@ class MemberResourcesDatabaseTest {
                 .extracting(Authorization::getAmount).containsExactlyInAnyOrder(100L, 200L, 300L);
         assertThat(disputes.execute(a, m, 1, 20, null, null, null, null, null).getContent())
                 .extracting(Dispute::getAmount).containsExactlyInAnyOrder(100L, 200L, 300L);
+    }
+    @Test void accountCardDirectoryIncludesAllCompanyWalletsAndMembers() {
+        UUID accountId = account.getId();
+        var result = accountCards.execute(accountId, 1, 20, "4242", CardStatus.active,
+                "VISA", "virtual", "wallet", "asc");
+        assertThat(result.getTotalElements()).isEqualTo(3);
+        assertThat(result.getContent()).extracting(Card::getId)
+                .containsExactly(first.getId(), second.getId(), otherMember.getId());
+        assertThat(accountCards.execute(accountId, 1, 20, " TEST MEMBER ", null, null, null, null, null)
+                .getTotalElements()).isEqualTo(3);
+        assertThat(getCard.execute(accountId, first.getId()).getId()).isEqualTo(first.getId());
+        assertThatThrownBy(() -> getCard.execute(accountId, otherCompany.getId()))
+                .isInstanceOf(CardNotFoundException.class);
+        assertThatThrownBy(() -> getCard.execute(accountId, deleted.getId()))
+                .isInstanceOf(CardNotFoundException.class);
     }
     @Test void filtersSortingPaginationAndCountsRemainScoped() {
         UUID a = account.getId(), m = member.getId();

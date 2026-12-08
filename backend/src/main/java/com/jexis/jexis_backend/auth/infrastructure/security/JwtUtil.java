@@ -11,6 +11,8 @@ import com.jexis.jexis_backend.user.domain.enums.UserRole;
 
 import java.security.Key;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
@@ -96,5 +98,30 @@ public class JwtUtil {
                 .build()
                 .parseClaimsJws(token)
                 .getBody();
+    }
+
+    public String generateCardholderInvitation(UUID accountId, UUID memberId, UUID issuerId) {
+        Instant now = Instant.now();
+        return Jwts.builder()
+                .claim("token_use", "cardholder_invitation")
+                .claim("account_id", accountId.toString())
+                .setSubject(memberId.toString())
+                .setIssuer(issuerId.toString())
+                .setIssuedAt(Date.from(now))
+                .setExpiration(Date.from(now.plus(Duration.ofHours(24))))
+                .signWith(ACCESS_TOKEN)
+                .compact();
+    }
+
+    public UUID cardholderInvitationIssuer(String token, UUID accountId, UUID memberId) {
+        Claims claims = Jwts.parserBuilder()
+                .require("token_use", "cardholder_invitation")
+                .require("account_id", accountId.toString())
+                .requireSubject(memberId.toString())
+                .setSigningKey(ACCESS_TOKEN)
+                .build()
+                .parseClaimsJws(token)
+                .getBody();
+        return UUID.fromString(claims.getIssuer());
     }
 }

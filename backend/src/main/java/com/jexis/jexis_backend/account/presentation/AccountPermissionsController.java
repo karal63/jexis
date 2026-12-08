@@ -29,6 +29,7 @@ public class AccountPermissionsController {
         if (authorization.canEdit(user.id(), accountId)) {
             permissions.add(AccountPermission.MANAGE_SETTINGS);
             permissions.add(AccountPermission.MANAGE_ONBOARDING);
+            permissions.add(AccountPermission.MANAGE_CARDS);
         }
         if (authorization.canDelete(user.id(), accountId)) permissions.add(AccountPermission.DELETE_ACCOUNT);
         if (memberAuthorization.canManage(user.id(), accountId)) permissions.add(AccountPermission.MANAGE_MEMBERS);

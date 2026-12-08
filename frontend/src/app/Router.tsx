@@ -17,10 +17,13 @@ const SubscriptionPlansPage = lazy(() => import("@/pages/accounts/SubscriptionPl
 const AccountWorkspaceLayout = lazy(() => import("@/app/routes/accounts/AccountWorkspaceLayout"));
 const MembersPage = lazy(() => import("@/pages/members/MembersPage"));
 const MemberDetailsPage = lazy(() => import("@/pages/members/MemberDetailsPage"));
+const CardsPage = lazy(() => import("@/pages/cards/CardsPage"));
+const CardDetailsPage = lazy(() => import("@/pages/cards/CardDetailsPage"));
 const WalletsPage = lazy(() => import("@/pages/wallets/WalletsPage"));
 const WalletDetailsPage = lazy(() => import("@/pages/wallets/WalletDetailsPage"));
 const CardholdersPage = lazy(() => import("@/pages/cardholders/CardholdersPage"));
 const CreateCardholderPage = lazy(() => import("@/pages/cardholders/CreateCardholderPage"));
+const CardholderSetupPage = lazy(() => import("@/pages/cardholders/CardholderSetupPage"));
 const CardholderDetailsPage = lazy(() => import("@/pages/cardholders/CardholderDetailsPage"));
 const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
 import { ActivationNotice } from "@/features/auth/ui/ActivationNotice";
@@ -60,6 +63,10 @@ export default function Router() {
             <Routes>
                 <Route path="/" element={<LandingPage />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
+                <Route
+                    path="/app/accounts/:accountId/cardholder-setup"
+                    element={<CardholderSetupPage />}
+                />
                 <Route element={<GuestOnly />}>
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/signup" element={<SignupPage />} />
@@ -95,6 +102,17 @@ export default function Router() {
                                     <Route
                                         path="members/:memberId/:resource?"
                                         element={<MemberDetailsPage />}
+                                    />
+                                </Route>
+                                <Route
+                                    element={
+                                        <RequireAccountPermission permission="account.cards.manage" />
+                                    }
+                                >
+                                    <Route path="cards" element={<CardsPage />} />
+                                    <Route
+                                        path="cards/:cardId/:resource?"
+                                        element={<CardDetailsPage />}
                                     />
                                 </Route>
                                 <Route

@@ -4,7 +4,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 import com.jexis.jexis_backend.card.domain.enums.CardStatus;
-import com.jexis.jexis_backend.stripe.application.useCases.EditCardStatusUseCase;
+import com.jexis.jexis_backend.stripe.application.useCases.UpdateStripeCardUseCase;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.jexis.jexis_backend.account.domain.exception.ResourceLimitException;
@@ -25,14 +25,14 @@ import com.jexis.jexis_backend.card.infrastructure.CardRepository;
 @Service
 public class DeleteCardUseCase {
     private final CardRepository repo;
-    private final EditCardStatusUseCase editCardStatusUseCase;
+    private final UpdateStripeCardUseCase updateStripeCard;
     private final GetLockedCardUseCase getLockedCard;
 
-    public DeleteCardUseCase(CardRepository repo, EditCardStatusUseCase editCardStatusUseCase,
+    public DeleteCardUseCase(CardRepository repo, UpdateStripeCardUseCase updateStripeCard,
             GetLockedCardUseCase getLockedCard) {
         this.getLockedCard = getLockedCard;
         this.repo = repo;
-        this.editCardStatusUseCase = editCardStatusUseCase;
+        this.updateStripeCard = updateStripeCard;
     }
 
     /**
@@ -50,11 +50,13 @@ public class DeleteCardUseCase {
                     409, "CARD_REPLACEMENT_PENDING", "Complete the pending replacement before deleting this card");
         }
 
-        editCardStatusUseCase.execute(
-                card.getCardHolder().getAccount().getConnectAccountId(),
-                card.getStripeCardId(),
-                CardStatus.canceled
-        );
+        if (card.getStatus() != CardStatus.canceled) {
+            updateStripeCard.execute(
+                    card.getCardHolder().getAccount().getConnectAccountId(),
+                    card.getStripeCardId(),
+                    CardStatus.canceled
+            );
+        }
 
         card.setIsDeleted(true);
         card.setStatus(CardStatus.canceled);

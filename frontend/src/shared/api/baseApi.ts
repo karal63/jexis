@@ -1,5 +1,6 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import type {
+    BaseQueryApi,
     BaseQueryFn,
     FetchArgs,
     FetchBaseQueryError,
@@ -84,9 +85,34 @@ export function createBaseQuery(): BaseQueryFn<
     };
 }
 
+const baseQuery = createBaseQuery();
+
+// Keep sensitive responses out of Redux while using the same session refresh as other requests.
+export async function requestOutsideCache<T>(
+    args: FetchArgs,
+    store: Pick<BaseQueryApi, "dispatch" | "getState">,
+    controller: AbortController,
+): Promise<T> {
+    const result = await baseQuery(
+        args,
+        {
+            dispatch: store.dispatch,
+            getState: store.getState,
+            signal: controller.signal,
+            abort: (reason) => controller.abort(reason),
+            endpoint: args.url,
+            type: "mutation",
+            extra: undefined,
+        },
+        {},
+    );
+    if (result.error) throw result.error;
+    return result.data as T;
+}
+
 export const baseApi = createApi({
     reducerPath: "api",
-    baseQuery: createBaseQuery(),
+    baseQuery,
     tagTypes: [
         "Accounts",
         "Account",
@@ -94,6 +120,7 @@ export const baseApi = createApi({
         "AccountMembers",
         "AccountWallets",
         "AccountCardholders",
+        "AccountCards",
         "AccountSubscription",
         "SubscriptionPaymentMethod",
         "PaymentMethods",

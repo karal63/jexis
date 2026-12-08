@@ -35,6 +35,9 @@ type CreateCardholder = {
     state: string;
     country: string;
     postalCode: string;
+    dateOfBirth: string;
+    acceptsIssuingTerms: boolean;
+    invitation?: string;
 };
 
 type CardholderKey = { accountId: string; cardholderId: string };
@@ -65,6 +68,15 @@ const cardholdersApi = baseApi.injectEndpoints({
             query: (body) => ({ url: "/card-holder/create", method: "POST", body }),
             invalidatesTags: (_result, error, { accountId }) => (error ? [] : tags(accountId)),
         }),
+        createCardholderInvitation: builder.mutation<
+            { token: string },
+            { accountId: string; userId: string }
+        >({
+            query: ({ accountId, userId }) => ({
+                url: `${accountCardholders(accountId)}/invitations/${userId}`,
+                method: "POST",
+            }),
+        }),
         updateCardholder: builder.mutation<Cardholder, UpdateCardholder>({
             query: ({ billingAddress, status, ...key }) => ({
                 url: `${cardholderPath(key)}/edit`,
@@ -84,6 +96,7 @@ export const {
     useAccountCardholdersQuery,
     useAccountCardholderQuery,
     useCreateCardholderMutation,
+    useCreateCardholderInvitationMutation,
     useUpdateCardholderMutation,
     useDeleteCardholderMutation,
 } = cardholdersApi;

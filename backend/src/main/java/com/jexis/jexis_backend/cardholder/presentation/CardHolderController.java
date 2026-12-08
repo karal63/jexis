@@ -1,10 +1,13 @@
 package com.jexis.jexis_backend.cardholder.presentation;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.time.Instant;
 
 import org.springframework.data.domain.Page;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,8 +20,10 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jexis.jexis_backend.cardholder.application.dto.CardHolderPageResponseDto;
 import com.jexis.jexis_backend.cardholder.application.dto.CardHolderPageAdminResponseDto;
 import com.jexis.jexis_backend.cardholder.application.dto.CardHolderResponseDto;
+import com.jexis.jexis_backend.cardholder.application.dto.CardHolderTermsAcceptance;
 import com.jexis.jexis_backend.cardholder.application.dto.CreateCardHolderDto;
 import com.jexis.jexis_backend.cardholder.application.dto.EditCardHolderDto;
+import com.jexis.jexis_backend.cardholder.application.security.CardHolderCreationAuthorization;
 import com.jexis.jexis_backend.cardholder.application.useCases.CreateCardHolderUseCase;
 import com.jexis.jexis_backend.cardholder.application.useCases.DeleteCardHolderUseCase;
 import com.jexis.jexis_backend.cardholder.application.useCases.EditCardHolderUseCase;
@@ -28,7 +33,9 @@ import com.jexis.jexis_backend.cardholder.application.useCases.GetCardHolderUseC
 import com.jexis.jexis_backend.cardholder.domain.entities.CardHolder;
 import com.jexis.jexis_backend.cardholder.domain.enums.CardHolderStatus;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
+import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 @RestController
@@ -41,11 +48,13 @@ public class CardHolderController {
     private final DeleteCardHolderUseCase deleteCardHolderUseCase;
     private final DtoHelper dtoHelper;
     private final GetAccountCardHoldersUseCase getAccountCardHoldersUseCase;
+    private final CardHolderCreationAuthorization creationAuthorization;
 
     public CardHolderController(GetAllCardHoldersUseCase getAllCardHoldersUseCase,
             GetCardHolderUseCase getCardHolderUseCase, CreateCardHolderUseCase createCardHolderUseCase,
             EditCardHolderUseCase editCardHolderUseCase, DeleteCardHolderUseCase deleteCardHolderUseCase,
-            DtoHelper dtoHelper, GetAccountCardHoldersUseCase getAccountCardHoldersUseCase) {
+            DtoHelper dtoHelper, GetAccountCardHoldersUseCase getAccountCardHoldersUseCase,
+            CardHolderCreationAuthorization creationAuthorization) {
         this.getAllCardHoldersUseCase = getAllCardHoldersUseCase;
         this.getCardHolderUseCase = getCardHolderUseCase;
         this.createCardHolderUseCase = createCardHolderUseCase;
@@ -53,6 +62,7 @@ public class CardHolderController {
         this.deleteCardHolderUseCase = deleteCardHolderUseCase;
         this.dtoHelper = dtoHelper;
         this.getAccountCardHoldersUseCase = getAccountCardHoldersUseCase;
+        this.creationAuthorization = creationAuthorization;
     }
 
     @GetMapping("/admin/card-holders")
@@ -70,10 +80,19 @@ public class CardHolderController {
     }
 
     @PostMapping("/card-holder/create")
-    @PreAuthorize("@cardHolderAuthorization.canCreate(authentication.principal.id(), #body.accountId)")
-    public CardHolderResponseDto create(@Valid @RequestBody CreateCardHolderDto body) {
-        CardHolder cardHolder = createCardHolderUseCase.execute(body);
+    public CardHolderResponseDto create(@Valid @RequestBody CreateCardHolderDto body,
+            @AuthenticationPrincipal AuthUser actor, HttpServletRequest request) {
+        creationAuthorization.requireCanCreate(actor.id(), body.accountId(), body.userId(), body.invitation());
+        var acceptance = new CardHolderTermsAcceptance(Instant.now(), request.getRemoteAddr(),
+                request.getHeader("User-Agent"));
+        CardHolder cardHolder = createCardHolderUseCase.execute(body, acceptance);
         return dtoHelper.toCardHolderDto(cardHolder);
+    }
+
+    @PostMapping("/accounts/{id}/card-holders/invitations/{userId}")
+    public Map<String, String> invite(@PathVariable UUID id, @PathVariable UUID userId,
+            @AuthenticationPrincipal AuthUser actor) {
+        return Map.of("token", creationAuthorization.invite(actor.id(), id, userId));
     }
 
     @GetMapping("/accounts/{id}/card-holders")

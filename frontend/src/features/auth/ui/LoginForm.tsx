@@ -11,7 +11,7 @@ import { AuthForm, AuthSubmit, FormError } from "./AuthForm";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { useEffect } from "react";
 
-export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
+export function LoginForm({ onSuccess }: { onSuccess?: () => void }) {
     const { t, locale } = useI18n();
     const {
         register,
@@ -28,7 +28,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
     async function submit(values: LoginValues) {
         try {
             await login(values).unwrap();
-            onSuccess();
+            onSuccess?.();
         } catch (error) {
             applyFormError(error, setError, ["email", "password"], t);
         }

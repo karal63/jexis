@@ -10,8 +10,7 @@ import com.jexis.jexis_backend.card.domain.enums.CardStatus;
 import com.jexis.jexis_backend.card.application.dto.EditCardDto;
 import com.jexis.jexis_backend.card.domain.entities.Card;
 import com.jexis.jexis_backend.card.infrastructure.CardRepository;
-import com.jexis.jexis_backend.stripe.application.useCases.EditCardStatusUseCase;
-import com.jexis.jexis_backend.stripe.application.useCases.SetCardLimitsUseCase;
+import com.jexis.jexis_backend.stripe.application.useCases.UpdateStripeCardUseCase;
 
 /**
  * EditCardUseCase
@@ -25,17 +24,14 @@ import com.jexis.jexis_backend.stripe.application.useCases.SetCardLimitsUseCase;
 @Service
 public class EditCardUseCase {
     private final CardRepository repo;
-    private final SetCardLimitsUseCase setCardLimitsUseCase;
-    private final EditCardStatusUseCase editCardStatusUseCase;
+    private final UpdateStripeCardUseCase updateStripeCard;
     private final GetLockedCardUseCase getLockedCard;
 
-    public EditCardUseCase(CardRepository repo,
-            SetCardLimitsUseCase setCardLimitsUseCase, EditCardStatusUseCase editCardStatusUseCase,
-                           GetLockedCardUseCase getLockedCard) {
+    public EditCardUseCase(CardRepository repo, UpdateStripeCardUseCase updateStripeCard,
+            GetLockedCardUseCase getLockedCard) {
         this.getLockedCard = getLockedCard;
         this.repo = repo;
-        this.setCardLimitsUseCase = setCardLimitsUseCase;
-        this.editCardStatusUseCase = editCardStatusUseCase;
+        this.updateStripeCard = updateStripeCard;
     }
 
     /**
@@ -44,8 +40,8 @@ public class EditCardUseCase {
      * Accepts a {@link EditCardDto} payload from controller, updates the card,
      * and returns the updated card.
      *
-     * @param id the id of the card to be edited and the new card details such as
-     *           last4, status, limit, brand, type, currency, and expYear
+     * @param id the id of the card to be edited
+     * @param dto the new status and spending limits
      * 
      * @return the updated card entity
      */
@@ -60,20 +56,18 @@ public class EditCardUseCase {
                     409, "CARD_NOT_EDITABLE", "Canceled, deleted or replacing cards cannot be reactivated or changed");
         }
 
+        if (dto.status() == null && dto.spendingLimits() == null) return card;
+        updateStripeCard.execute(card.getCardHolder().getAccount().getConnectAccountId(),
+                card.getStripeCardId(), dto.status(), dto.spendingLimits());
+
         if (dto.status() != null) {
-            editCardStatusUseCase.execute(card.getCardHolder().getAccount().getConnectAccountId(),
-                    card.getStripeCardId(), dto.status());
             card.setStatus(dto.status());
         }
 
         if (dto.spendingLimits() != null) {
-            setCardLimitsUseCase.execute(card.getCardHolder().getAccount().getConnectAccountId(),
-                    card.getStripeCardId(), dto.spendingLimits());
             card.setSpendingLimits(dto.spendingLimits());
         }
 
-        Card saved = repo.save(card);
-
-        return saved;
+        return repo.save(card);
     }
 }

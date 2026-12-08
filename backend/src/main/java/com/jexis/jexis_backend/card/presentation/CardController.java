@@ -7,6 +7,7 @@ import com.jexis.jexis_backend.card.application.dto.*;
 import com.jexis.jexis_backend.card.application.useCases.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -158,6 +159,7 @@ public class CardController {
      * @param body contains payment data
      */
     @PostMapping("/test/cards/card-payment")
+    @PreAuthorize("@cardAuthorization.canEdit(authentication.principal.id(), #body.cardId())")
     public ResponseEntity<String> createTestPayment(@Valid @RequestBody TestCardPaymentDto body) {
         testCardPaymentUseCase.execute(body);
         return ResponseEntity.ok("Test payment created");
@@ -172,11 +174,12 @@ public class CardController {
 
     @PostMapping("/cards/{id}/ephemeral-key")
     @PreAuthorize("@cardAuthorization.canRevealDetails(authentication.principal.id(), #id)")
-    public EphemeralKeyResponseDto getEphemeralKey(
+    public ResponseEntity<EphemeralKeyResponseDto> getEphemeralKey(
             @PathVariable UUID id,
             @Valid @RequestBody CreateEphemeralKeyDto createEphemeralKeyDto
     ) {
-        return new EphemeralKeyResponseDto(getEphemeralKeyUseCase.execute(id, createEphemeralKeyDto));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new EphemeralKeyResponseDto(getEphemeralKeyUseCase.execute(id, createEphemeralKeyDto)));
     }
 
     private CardPageResponseDto mapToPageResponse(Page<Card> cardsPage, int page, int pageSize) {

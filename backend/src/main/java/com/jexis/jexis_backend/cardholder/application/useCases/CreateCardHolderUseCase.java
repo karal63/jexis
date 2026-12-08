@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.cardholder.application.useCases;
 
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Locale;
 
 import org.springframework.stereotype.Service;
@@ -12,9 +14,11 @@ import com.jexis.jexis_backend.account.application.useCases.GetAccountUseCase;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.card.domain.exceptions.UserIsNotMemberException;
 import com.jexis.jexis_backend.cardholder.application.dto.CreateCardHolderDto;
+import com.jexis.jexis_backend.cardholder.application.dto.CardHolderTermsAcceptance;
 import com.jexis.jexis_backend.cardholder.domain.entities.CardHolder;
 import com.jexis.jexis_backend.cardholder.domain.enums.CardHolderStatus;
 import com.jexis.jexis_backend.cardholder.domain.exceptions.CardHolderExistsException;
+import com.jexis.jexis_backend.cardholder.domain.exceptions.CardHolderBirthDateException;
 import com.jexis.jexis_backend.cardholder.infrastructure.CardHolderRepository;
 import com.jexis.jexis_backend.member.application.useCases.CanAccessUseCase;
 import com.jexis.jexis_backend.stripe.application.dto.CreateStripeHolderDto;
@@ -48,7 +52,11 @@ public class CreateCardHolderUseCase {
     }
 
     @Transactional
-    public CardHolder execute(CreateCardHolderDto body) {
+    public CardHolder execute(CreateCardHolderDto body, CardHolderTermsAcceptance acceptance) {
+        LocalDate today = LocalDate.ofInstant(acceptance.acceptedAt(), ZoneOffset.UTC);
+        if (!body.dateOfBirth().isBefore(today.minusYears(13))) {
+            throw new CardHolderBirthDateException();
+        }
         lockAccount.execute(body.accountId());
         if (!canAccessUseCase.execute(body.userId(), body.accountId())) {
             throw new UserIsNotMemberException();
@@ -74,7 +82,11 @@ public class CreateCardHolderUseCase {
                 body.state(),
                 country,
                 body.postalCode(),
-                body.addressLine2()));
+                body.addressLine2(),
+                body.dateOfBirth(),
+                acceptance.acceptedAt(),
+                acceptance.ipAddress(),
+                acceptance.userAgent()));
 
         CardHolder cardHolder = new CardHolder(stripeCardHolder.getId(), account, user, user.getFirstName(),
                 body.addressLine1(), body.city(), body.state(), country,

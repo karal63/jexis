@@ -1,0 +1,62 @@
+package com.jexis.jexis_backend.card.presentation;
+
+import com.jexis.jexis_backend.card.application.dto.CardPageResponseDto;
+import com.jexis.jexis_backend.card.application.dto.CardResponseDto;
+import com.jexis.jexis_backend.card.application.useCases.GetAccountCardsUseCase;
+import com.jexis.jexis_backend.card.application.useCases.GetCardUseCase;
+import com.jexis.jexis_backend.card.domain.enums.CardStatus;
+import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
+import com.jexis.jexis_backend.common.web.error.ErrorResponse;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+@RestController
+@RequestMapping("/accounts/{accountId}/cards")
+@PreAuthorize("@accountAuthorization.canEdit(authentication.principal.id(), #accountId)")
+@RequiredArgsConstructor
+public class AccountCardController {
+    private final GetAccountCardsUseCase getAccountCards;
+    private final GetCardUseCase getCard;
+    private final DtoHelper dtoHelper;
+
+    @GetMapping
+    public CardPageResponseDto list(
+            @PathVariable UUID accountId,
+            @RequestParam(defaultValue = "1") @Min(1) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int pageSize,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) CardStatus status,
+            @RequestParam(required = false) String brand,
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDirection) {
+        var result = getAccountCards.execute(accountId, page, pageSize, search, status, brand, type, sortBy,
+                sortDirection);
+        return new CardPageResponseDto(result.getContent().stream().map(dtoHelper::toCardDto).toList(),
+                page, pageSize, result.getTotalElements(), result.getTotalPages());
+    }
+
+    @GetMapping("/{cardId}")
+    public CardResponseDto find(@PathVariable UUID accountId, @PathVariable UUID cardId) {
+        return dtoHelper.toCardDto(getCard.execute(accountId, cardId));
+    }
+
+    @ExceptionHandler({HandlerMethodValidationException.class, MethodArgumentTypeMismatchException.class,
+            IllegalArgumentException.class})
+    public ResponseEntity<ErrorResponse> invalidQuery(Exception ex) {
+        return ResponseEntity.badRequest().body(
+                new ErrorResponse(400, "INVALID_QUERY", "Invalid pagination, filter or sort parameter"));
+    }
+}

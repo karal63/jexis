@@ -128,7 +128,9 @@ public class DtoHelper {
                 card.getType(),
                 card.getCurrency(),
                 card.getExpYear(),
-                card.getCreatedAt());
+                card.getCreatedAt(),
+                card.isReplacementPending() ? card.getReplacementReason() : null,
+                card.getReplacementCard() == null ? null : card.getReplacementCard().getId());
     }
 
     public MemberResponseDto toMemberDto(Member member) {

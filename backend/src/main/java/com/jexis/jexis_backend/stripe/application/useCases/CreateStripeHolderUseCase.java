@@ -9,6 +9,7 @@ import com.stripe.exception.StripeException;
 import com.stripe.model.issuing.Cardholder;
 import com.stripe.net.RequestOptions;
 import com.stripe.param.issuing.CardholderCreateParams;
+import com.stripe.param.issuing.CardholderCreateParams.Individual;
 
 /**
  * CreateCardHolderUseCase
@@ -44,6 +45,12 @@ public class CreateStripeHolderUseCase {
         try {
             logger.info("STRIPE", "Starting cardholder creation for account: " + dto.connectedAccountId());
 
+            var dob = dto.dateOfBirth();
+            var acceptance = Individual.CardIssuing.UserTermsAcceptance.builder()
+                    .setDate(dto.acceptedAt().getEpochSecond())
+                    .setIp(dto.acceptanceIp())
+                    .setUserAgent(dto.acceptanceUserAgent())
+                    .build();
             CardholderCreateParams params = CardholderCreateParams.builder()
                     .setType(CardholderCreateParams.Type.INDIVIDUAL)
                     .setName(dto.firstName())
@@ -64,9 +71,17 @@ public class CreateStripeHolderUseCase {
                                                     .build())
                                     .build())
                     .setIndividual(
-                            CardholderCreateParams.Individual.builder()
+                            Individual.builder()
                                     .setFirstName(dto.firstName())
                                     .setLastName(dto.lastName())
+                                    .setDob(Individual.Dob.builder()
+                                            .setDay((long) dob.getDayOfMonth())
+                                            .setMonth((long) dob.getMonthValue())
+                                            .setYear((long) dob.getYear())
+                                            .build())
+                                    .setCardIssuing(Individual.CardIssuing.builder()
+                                            .setUserTermsAcceptance(acceptance)
+                                            .build())
                                     .build())
                     .build();
 
@@ -78,8 +93,8 @@ public class CreateStripeHolderUseCase {
             logger.info("STRIPE", "Cardholder created successfully with id: " + cardholder.getId());
 
             return cardholder;
-        } catch (Exception e) {
-            throw new RuntimeException(e.getMessage());
+        } catch (StripeException e) {
+            throw new IllegalStateException("Stripe failed to create the cardholder. Request ID: " + e.getRequestId());
         }
     }
 }

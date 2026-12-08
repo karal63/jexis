@@ -6,6 +6,7 @@ public enum AccountPermission {
     MANAGE_SETTINGS("account.settings.manage"),
     MANAGE_ONBOARDING("account.onboarding.manage"),
     MANAGE_MEMBERS("account.members.manage"),
+    MANAGE_CARDS("account.cards.manage"),
     EDIT_MEMBER_ROLES("account.members.roles.edit"),
     VIEW_WALLETS("account.wallets.view"),
     MANAGE_WALLETS("account.wallets.manage"),

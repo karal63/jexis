@@ -1,18 +1,70 @@
 import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useAppSelector } from "@/app/hooks";
 import { useAccountQuery } from "@/features/accounts";
-import { CardholderAddressFields } from "@/features/cardholders/CardholderAddressFields";
-import { readBillingAddress } from "@/features/cardholders/cardholderAddress";
+import { CreateCardholderForm } from "@/features/cardholders/CreateCardholderForm";
 import { cardholdersDirectory } from "@/features/cardholders/cardholderLabels";
-import { useCreateCardholderMutation } from "@/features/cardholders/cardholdersApi";
+import { useCreateCardholderInvitationMutation } from "@/features/cardholders/cardholdersApi";
 import { useAccountMembersQuery, type Member } from "@/features/members/membersApi";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { useNotify } from "@/shared/lib/notifications";
 import { useServerList, type ListColumn } from "@/shared/lib/useServerList";
 import { Button } from "@/shared/ui/button";
+import { FormField } from "@/shared/ui/form-field";
 import { ServerList } from "@/shared/ui/server-list";
+
+function CardholderSetupLink({ accountId, userId }: { accountId: string; userId: string }) {
+    const { t } = useI18n();
+    const [createInvitation, { data, isLoading, error }] = useCreateCardholderInvitationMutation();
+    const [copied, setCopied] = useState(false);
+    const url = data
+        ? `${window.location.origin}/app/accounts/${accountId}/cardholder-setup#${data.token}`
+        : undefined;
+
+    return (
+        <section className="max-w-3xl space-y-3 rounded-lg border bg-card p-5">
+            <p className="text-sm text-muted-foreground">{t("cardholders.setupLinkDescription")}</p>
+            {url ? (
+                <>
+                    <FormField
+                        label={t("cardholders.setupLink")}
+                        value={url}
+                        readOnly
+                        onFocus={(event) => event.target.select()}
+                    />
+                    <Button
+                        variant="secondary"
+                        onClick={async () => {
+                            try {
+                                await navigator.clipboard.writeText(url);
+                                setCopied(true);
+                            } catch {
+                                setCopied(false);
+                            }
+                        }}
+                    >
+                        {t("cardholders.copySetupLink")}
+                    </Button>
+                    {copied && <span role="status"> {t("cardholders.setupLinkCopied")}</span>}
+                </>
+            ) : (
+                <Button
+                    disabled={isLoading}
+                    onClick={() => void createInvitation({ accountId, userId })}
+                >
+                    {isLoading ? t("common.wait") : t("cardholders.createSetupLink")}
+                </Button>
+            )}
+            {error && (
+                <p role="alert" className="text-sm text-danger">
+                    {getApiError(error, t).message}
+                </p>
+            )}
+        </section>
+    );
+}
 
 export default function CreateCardholderPage() {
     const { accountId = "" } = useParams();
@@ -23,9 +75,8 @@ export default function CreateCardholderPage() {
     const directorySearch = location.state?.directorySearch;
     const directory = cardholdersDirectory(accountId, directorySearch);
     const { currentData: account } = useAccountQuery(accountId);
-    const [create, { isLoading, error }] = useCreateCardholderMutation();
+    const currentUserId = useAppSelector((state) => state.session.user?.id);
     const [member, setMember] = useState<Member | null>(null);
-    const [invalidAddress, setInvalidAddress] = useState(false);
     const columns: ListColumn<Member>[] = [
         {
             id: "name",
@@ -38,7 +89,6 @@ export default function CreateCardholderPage() {
                         name="member"
                         checked={member?.id === row.id}
                         onChange={() => setMember(row)}
-                        disabled={isLoading}
                         className="accent-brand-leaf"
                     />
                     {row.effectiveDisplayName || row.user.email}
@@ -52,33 +102,6 @@ export default function CreateCardholderPage() {
         { accountId, params: list.query },
         { refetchOnMountOrArgChange: true },
     );
-
-    async function submit(form: HTMLFormElement) {
-        if (!member || isLoading) return;
-        const address = readBillingAddress(form);
-        setInvalidAddress(!address);
-        if (!address) return;
-
-        try {
-            const cardholder = await create({
-                accountId,
-                userId: member.user.id,
-                addressLine1: address.line1,
-                addressLine2: address.line2 || undefined,
-                city: address.city,
-                state: address.state,
-                country: address.country,
-                postalCode: address.postalCode,
-            }).unwrap();
-            notify({ tone: "success", message: t("cardholders.success.create") });
-            navigate(`${cardholdersDirectory(accountId)}/${cardholder.id}`, {
-                replace: true,
-                state: { directorySearch },
-            });
-        } catch {
-            // The mutation error is rendered beside the form.
-        }
-    }
 
     return (
         <section className="space-y-5">
@@ -110,33 +133,28 @@ export default function CreateCardholderPage() {
                     </p>
                 )}
             </section>
-            <form
-                className="max-w-3xl space-y-4 rounded-lg border bg-card p-5"
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    void submit(event.currentTarget);
-                }}
-            >
-                <CardholderAddressFields
-                    initialAddress={{ country: account?.country ?? undefined }}
-                    disabled={isLoading}
-                />
-                {(invalidAddress || error) && (
-                    <p role="alert" className="text-sm text-danger">
-                        {invalidAddress
-                            ? t("cardholders.invalidAddress")
-                            : getApiError(error, t).message}
-                    </p>
-                )}
-                <div className="flex flex-wrap justify-end gap-2">
-                    <Button to={directory} variant="secondary">
-                        {t("team.cancel")}
-                    </Button>
-                    <Button type="submit" disabled={!member || isLoading}>
-                        {isLoading ? t("common.wait") : t("cardholders.action.create")}
-                    </Button>
-                </div>
-            </form>
+            {member &&
+                (member.user.id === currentUserId ? (
+                    <CreateCardholderForm
+                        accountId={accountId}
+                        userId={member.user.id}
+                        country={account?.country ?? undefined}
+                        cancelPath={directory}
+                        onCreated={(cardholder) => {
+                            notify({ tone: "success", message: t("cardholders.success.create") });
+                            navigate(`${cardholdersDirectory(accountId)}/${cardholder.id}`, {
+                                replace: true,
+                                state: { directorySearch },
+                            });
+                        }}
+                    />
+                ) : (
+                    <CardholderSetupLink
+                        key={member.user.id}
+                        accountId={accountId}
+                        userId={member.user.id}
+                    />
+                ))}
         </section>
     );
 }
