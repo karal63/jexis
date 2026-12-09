@@ -32,18 +32,37 @@ const row: AccountTransaction = {
     card: { id: "card-1", last4: "4242", deleted: true },
 };
 
-function mount(path: string, allowed = true) {
+function mount(
+    path: string,
+    permissions = ["account.wallets.view", "account.cards.manage", "account.cardholders.manage"],
+) {
     const listRequests: URL[] = [];
+    const cardRequests: URL[] = [];
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const url = new URL((input as Request).url);
         url.pathname = url.pathname.replace(/^\/api(?=\/)/, "");
-        if (url.pathname === `${account}/permissions`)
-            return Response.json(allowed ? ["account.wallets.view", "account.cards.manage"] : []);
+        if (url.pathname === `${account}/permissions`) return Response.json(permissions);
         if (url.pathname === `${account}/onboarding`) return Response.json({ status: "COMPLETED" });
         if (url.pathname === account)
             return Response.json({ id: "acme", firstName: "Acme", owner: { id: "owner" } });
         if (url.pathname === `${account}/wallets/${row.wallet.id}`)
-            return Response.json(row.wallet);
+            return Response.json({
+                ...row.wallet,
+                availableBalance: 0,
+                currency: "USD",
+                createdAt: row.createdAt,
+                updatedAt: row.createdAt,
+            });
+        if (url.pathname === `${account}/cards`) {
+            cardRequests.push(url);
+            return Response.json({
+                items: [],
+                page: 1,
+                pageSize: 20,
+                totalPages: 0,
+                totalItems: 0,
+            });
+        }
         if (url.pathname === transactions) {
             listRequests.push(url);
             return Response.json({
@@ -78,10 +97,85 @@ function mount(path: string, allowed = true) {
             </MemoryRouter>
         </Provider>,
     );
-    return { fetch, listRequests };
+    return { fetch, listRequests, cardRequests };
 }
 
 describe("account transactions", () => {
+    it("scopes both wallet tabs and restores the transaction tab and its filters", async () => {
+        const user = userEvent.setup();
+        const walletPath = `/app${account}/wallets/${row.wallet.id}`;
+        const { fetch, listRequests, cardRequests } = mount(`${walletPath}?walletId=other-wallet`);
+
+        const transactionSearch = within(
+            await screen.findByRole("search", { name: "Transactions" }),
+        );
+        expect(transactionSearch.getByRole("combobox", { name: "Status" })).toHaveValue("");
+        await user.selectOptions(
+            transactionSearch.getByRole("combobox", { name: "Status" }),
+            "COMPLETED",
+        );
+        await waitFor(() =>
+            expect(Object.fromEntries(listRequests.at(-1)!.searchParams)).toMatchObject({
+                walletId: row.wallet.id,
+                status: "COMPLETED",
+                page: "1",
+            }),
+        );
+        expect(
+            fetch.mock.calls.some(([request]) =>
+                (request as Request).url.includes("/card-holders"),
+            ),
+        ).toBe(false);
+
+        const tabs = within(screen.getByRole("navigation", { name: "Wallet activity" }));
+        await user.click(tabs.getByRole("link", { name: "Cards" }));
+        const cardStatus = within(await screen.findByRole("search", { name: "Cards" })).getByRole(
+            "combobox",
+            { name: "Status" },
+        );
+        expect(cardStatus).toHaveValue("");
+        await user.selectOptions(cardStatus, "active");
+        await waitFor(() =>
+            expect(Object.fromEntries(cardRequests.at(-1)!.searchParams)).toMatchObject({
+                walletId: row.wallet.id,
+                status: "active",
+            }),
+        );
+        await user.click(tabs.getByRole("link", { name: "Transactions" }));
+
+        const table = within(screen.getByRole("table", { name: "Transactions" }));
+        await user.click(await table.findByRole("link", { name: row.merchantName! }));
+        await screen.findByRole("heading", { name: row.merchantName! });
+        await user.click(screen.getByRole("link", { name: "Back to wallet" }));
+        expect(
+            within(await screen.findByRole("search", { name: "Transactions" })).getByRole(
+                "combobox",
+                { name: "Status" },
+            ),
+        ).toHaveValue("COMPLETED");
+        expect(
+            within(screen.getByRole("navigation", { name: "Wallet activity" })).getByRole("link", {
+                name: "Transactions",
+            }),
+        ).toHaveAttribute("aria-current", "page");
+    });
+
+    it("shows wallet transactions for viewers without card access", async () => {
+        const { cardRequests } = mount(`/app${account}/wallets/${row.wallet.id}?tab=cards`, [
+            "account.wallets.view",
+        ]);
+        await screen.findByRole("table", { name: "Transactions" });
+        expect(
+            within(screen.getByRole("navigation", { name: "Wallet activity" })).queryByRole(
+                "link",
+                {
+                    name: "Cards",
+                },
+            ),
+        ).not.toBeInTheDocument();
+        expect(cardRequests).toHaveLength(0);
+    });
+
     it("keeps wallet scope and filters when returning from a transaction", async () => {
         const user = userEvent.setup();
         const { listRequests } = mount(`${directory}?walletId=${row.wallet.id}`);
@@ -126,7 +220,7 @@ describe("account transactions", () => {
     it.each([directory, `${directory}/${row.id}`])(
         "protects %s without wallet access",
         async (path) => {
-            const { fetch } = mount(path, false);
+            const { fetch } = mount(path, []);
             await screen.findByRole("heading", { name: "Acme" });
             expect(screen.queryByRole("link", { name: "Transactions" })).not.toBeInTheDocument();
             expect(

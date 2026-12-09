@@ -77,6 +77,8 @@ export default function TransactionDetailsPage() {
     const { accountId = "", transactionId = "" } = useParams();
     const { t } = useI18n();
     const { state } = useLocation();
+    const walletReturn =
+        typeof state?.walletReturn?.walletId === "string" ? state.walletReturn : undefined;
     const directorySearch =
         typeof state?.directorySearch === "string" && state.directorySearch.startsWith("?")
             ? state.directorySearch
@@ -94,11 +96,19 @@ export default function TransactionDetailsPage() {
     return (
         <section className="space-y-5">
             <Link
-                to={`${transactionsDirectory(accountId)}${directorySearch}`}
+                to={
+                    walletReturn
+                        ? {
+                              pathname: `/app/accounts/${accountId}/wallets/${encodeURIComponent(walletReturn.walletId)}`,
+                              search: walletReturn.search,
+                          }
+                        : `${transactionsDirectory(accountId)}${directorySearch}`
+                }
+                state={walletReturn?.state}
                 className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
             >
                 <ArrowLeft size={16} aria-hidden="true" />
-                {t("transactions.back")}
+                {t(walletReturn ? "wallets.backToWallet" : "transactions.back")}
             </Link>
             {apiError ? (
                 <div className="flex flex-wrap items-center gap-3">

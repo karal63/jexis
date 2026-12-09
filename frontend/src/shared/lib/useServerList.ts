@@ -38,26 +38,32 @@ export interface ListOptions<Row> {
     defaultSort: Pick<ListQuery, "sortBy" | "sortDirection">;
 }
 
-export function useServerList<Row>({ columns, filters = [], defaultSort }: ListOptions<Row>) {
+export function useServerList<Row>({
+    columns,
+    filters = [],
+    defaultSort,
+    paramPrefix = "",
+}: ListOptions<Row> & { paramPrefix?: string }) {
     const [params, setParams] = useSearchParams();
     const location = useLocation();
+    const readParam = (name: string) => params.get(paramPrefix + name);
     const [draft, setDraft] = useState<{ locationKey: string; values: Record<string, string> }>();
     const textEdits = draft?.locationKey === location.key ? draft.values : undefined;
     if (draft && !textEdits) setDraft(undefined);
     const pendingText = Object.fromEntries(
         Object.entries(textEdits ?? {}).filter(
-            ([name, value]) => value.trim() !== (params.get(name) ?? "").trim(),
+            ([name, value]) => value.trim() !== (readParam(name) ?? "").trim(),
         ),
     );
     const hasPendingText = Object.keys(pendingText).length > 0;
-    const page = Number(params.get("page"));
-    const pageSize = Number(params.get("pageSize"));
-    const sortBy = params.get("sortBy");
-    const sortDirection = params.get("sortDirection");
+    const page = Number(readParam("page"));
+    const pageSize = Number(readParam("pageSize"));
+    const sortBy = readParam("sortBy");
+    const sortDirection = readParam("sortDirection");
     const query: ListQuery = {
         page: Number.isSafeInteger(page) && page > 0 && page <= 2147483647 ? page : 1,
         pageSize: pageSizes.includes(pageSize) ? pageSize : pageSizes[0],
-        search: params.get("search")?.trim() || undefined,
+        search: readParam("search")?.trim() || undefined,
         sortBy:
             sortBy && columns.some((col) => col.sortBy === sortBy) ? sortBy : defaultSort.sortBy,
         sortDirection:
@@ -66,14 +72,14 @@ export function useServerList<Row>({ columns, filters = [], defaultSort }: ListO
                 : defaultSort.sortDirection,
     };
     for (const { name, options } of filters) {
-        const value = params.get(name)?.trim();
+        const value = readParam(name)?.trim();
         if (value && (!options || options.some((option) => option.value === value))) {
             query[name] = value;
         }
     }
 
     function textValue(name: string) {
-        return textEdits?.[name] ?? params.get(name) ?? "";
+        return textEdits?.[name] ?? readParam(name) ?? "";
     }
 
     function changeText(name: string, value: string) {
@@ -82,10 +88,11 @@ export function useServerList<Row>({ columns, filters = [], defaultSort }: ListO
 
     function change(values: Record<string, string | number | undefined>, replace = false) {
         const next = new URLSearchParams(params);
-        next.delete("page");
+        next.delete(paramPrefix + "page");
         for (const [key, value] of Object.entries({ ...pendingText, ...values })) {
-            if (value !== undefined && String(value).trim()) next.set(key, String(value));
-            else next.delete(key);
+            if (value !== undefined && String(value).trim())
+                next.set(paramPrefix + key, String(value));
+            else next.delete(paramPrefix + key);
         }
         if (next.toString() === params.toString()) {
             setDraft(undefined);

@@ -8,17 +8,13 @@ import { cardholderStatuses, useAccountCardholdersQuery, type Cardholder } from 
 export function CardholdersTable({
     accountId,
     walletId,
-    fromWallet,
 }: {
     accountId: string;
     walletId?: string;
-    fromWallet?: boolean;
 }) {
     const { t, locale } = useI18n();
     const location = useLocation();
-    const detailsState = fromWallet
-        ? { walletReturn: { search: location.search, state: location.state } }
-        : { directorySearch: location.search };
+    const detailsState = { directorySearch: location.search };
     const dates = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
     const columns: ListColumn<Cardholder>[] = [
         {

@@ -158,6 +158,7 @@ export const en = {
     "list.total": "Total: {{total}}",
     "list.pageSize": "Rows per page",
     "wallets.title": "Wallets",
+    "wallets.activity": "Wallet activity",
     "wallets.backToWallet": "Back to wallet",
     "wallets.name": "Wallet name",
     "wallets.balance": "Available balance",

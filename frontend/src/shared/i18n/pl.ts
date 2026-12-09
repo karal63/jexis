@@ -158,6 +158,7 @@ export const pl: Record<TranslationKey, string> = {
     "list.total": "Łącznie: {{total}}",
     "list.pageSize": "Wiersze na stronę",
     "wallets.title": "Portfele",
+    "wallets.activity": "Aktywność portfela",
     "wallets.backToWallet": "Wróć do portfela",
     "wallets.name": "Nazwa portfela",
     "wallets.balance": "Dostępne saldo",

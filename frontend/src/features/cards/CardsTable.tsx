@@ -11,17 +11,21 @@ export function CardsTable({
     walletId,
     cardholderId,
     fromCardholder,
+    fromWallet,
 }: {
     accountId: string;
     walletId?: string;
     cardholderId?: string;
     fromCardholder?: boolean;
+    fromWallet?: boolean;
 }) {
     const { t, locale } = useI18n();
-    const location = useLocation();
-    const detailsState = fromCardholder
-        ? { cardholderReturn: { search: location.search, state: location.state } }
-        : { directorySearch: location.search };
+    const { search, state: parentState } = useLocation();
+    const detailsState = fromWallet
+        ? { walletReturn: { walletId, search, state: parentState } }
+        : fromCardholder
+          ? { cardholderReturn: { search, state: parentState } }
+          : { directorySearch: search };
     const dates = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
     const columns: ListColumn<Card>[] = [
         {
@@ -79,9 +83,9 @@ export function CardsTable({
             render: (card) => dates.format(new Date(card.createdAt)),
         },
     ];
-    const visibleColumns = fromCardholder
-        ? columns.filter(({ id }) => id !== "cardholder")
-        : columns;
+    const visibleColumns = columns.filter(
+        ({ id }) => !(fromCardholder && id === "cardholder") && !(fromWallet && id === "wallet"),
+    );
     const filters = [
         {
             name: "status",
@@ -102,6 +106,7 @@ export function CardsTable({
         columns: visibleColumns,
         filters,
         defaultSort: { sortBy: "createdAt", sortDirection: "desc" },
+        paramPrefix: fromWallet ? "cards." : undefined,
     });
     const result = useAccountCardsQuery(
         { accountId, params: { ...state.query, walletId, cardholderId } },

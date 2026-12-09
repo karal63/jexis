@@ -217,13 +217,27 @@ export default function CardDetailsPage() {
     } = useAccountCardQuery(cardKey, { refetchOnMountOrArgChange: true });
     const cardholderReturn =
         card && !card.cardholderDeleted ? location.state?.cardholderReturn : undefined;
-    const backTo =
-        cardholderReturn && card
-            ? {
-                  pathname: `${cardholderDetailsPath(accountId, card.cardHolder.id)}/cards`,
-                  search: cardholderReturn.search,
-              }
-            : directory + directorySearch;
+    const walletReturn =
+        typeof location.state?.walletReturn?.walletId === "string"
+            ? location.state.walletReturn
+            : undefined;
+    const backTo = walletReturn
+        ? {
+              pathname: `/app/accounts/${accountId}/wallets/${encodeURIComponent(walletReturn.walletId)}`,
+              search: walletReturn.search,
+          }
+        : cardholderReturn && card
+          ? {
+                pathname: `${cardholderDetailsPath(accountId, card.cardHolder.id)}/cards`,
+                search: cardholderReturn.search,
+            }
+          : directory + directorySearch;
+    const backState = walletReturn?.state ?? cardholderReturn?.state;
+    const backLabel = walletReturn
+        ? "wallets.backToWallet"
+        : cardholderReturn
+          ? "cards.backToCardholder"
+          : "cards.back";
 
     if (resource !== undefined && resource !== "transactions" && resource !== "disputes") {
         return <Navigate to={detailsPath} replace state={location.state} />;
@@ -233,11 +247,11 @@ export default function CardDetailsPage() {
         <section className="space-y-5">
             <Link
                 to={backTo}
-                state={cardholderReturn?.state}
+                state={backState}
                 className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
             >
                 <ArrowLeft size={16} aria-hidden="true" />
-                {t(cardholderReturn ? "cards.backToCardholder" : "cards.back")}
+                {t(backLabel)}
             </Link>
             {error ? (
                 <div className="flex flex-wrap items-center gap-3">
@@ -258,7 +272,7 @@ export default function CardDetailsPage() {
                     directory={directory}
                     resource={resource}
                     backTo={backTo}
-                    backState={cardholderReturn?.state}
+                    backState={backState}
                 />
             ) : (
                 <p role="status" className="text-sm text-muted-foreground">

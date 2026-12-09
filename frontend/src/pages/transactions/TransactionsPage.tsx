@@ -1,81 +1,18 @@
 import { Link, useLocation, useParams } from "react-router-dom";
-import { useRecordFormat } from "@/features/records/recordFormat";
-import {
-    transactionFilters,
-    transactionsDirectory,
-    transactionTitle,
-} from "@/features/transactions/transactionLabels";
-import {
-    useAccountTransactionsQuery,
-    type AccountTransaction,
-} from "@/features/transactions/transactionsApi";
+import { transactionsDirectory } from "@/features/transactions/transactionLabels";
+import { TransactionsTable } from "@/features/transactions/TransactionsTable";
 import { useAccountWalletQuery } from "@/features/wallets/walletsApi";
-import { useServerList, type ListColumn } from "@/shared/lib/useServerList";
-import { ServerList } from "@/shared/ui/server-list";
+import { useI18n } from "@/shared/i18n/useI18n";
 
 export default function TransactionsPage() {
     const { accountId = "" } = useParams();
     const { search } = useLocation();
     const walletId = new URLSearchParams(search).get("walletId") || undefined;
-    const { t, date, value, amount } = useRecordFormat();
+    const { t } = useI18n();
     const directory = transactionsDirectory(accountId);
     const { currentData: wallet } = useAccountWalletQuery(
         { accountId, walletId: walletId ?? "" },
         { skip: !walletId },
-    );
-    const columns: ListColumn<AccountTransaction>[] = [
-        {
-            id: "transaction",
-            label: t("transactions.transaction"),
-            render: (row) => (
-                <Link
-                    to={`${directory}/${row.id}`}
-                    state={{ directorySearch: search }}
-                    className="font-semibold text-brand-leaf underline-offset-4 hover:underline focus-visible:outline-ring"
-                >
-                    {transactionTitle(t, row)}
-                </Link>
-            ),
-        },
-        {
-            id: "amount",
-            label: t("team.amount"),
-            render: (row) => <span className="font-medium tabular-nums">{amount(row)}</span>,
-        },
-        {
-            id: "status",
-            label: t("team.status"),
-            sortBy: "status",
-            render: (row) => (
-                <span className="inline-flex rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
-                    {value(row.status)}
-                </span>
-            ),
-        },
-        { id: "type", label: t("team.type"), sortBy: "type", render: (row) => value(row.type) },
-        {
-            id: "direction",
-            label: t("team.direction"),
-            sortBy: "direction",
-            render: (row) => value(row.direction),
-        },
-        { id: "wallet", label: t("team.wallet"), render: (row) => row.wallet.name },
-        {
-            id: "createdAt",
-            label: t("team.createdAt"),
-            sortBy: "createdAt",
-            render: (row) => date(row.createdAt),
-        },
-    ];
-    const filters = transactionFilters(t);
-    const state = useServerList({
-        columns,
-        filters,
-        defaultSort: { sortBy: "createdAt", sortDirection: "desc" },
-    });
-    const result = useAccountTransactionsQuery(
-        { accountId, params: { ...state.query, walletId } },
-        { refetchOnMountOrArgChange: true },
     );
 
     return (
@@ -103,15 +40,7 @@ export default function TransactionsPage() {
                     </Link>
                 </div>
             )}
-            <ServerList
-                label={t("accounts.navTransactions")}
-                columns={columns}
-                filters={filters}
-                state={state}
-                result={result}
-                searchPlaceholder={t("transactions.search")}
-                empty={t("transactions.empty")}
-            />
+            <TransactionsTable accountId={accountId} walletId={walletId} />
         </section>
     );
 }
