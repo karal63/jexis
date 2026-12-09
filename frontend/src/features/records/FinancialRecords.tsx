@@ -8,6 +8,7 @@ import {
     type ListPage,
     type ListQuery,
 } from "@/shared/lib/useServerList";
+import { cn } from "@/shared/lib/utils";
 import {
     useMemberAuthorizationsQuery,
     useMemberCardsQuery,
@@ -117,7 +118,15 @@ export function TransactionRecords<Scope>({
     );
 }
 
-function Authorizations({ member }: { member: MemberKey }) {
+export function AuthorizationRecords<Scope>({
+    scope,
+    useQuery,
+    empty,
+}: {
+    scope: Scope;
+    useQuery: RecordsQuery<Authorization, Scope>;
+    empty?: string;
+}) {
     const { t, date, value, amount } = useRecordFormat();
     const columns = [
         column<Authorization>(t, "merchantname", "team.merchant", (row) => row.merchantName),
@@ -127,7 +136,21 @@ function Authorizations({ member }: { member: MemberKey }) {
             t,
             "approved",
             "team.approval",
-            (row) => (row.approved == null ? emptyValue : value(String(row.approved))),
+            ({ approved }) =>
+                approved == null ? (
+                    emptyValue
+                ) : (
+                    <span
+                        className={cn(
+                            "inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap",
+                            approved
+                                ? "bg-brand-leaf/12 text-brand-leaf"
+                                : "bg-danger-bg text-danger",
+                        )}
+                    >
+                        {value(String(approved))}
+                    </span>
+                ),
             false,
         ),
         column<Authorization>(
@@ -155,10 +178,11 @@ function Authorizations({ member }: { member: MemberKey }) {
     return (
         <Records
             resource="authorizations"
-            scope={member}
+            scope={scope}
             columns={columns}
             filters={filters}
-            useQuery={useMemberAuthorizationsQuery}
+            useQuery={useQuery}
+            empty={empty}
         />
     );
 }
@@ -204,12 +228,14 @@ function Records<Row extends { id: string }, Scope>({
     columns,
     filters,
     useQuery,
+    empty,
 }: {
     resource: Resource;
     scope: Scope;
     columns: ListColumn<Row>[];
     filters: NonNullable<Parameters<typeof useServerList<Row>>[0]["filters"]>;
     useQuery: RecordsQuery<Row, Scope>;
+    empty?: string;
 }) {
     const { t } = useI18n();
     const state = useServerList({
@@ -222,7 +248,7 @@ function Records<Row extends { id: string }, Scope>({
     return (
         <ServerList
             label={t(`team.records.${resource}`)}
-            empty={t(`team.empty.${resource}`)}
+            empty={empty ?? t(`team.empty.${resource}`)}
             columns={columns}
             filters={filters}
             state={state}
@@ -236,7 +262,9 @@ const memberRecords = {
     transactions: ({ member }: { member: MemberKey }) => (
         <TransactionRecords scope={member} useQuery={useMemberTransactionsQuery} />
     ),
-    authorizations: Authorizations,
+    authorizations: ({ member }: { member: MemberKey }) => (
+        <AuthorizationRecords scope={member} useQuery={useMemberAuthorizationsQuery} />
+    ),
     disputes: ({ member }: { member: MemberKey }) => (
         <DisputeRecords scope={member} useQuery={useMemberDisputesQuery} />
     ),

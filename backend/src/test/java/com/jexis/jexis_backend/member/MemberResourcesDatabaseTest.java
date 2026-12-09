@@ -23,6 +23,7 @@ import com.jexis.jexis_backend.transaction.application.useCases.GetTransactionUs
 import com.jexis.jexis_backend.authorization.domain.entities.Authorization;
 import com.jexis.jexis_backend.authorization.domain.enums.AuthorizationStatus;
 import com.jexis.jexis_backend.authorization.infrastructure.AuthorizationRepository;
+import com.jexis.jexis_backend.authorization.application.useCases.GetCardAuthorizationsUseCase;
 import com.jexis.jexis_backend.authorization.application.useCases.GetMemberAuthorizationsUseCase;
 import com.jexis.jexis_backend.dispute.domain.entities.Dispute;
 import com.jexis.jexis_backend.dispute.domain.enums.DisputeStatus;
@@ -66,7 +67,7 @@ class MemberResourcesDatabaseTest {
             GetAccountCardHoldersUseCase.class, GetCardUseCase.class,
             GetMemberCardsUseCase.class, GetMemberTransactionsUseCase.class, GetTransactionsUseCase.class,
             GetTransactionUseCase.class,
-            GetMemberAuthorizationsUseCase.class, GetMemberDisputesUseCase.class})
+            GetMemberAuthorizationsUseCase.class, GetCardAuthorizationsUseCase.class, GetMemberDisputesUseCase.class})
     static class Config {
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource("jdbc:h2:mem:member_resources;MODE=PostgreSQL;NON_KEYWORDS=KEY,VALUE,INTERVAL;DB_CLOSE_DELAY=-1", "sa", "");
@@ -91,6 +92,7 @@ class MemberResourcesDatabaseTest {
     @Autowired GetTransactionsUseCase accountTransactions;
     @Autowired GetTransactionUseCase getTransaction;
     @Autowired GetMemberAuthorizationsUseCase authorizations;
+    @Autowired GetCardAuthorizationsUseCase cardAuthorizations;
     @Autowired GetMemberDisputesUseCase disputes;
     @Autowired AuthorizationRepository authorizationRepository;
     Account account;
@@ -158,6 +160,29 @@ class MemberResourcesDatabaseTest {
                 .isInstanceOf(CardNotFoundException.class);
         assertThatThrownBy(() -> getCard.execute(accountId, deleted.getId()))
                 .isInstanceOf(CardNotFoundException.class);
+    }
+
+    @Test void listsOnlyAuthorizationsForTheSelectedCardWithFiltersAndPagination() {
+        UUID accountId = account.getId();
+        UUID cardId = first.getId();
+        Wallet wallet = first.getTreasuryAccount();
+        Card sameWalletCard = new Card(unique(), first.getCardHolder(), wallet, first.getUser(), "1234",
+                CardStatus.active, "visa", "virtual", "usd", 2030L);
+        em.persist(sameWalletCard);
+        em.persist(new Authorization(unique(), wallet, sameWalletCard, true, 250L, "usd", AuthorizationStatus.CLOSED));
+        Authorization declined = new Authorization(unique(), wallet, first, false, 150L, "usd", AuthorizationStatus.PENDING);
+        declined.setMerchantName("Bookshop");
+        em.persist(declined);
+
+        var page = cardAuthorizations.execute(accountId, cardId, 2, 1, null, null, null, "merchantname", "asc");
+        assertThat(page.getTotalElements()).isEqualTo(2);
+        assertThat(page.getContent()).extracting(Authorization::getMerchantName).containsExactly("Bookshop");
+        assertThat(cardAuthorizations.execute(accountId, cardId, 1, 20, " BOOK ", false,
+                AuthorizationStatus.PENDING, null, null).getContent()).containsExactly(declined);
+        assertThat(cardAuthorizations.execute(accountId, cardId, 1, 20, null, true,
+                AuthorizationStatus.PENDING, null, null)).isEmpty();
+        assertThatThrownBy(() -> cardAuthorizations.execute(accountId, otherCompany.getId(), 1, 20,
+                null, null, null, null, null)).isInstanceOf(CardNotFoundException.class);
     }
 
     @Test void accountTransactionDirectoryIncludesBankAndHistoricalActivityWithinTheAccount() {

@@ -76,4 +76,25 @@ public interface AuthorizationRepository extends JpaRepository<Authorization, UU
             @Param("search") String search,
             @Param("approved") Boolean approved,
             @Param("status") AuthorizationStatus status);
+
+    @Query("""
+            SELECT a FROM Authorization a
+                WHERE a.card.id = :cardId AND a.wallet.account.id = :accountId
+                AND (
+                    :search IS NULL
+                    OR lower(a.merchantCategory) LIKE concat('%', CAST(:search AS text), '%')
+                    OR lower(a.merchantName) LIKE concat('%', CAST(:search AS text), '%')
+                    OR lower(a.merchantCity) LIKE concat('%', CAST(:search AS text), '%')
+                    OR lower(a.merchantCountry) LIKE concat('%', CAST(:search AS text), '%')
+                )
+                AND (:approved IS NULL OR a.approved = :approved)
+                AND (:status IS NULL OR a.status = :status)
+            """)
+    Page<Authorization> findCardAuthorizationsWithFilters(
+            @Param("accountId") UUID accountId,
+            @Param("cardId") UUID cardId,
+            Pageable pageable,
+            @Param("search") String search,
+            @Param("approved") Boolean approved,
+            @Param("status") AuthorizationStatus status);
 }

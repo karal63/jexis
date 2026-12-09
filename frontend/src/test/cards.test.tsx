@@ -92,14 +92,17 @@ afterEach(() => {
 });
 
 describe("account cards", () => {
-    it.each(["", "/c1", "/c1/transactions"])("guards the card route %s", async (suffix) => {
-        const { fetch } = mount(directory + suffix, () => undefined, false);
-        await screen.findByRole("heading", { name: "Acme" });
-        expect(screen.queryByRole("link", { name: "Cards" })).not.toBeInTheDocument();
-        expect(fetch.mock.calls.some(([request]) => (request as Request).url.includes(cards))).toBe(
-            false,
-        );
-    });
+    it.each(["", "/c1", "/c1/transactions", "/c1/authorizations"])(
+        "guards the card route %s",
+        async (suffix) => {
+            const { fetch } = mount(directory + suffix, () => undefined, false);
+            await screen.findByRole("heading", { name: "Acme" });
+            expect(screen.queryByRole("link", { name: "Cards" })).not.toBeInTheDocument();
+            expect(
+                fetch.mock.calls.some(([request]) => (request as Request).url.includes(cards)),
+            ).toBe(false);
+        },
+    );
 
     it("lists wallet cards and keeps the wallet tab and filters when returning from card details", async () => {
         const user = userEvent.setup();
@@ -224,6 +227,20 @@ describe("account cards", () => {
                 return json({ ...card, user: { ...card.user, id: "other-member" } });
             if (url.pathname === "/cards/c1/transactions" || url.pathname === "/cards/c1/disputes")
                 return page([]);
+            if (url.pathname === cards + "/c1/authorizations") {
+                if (url.searchParams.get("approved") === "false") return page([]);
+                return page([
+                    {
+                        id: "auth-1",
+                        amount: 1250,
+                        currency: "usd",
+                        status: "CLOSED",
+                        approved: true,
+                        merchantName: "Bookshop",
+                        createdAt: card.createdAt,
+                    },
+                ]);
+            }
         });
 
         await user.click(await screen.findByRole("link", { name: "Cards" }));
@@ -250,6 +267,16 @@ describe("account cards", () => {
                 ),
             ).toBe(true);
         }
+        const authorizationTab = within(
+            screen.getByRole("navigation", { name: "Cards" }),
+        ).getByRole("link", { name: "Authorizations" });
+        expect(screen.getAllByRole("link", { name: "Authorizations" })).toEqual([authorizationTab]);
+        await user.click(authorizationTab);
+        expect(authorizationTab).toHaveAttribute("aria-current", "page");
+        const authorizations = within(await screen.findByRole("table", { name: "Authorizations" }));
+        expect(await authorizations.findByRole("cell", { name: "Bookshop" })).toBeVisible();
+        await user.selectOptions(screen.getByRole("combobox", { name: "Approval" }), "false");
+        expect(await authorizations.findByText("No results match these filters.")).toBeVisible();
         await user.click(screen.getByRole("link", { name: "Back to cards" }));
         expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue("active");
         expect(queries.at(-1)?.searchParams.get("status")).toBe("active");
