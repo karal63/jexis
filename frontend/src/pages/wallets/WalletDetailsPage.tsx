@@ -2,7 +2,8 @@ import { ArrowLeft, CircleX, Pencil } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAccountPermissions } from "@/features/accounts";
-import { CardholdersTable } from "@/features/cardholders/CardholdersTable";
+import { CardsTable } from "@/features/cards/CardsTable";
+import { TransactionsTable } from "@/features/transactions/TransactionsTable";
 import { WalletActionDialog } from "@/features/wallets/WalletActionDialog";
 import { formatWalletBalance } from "@/features/wallets/walletBalance";
 import { useAccountWalletQuery, type Wallet, type WalletKey } from "@/features/wallets/walletsApi";
@@ -10,6 +11,7 @@ import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
 import { RecordHeader } from "@/shared/ui/record-header";
+import { RecordTabs } from "@/shared/ui/record-tabs";
 
 function WalletDetails({
     wallet,
@@ -23,6 +25,14 @@ function WalletDetails({
     const { t, locale } = useI18n();
     const { can } = useAccountPermissions(accountId);
     const canManage = can("account.wallets.manage");
+    const canManageCards = can("account.cards.manage");
+    const location = useLocation();
+    const tabParams = new URLSearchParams(location.search);
+    const activeTab = canManageCards && tabParams.get("tab") === "cards" ? "cards" : "transactions";
+    tabParams.delete("tab");
+    const transactionsSearch = tabParams.toString();
+    tabParams.set("tab", "cards");
+    const cardsSearch = tabParams.toString();
     const navigate = useNavigate();
     const [action, setAction] = useState<"rename" | "close" | null>(null);
     const dates = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
@@ -69,13 +79,31 @@ function WalletDetails({
                     </dd>
                 </div>
             </dl>
-            {can("account.cardholders.manage") && (
-                <section className="space-y-3" aria-labelledby="wallet-cardholders">
-                    <h2 id="wallet-cardholders" className="font-display text-lg font-semibold">
-                        {t("cardholders.title")}
-                    </h2>
-                    <CardholdersTable accountId={accountId} walletId={wallet.id} fromWallet />
-                </section>
+            <RecordTabs
+                label={t("wallets.activity")}
+                active={activeTab}
+                state={location.state}
+                tabs={[
+                    {
+                        id: "transactions",
+                        label: t("accounts.navTransactions"),
+                        to: { pathname: location.pathname, search: transactionsSearch },
+                    },
+                    ...(canManageCards
+                        ? [
+                              {
+                                  id: "cards",
+                                  label: t("accounts.navCards"),
+                                  to: { pathname: location.pathname, search: cardsSearch },
+                              },
+                          ]
+                        : []),
+                ]}
+            />
+            {activeTab === "cards" ? (
+                <CardsTable accountId={accountId} walletId={wallet.id} fromWallet />
+            ) : (
+                <TransactionsTable accountId={accountId} walletId={wallet.id} fromWallet />
             )}
             {action && canManage && (
                 <WalletActionDialog

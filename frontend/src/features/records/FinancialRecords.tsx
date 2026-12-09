@@ -1,6 +1,6 @@
 import { ServerList } from "@/shared/ui/server-list";
 import type { ReactNode } from "react";
-import { en, type TranslationKey, type Translator } from "@/shared/i18n/en";
+import type { TranslationKey, Translator } from "@/shared/i18n/en";
 import { useI18n } from "@/shared/i18n/useI18n";
 import {
     useServerList,
@@ -19,20 +19,10 @@ import {
     type MemberKey,
     type Transaction,
 } from "@/features/members/membersApi";
+import { transactionFilters } from "@/features/transactions/transactionLabels";
+import { emptyValue, filterOptions, useRecordFormat } from "./recordFormat";
 
-const emptyValue = "—";
 const cardStatuses = ["active", "inactive", "canceled"];
-const transactionStatuses = ["COMPLETED", "FAILED", "CANCELED", "PROCESSING"];
-const transactionTypes = [
-    "INBOUND_TRANSFER",
-    "OUTBOUND_TRANSFER",
-    "CARD_AUTHORIZATION",
-    "CARD_TRANSACTION",
-    "CARD_REFUND",
-    "CARD_REVERSAL",
-    "FEE",
-    "ADJUSTMENT",
-];
 const authorizationStatuses = ["PENDING", "CLOSED", "REVERSED"];
 const disputeStatuses = ["NEEDS_RESPONSE", "WARNING_NEEDS_RESPONSE", "UNDER_REVIEW", "WON", "LOST"];
 const disputeReasons = [
@@ -54,35 +44,6 @@ type RecordsQuery<Row, Scope> = (args: Scope & { params: ListQuery }) => {
     error?: unknown;
     refetch: () => unknown;
 };
-
-function valueLabel(t: Translator, value: string) {
-    const key = `team.value.${value.toLowerCase()}` as TranslationKey;
-    return Object.hasOwn(en, key) ? t(key) : value;
-}
-
-function filterOptions(t: Translator, values: string[]) {
-    return values.map((value) => ({ value, label: valueLabel(t, value) }));
-}
-
-function useRecordFormat() {
-    const { t, locale } = useI18n();
-    const dates = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
-
-    return {
-        t,
-        date: (value?: string | null) =>
-            value && !Number.isNaN(Date.parse(value)) ? dates.format(new Date(value)) : emptyValue,
-        value: (value?: string | null) => (value ? valueLabel(t, value) : emptyValue),
-        amount: ({ amount, currency }: { amount: number; currency: string }) => {
-            if (amount == null) return emptyValue;
-            if (!currency || !/^[a-z]{3}$/i.test(currency))
-                return `${amount} ${currency ?? ""}`.trim();
-            const formatter = new Intl.NumberFormat(locale, { style: "currency", currency });
-            const digits = formatter.resolvedOptions().maximumFractionDigits ?? 2;
-            return formatter.format(amount / 10 ** digits);
-        },
-    };
-}
 
 function column<Row>(
     t: Translator,
@@ -145,21 +106,12 @@ export function TransactionRecords<Scope>({
         column<Transaction>(t, "bankname", "team.bank", (row) => row.bankName),
         column<Transaction>(t, "createdAt", "team.createdAt", (row) => date(row.createdAt)),
     ];
-    const filters = [
-        { name: "status", label: t("team.status"), options: filterOptions(t, transactionStatuses) },
-        { name: "type", label: t("team.type"), options: filterOptions(t, transactionTypes) },
-        {
-            name: "direction",
-            label: t("team.direction"),
-            options: filterOptions(t, ["DEBIT", "CREDIT"]),
-        },
-    ];
     return (
         <Records
             resource="transactions"
             scope={scope}
             columns={columns}
-            filters={filters}
+            filters={transactionFilters(t)}
             useQuery={useQuery}
         />
     );

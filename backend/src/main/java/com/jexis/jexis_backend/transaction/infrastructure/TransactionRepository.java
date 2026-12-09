@@ -18,10 +18,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
     List<Transaction> findByWalletId(UUID walletId);
     List<Transaction> findByCardId(UUID cardId);
     Optional<Transaction> findByStripeObjectId(String stripeObjectId);
+    Optional<Transaction> findByIdAndWalletAccountId(UUID id, UUID accountId);
 
-    @Query("""
-            SELECT t FROM Transaction t
-            WHERE (
+    String TRANSACTION_FILTERS = """
+            (
                 :search IS NULL
                 OR lower(CAST(t.id AS string)) LIKE concat('%', lower(CAST(:search AS text)), '%')
                 OR lower(t.bankName) LIKE concat('%', lower(CAST(:search AS text)), '%')
@@ -35,9 +35,26 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             AND (:type IS NULL OR t.type = :type)
             AND (:status IS NULL OR t.status = :status)
             AND (:direction IS NULL OR t.direction = :direction)
-            """)
+            """;
+
+    @Query("SELECT t FROM Transaction t WHERE " + TRANSACTION_FILTERS)
     Page<Transaction> findTransactionsWithFilters(
             Pageable pageable,
+            @Param("search") String search,
+            @Param("type") TransactionType type,
+            @Param("status") TransactionStatus status,
+            @Param("direction") TransactionDirection direction);
+
+    @Query("""
+            SELECT t FROM Transaction t
+            WHERE t.wallet.account.id = :accountId
+            AND (CAST(:walletId AS uuid) IS NULL OR t.wallet.id = :walletId)
+            AND
+            """ + TRANSACTION_FILTERS)
+    Page<Transaction> findAccountTransactionsWithFilters(
+            Pageable pageable,
+            @Param("accountId") UUID accountId,
+            @Param("walletId") UUID walletId,
             @Param("search") String search,
             @Param("type") TransactionType type,
             @Param("status") TransactionStatus status,

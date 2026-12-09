@@ -13,6 +13,9 @@ import com.jexis.jexis_backend.member.application.useCases.*;
 import com.jexis.jexis_backend.member.application.security.MemberAuthorization;
 import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
+import com.jexis.jexis_backend.transaction.application.useCases.GetTransactionUseCase;
+import com.jexis.jexis_backend.transaction.application.useCases.GetTransactionsUseCase;
+import com.jexis.jexis_backend.transaction.presentation.AccountTransactionController;
 import com.jexis.jexis_backend.wallet.application.security.WalletAuthorization;
 import java.util.List;
 import java.util.UUID;
@@ -36,16 +39,24 @@ class AccountPermissionsControllerTest {
         @Bean AccountAuthorization accountAuthorization(MemberRepository repository) {
             return new AccountAuthorization(new HasRoleUseCase(repository), new CanAccessUseCase(repository));
         }
-        @Bean AccountPermissionsController permissions(AccountAuthorization authorization, MemberRepository repo) {
+        @Bean WalletAuthorization walletAuthorization(MemberRepository repo) {
+            return new WalletAuthorization(new HasRoleUseCase(repo), null, null, null);
+        }
+        @Bean AccountPermissionsController permissions(AccountAuthorization authorization, MemberRepository repo,
+                                                       WalletAuthorization walletAuthorization) {
             return new AccountPermissionsController(authorization, new MemberAuthorization(
                     new HasRoleUseCase(repo), new CanAccessUseCase(repo), new GetMemberUseCase(repo)),
-                    new WalletAuthorization(new HasRoleUseCase(repo), null, null, null),
+                    walletAuthorization,
                     new CardHolderAuthorization(new HasRoleUseCase(repo), null));
         }
         @Bean DeleteAccountUseCase deleteAccount() { return mock(DeleteAccountUseCase.class); }
         @Bean GetAccountCardsUseCase getAccountCards() { return mock(GetAccountCardsUseCase.class); }
         @Bean AccountCardController cards(GetAccountCardsUseCase getAccountCards) {
             return new AccountCardController(getAccountCards, mock(GetCardUseCase.class), mock(DtoHelper.class));
+        }
+        @Bean GetTransactionsUseCase getTransactions() { return mock(GetTransactionsUseCase.class); }
+        @Bean AccountTransactionController transactions(GetTransactionsUseCase getTransactions) {
+            return new AccountTransactionController(getTransactions, mock(GetTransactionUseCase.class));
         }
         @Bean AccountController accounts(AccountAuthorization authorization, DeleteAccountUseCase deletion) {
             return new AccountController(null, deletion, null, null, null, null, null,
@@ -61,7 +72,8 @@ class AccountPermissionsControllerTest {
         context = new AnnotationConfigApplicationContext(Config.class);
         repository = context.getBean(MemberRepository.class);
         mvc = MockMvcBuilders.standaloneSetup(context.getBean(AccountPermissionsController.class),
-                context.getBean(AccountController.class), context.getBean(AccountCardController.class))
+                context.getBean(AccountController.class), context.getBean(AccountCardController.class),
+                context.getBean(AccountTransactionController.class))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
@@ -93,6 +105,9 @@ class AccountPermissionsControllerTest {
         mvc.perform(post("/accounts/{id}/delete", accountId)).andExpect(status().isForbidden());
         mvc.perform(get("/accounts/{id}/cards", accountId)).andExpect(status().isForbidden());
         mvc.perform(get("/accounts/{id}/cards/{cardId}", accountId, UUID.randomUUID())).andExpect(status().isForbidden());
+        mvc.perform(get("/accounts/{id}/transactions", accountId)).andExpect(status().isForbidden());
+        mvc.perform(get("/accounts/{id}/transactions/{transactionId}", accountId, UUID.randomUUID()))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(context.getBean(GetAccountCardsUseCase.class));
     }
     @Test void nonmemberCannotReadPermissions() throws Exception {
@@ -112,5 +127,17 @@ class AccountPermissionsControllerTest {
         mvc.perform(get("/accounts/{id}/cards", accountId).param("pageSize", "101"))
                 .andExpect(status().isBadRequest());
         mvc.perform(get("/accounts/{id}/cards", UUID.randomUUID())).andExpect(status().isForbidden());
+    }
+    @Test void adminCanListTransactionsForTheirAccount() throws Exception {
+        membership(Role.ADMIN);
+        UUID walletId = UUID.randomUUID();
+        when(context.getBean(GetTransactionsUseCase.class)
+                .executeForAccount(accountId, walletId, 1, 20, null, null, null, null, null, null))
+                .thenReturn(Page.empty());
+        mvc.perform(get("/accounts/{id}/transactions", accountId).param("walletId", walletId.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(0));
+        mvc.perform(get("/accounts/{id}/transactions", accountId).param("pageSize", "101"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/accounts/{id}/transactions", UUID.randomUUID())).andExpect(status().isForbidden());
     }
 }

@@ -101,7 +101,7 @@ describe("account cards", () => {
         );
     });
 
-    it("shows related records inside a wallet and cardholder and keeps the wallet scope on return", async () => {
+    it("lists wallet cards and keeps the wallet tab and filters when returning from card details", async () => {
         const user = userEvent.setup();
         const walletPath = account + "/wallets";
         const holderPath = account + "/card-holders";
@@ -122,6 +122,7 @@ describe("account cards", () => {
         const { fetch } = mount("/app" + walletPath, (_request, url) => {
             if (url.pathname === walletPath) return page([wallet]);
             if (url.pathname === walletPath + "/wallet") return json(wallet);
+            if (url.pathname === account + "/transactions") return page([]);
             if (url.pathname === holderPath) return page([holder]);
             if (url.pathname === holderPath + "/holder") return json(holder);
             if (url.pathname === cards) return page([card]);
@@ -138,11 +139,34 @@ describe("account cards", () => {
         ).not.toBeInTheDocument();
         await user.click(await walletTable.findByRole("link", { name: "Operations" }));
         await screen.findByRole("heading", { name: "Operations" });
-        const holderTable = within(await screen.findByRole("table", { name: "Cardholders" }));
-        const holderLink = await holderTable.findByRole("link", { name: "Sam Smith" });
-        expect(requestsTo(holderPath).at(-1)?.searchParams.get("walletId")).toBe("wallet");
-        expect(holderTable.queryByRole("columnheader", { name: "Cards" })).not.toBeInTheDocument();
-        await user.click(holderLink);
+        const walletTabs = within(screen.getByRole("navigation", { name: "Wallet activity" }));
+        expect(walletTabs.getByRole("link", { name: "Transactions" })).toHaveAttribute(
+            "aria-current",
+            "page",
+        );
+        expect(screen.queryByRole("table", { name: "Cardholders" })).not.toBeInTheDocument();
+        expect(requestsTo(holderPath)).toHaveLength(0);
+        await user.click(walletTabs.getByRole("link", { name: "Cards" }));
+        const walletCards = within(await screen.findByRole("table", { name: "Cards" }));
+        expect(walletCards.queryByRole("columnheader", { name: "Wallet" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("table", { name: "Transactions" })).not.toBeInTheDocument();
+        await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "active");
+        await waitFor(() =>
+            expect(Object.fromEntries(requestsTo(cards).at(-1)!.searchParams)).toMatchObject({
+                walletId: "wallet",
+                status: "active",
+            }),
+        );
+        await user.click(await walletCards.findByRole("link", { name: "Card ending in 4242" }));
+        await screen.findByRole("heading", { name: "Card ending in 4242" });
+        await user.click(screen.getByRole("link", { name: "Back to wallet" }));
+        expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue("active");
+        expect(
+            within(screen.getByRole("navigation", { name: "Wallet activity" })).getByRole("link", {
+                name: "Cards",
+            }),
+        ).toHaveAttribute("aria-current", "page");
+        await user.click(await screen.findByRole("link", { name: "Acme Cardholder" }));
         await screen.findByRole("heading", { name: "Sam Smith" });
 
         const holderTabs = within(screen.getByRole("navigation", { name: "Cardholders" }));
@@ -165,7 +189,7 @@ describe("account cards", () => {
             expect(requestsTo(cards).at(-1)?.searchParams.get("status")).toBe("active"),
         );
         const cardLink = await cardTable.findByRole("link", { name: "Card ending in 4242" });
-        expect(requestsTo(cards).at(-1)?.searchParams.get("walletId")).toBe("wallet");
+        expect(requestsTo(cards).at(-1)?.searchParams.has("walletId")).toBe(false);
         expect(requestsTo(cards).at(-1)?.searchParams.get("cardholderId")).toBe("holder");
         expect(cardTable.getByRole("link", { name: "Operations" })).toHaveAttribute(
             "href",
@@ -183,7 +207,7 @@ describe("account cards", () => {
                 name: "Cards",
             }),
         ).toHaveAttribute("aria-current", "page");
-        await user.click(screen.getByRole("link", { name: "Back to wallet" }));
+        await user.click(screen.getByRole("link", { name: "Back to cardholders" }));
         await screen.findByRole("table", { name: "Cardholders" });
         expect(await screen.findByRole("link", { name: "Sam Smith" })).toBeInTheDocument();
     });

@@ -14,8 +14,12 @@ import com.jexis.jexis_backend.cardholder.domain.enums.CardHolderStatus;
 import com.jexis.jexis_backend.cardholder.infrastructure.CardHolderRepository;
 import com.jexis.jexis_backend.transaction.domain.entities.Transaction;
 import com.jexis.jexis_backend.transaction.domain.enums.*;
+import com.jexis.jexis_backend.transaction.domain.exceptions.TransactionNotFoundException;
 import com.jexis.jexis_backend.transaction.infrastructure.TransactionRepository;
+import com.jexis.jexis_backend.transaction.application.dto.AccountTransactionResponseDto;
 import com.jexis.jexis_backend.transaction.application.useCases.GetMemberTransactionsUseCase;
+import com.jexis.jexis_backend.transaction.application.useCases.GetTransactionsUseCase;
+import com.jexis.jexis_backend.transaction.application.useCases.GetTransactionUseCase;
 import com.jexis.jexis_backend.authorization.domain.entities.Authorization;
 import com.jexis.jexis_backend.authorization.domain.enums.AuthorizationStatus;
 import com.jexis.jexis_backend.authorization.infrastructure.AuthorizationRepository;
@@ -60,7 +64,8 @@ class MemberResourcesDatabaseTest {
             AuthorizationRepository.class, DisputeRepository.class, MemberRepository.class, CardHolderRepository.class})
     @Import({GetMemberUseCase.class, GetAccountMembersUseCase.class, GetAccountCardsUseCase.class,
             GetAccountCardHoldersUseCase.class, GetCardUseCase.class,
-            GetMemberCardsUseCase.class, GetMemberTransactionsUseCase.class,
+            GetMemberCardsUseCase.class, GetMemberTransactionsUseCase.class, GetTransactionsUseCase.class,
+            GetTransactionUseCase.class,
             GetMemberAuthorizationsUseCase.class, GetMemberDisputesUseCase.class})
     static class Config {
         @Bean DataSource dataSource() {
@@ -83,6 +88,8 @@ class MemberResourcesDatabaseTest {
     @Autowired GetAccountMembersUseCase directory;
     @Autowired GetMemberUseCase getMember;
     @Autowired GetMemberTransactionsUseCase transactions;
+    @Autowired GetTransactionsUseCase accountTransactions;
+    @Autowired GetTransactionUseCase getTransaction;
     @Autowired GetMemberAuthorizationsUseCase authorizations;
     @Autowired GetMemberDisputesUseCase disputes;
     @Autowired AuthorizationRepository authorizationRepository;
@@ -151,6 +158,35 @@ class MemberResourcesDatabaseTest {
                 .isInstanceOf(CardNotFoundException.class);
         assertThatThrownBy(() -> getCard.execute(accountId, deleted.getId()))
                 .isInstanceOf(CardNotFoundException.class);
+    }
+
+    @Test void accountTransactionDirectoryIncludesBankAndHistoricalActivityWithinTheAccount() {
+        UUID accountId = account.getId();
+        Wallet closedWallet = deleted.getTreasuryAccount();
+        closedWallet.setIsDeleted(true);
+        var result = accountTransactions.executeForAccount(accountId, null, 2, 2, null, null,
+                TransactionStatus.COMPLETED, TransactionDirection.DEBIT, "amount", "desc");
+        assertThat(result.getTotalElements()).isEqualTo(5);
+        assertThat(result.getContent()).extracting(Transaction::getAmount).containsExactly(300L, 200L);
+        assertThat(accountTransactions.executeForAccount(accountId, otherCompany.getTreasuryAccount().getId(),
+                1, 20, null, null, null, null, null, null)).isEmpty();
+
+        var historical = accountTransactions.executeForAccount(accountId, closedWallet.getId(), 1, 20, " deleted ",
+                TransactionType.CARD_TRANSACTION, null, null, null, null).getContent().get(0);
+        historical.setAmount(Long.MIN_VALUE);
+        historical.setMerchantAmount(0L);
+        historical.setMerchantCurrency("jpy");
+        var detail = AccountTransactionResponseDto.from(getTransaction.execute(accountId, historical.getId()));
+        assertThat(detail.wallet().deleted()).isTrue();
+        assertThat(detail.card().deleted()).isTrue();
+        assertThat(detail.amount()).isEqualTo(Long.toString(Long.MIN_VALUE));
+        assertThat(detail.merchantAmount()).isEqualTo("0");
+        assertThatThrownBy(() -> getTransaction.execute(otherCompany.getTreasuryAccount().getAccount().getId(),
+                historical.getId())).isInstanceOf(TransactionNotFoundException.class);
+
+        var bank = accountTransactions.executeForAccount(accountId, null, 1, 20, null,
+                TransactionType.OUTBOUND_TRANSFER, null, null, null, null).getContent().get(0);
+        assertThat(AccountTransactionResponseDto.from(bank).card()).isNull();
     }
 
     @Test void walletCardholdersAndTheirCardsAreScopedThroughLiveCards() {
