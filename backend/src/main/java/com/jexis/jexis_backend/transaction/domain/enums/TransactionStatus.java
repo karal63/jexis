@@ -4,7 +4,8 @@ public enum TransactionStatus {
     COMPLETED(20),
     FAILED(20),
     CANCELED(20),
-    PROCESSING(10);
+    PROCESSING(10),
+    RETURNED(30);
 
     private final int priority;
 

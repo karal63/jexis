@@ -98,6 +98,15 @@ public class WalletWebhookController {
                 synchronizeOutboundTransfer.synchronize(event.getAccount(), postedTransfer, TransactionStatus.COMPLETED);
                 logger.info("STRIPE_WEBHOOK", "Outbound transfer posted");
                 break;
+            case "treasury.outbound_transfer.returned":
+                OutboundTransfer returnedTransfer = (OutboundTransfer) event
+                        .getDataObjectDeserializer()
+                        .getObject()
+                        .orElseThrow();
+
+                synchronizeOutboundTransfer.synchronize(event.getAccount(), returnedTransfer, TransactionStatus.RETURNED);
+                logger.info("STRIPE_WEBHOOK", "Outbound transfer returned");
+                break;
         }
 
         return ResponseEntity.ok("success");

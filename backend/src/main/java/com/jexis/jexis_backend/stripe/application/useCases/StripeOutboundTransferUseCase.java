@@ -1,7 +1,9 @@
 package com.jexis.jexis_backend.stripe.application.useCases;
 
 import com.jexis.jexis_backend.wallet.application.dto.CreateOutboundTransferDto;
+import com.jexis.jexis_backend.wallet.domain.exceptions.OutboundTransferRejectedException;
 import com.stripe.StripeClient;
+import com.stripe.exception.InvalidRequestException;
 import com.stripe.exception.StripeException;
 import com.stripe.net.RequestOptions;
 import com.stripe.param.treasury.OutboundTransferCreateParams;
@@ -33,6 +35,9 @@ public class StripeOutboundTransferUseCase {
             return client.v1().treasury().outboundTransfers().create(params, requestOptions).getId();
 
         } catch(StripeException e) {
+            if (e instanceof InvalidRequestException && Integer.valueOf(400).equals(e.getStatusCode())) {
+                throw new OutboundTransferRejectedException(e);
+            }
             throw new RuntimeException("Error during creating outbound transfer", e);
         }
     }

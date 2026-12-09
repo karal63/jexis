@@ -1,10 +1,11 @@
-import { ArrowLeft, CircleX, Pencil } from "lucide-react";
+import { ArrowLeft, CircleX, Pencil, Send } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAccountPermissions } from "@/features/accounts";
 import { CardsTable } from "@/features/cards/CardsTable";
 import { TransactionsTable } from "@/features/transactions/TransactionsTable";
 import { WalletActionDialog } from "@/features/wallets/WalletActionDialog";
+import { WalletWithdrawalDialog } from "@/features/wallets/WalletWithdrawalDialog";
 import { formatWalletBalance } from "@/features/wallets/walletBalance";
 import { useAccountWalletQuery, type Wallet, type WalletKey } from "@/features/wallets/walletsApi";
 import { getApiError } from "@/shared/api/apiError";
@@ -34,7 +35,7 @@ function WalletDetails({
     tabParams.set("tab", "cards");
     const cardsSearch = tabParams.toString();
     const navigate = useNavigate();
-    const [action, setAction] = useState<"rename" | "close" | null>(null);
+    const [action, setAction] = useState<"withdraw" | "rename" | "close" | null>(null);
     const dates = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
 
     return (
@@ -42,6 +43,11 @@ function WalletDetails({
             <RecordHeader
                 title={wallet.name}
                 actions={[
+                    canManage && {
+                        label: t("wallets.action.withdraw"),
+                        icon: <Send aria-hidden="true" size={16} />,
+                        onSelect: () => setAction("withdraw"),
+                    },
                     canManage && {
                         label: t("wallets.action.rename"),
                         icon: <Pencil aria-hidden="true" size={16} />,
@@ -105,7 +111,14 @@ function WalletDetails({
             ) : (
                 <TransactionsTable accountId={accountId} walletId={wallet.id} fromWallet />
             )}
-            {action && canManage && (
+            {action === "withdraw" && canManage && (
+                <WalletWithdrawalDialog
+                    accountId={accountId}
+                    wallet={wallet}
+                    onClose={() => setAction(null)}
+                />
+            )}
+            {action && action !== "withdraw" && canManage && (
                 <WalletActionDialog
                     key={action}
                     accountId={accountId}
@@ -136,8 +149,13 @@ export default function WalletDetailsPage() {
         currentData: wallet,
         error,
         refetch,
-    } = useAccountWalletQuery(key, { refetchOnMountOrArgChange: true });
+    } = useAccountWalletQuery(key, {
+        refetchOnMountOrArgChange: true,
+        pollingInterval: 15000,
+        skipPollingIfUnfocused: true,
+    });
     const apiError = error && getApiError(error, t);
+    const walletUnavailable = [401, 403, 404].some((status) => apiError?.status === status);
 
     return (
         <section className="space-y-5">
@@ -148,7 +166,14 @@ export default function WalletDetailsPage() {
                 <ArrowLeft size={16} aria-hidden="true" />
                 {t("wallets.back")}
             </Link>
-            {apiError ? (
+            {wallet && !walletUnavailable ? (
+                <WalletDetails
+                    key={walletId}
+                    wallet={wallet}
+                    accountId={accountId}
+                    directory={directory}
+                />
+            ) : apiError ? (
                 <div className="flex flex-wrap items-center gap-3">
                     <p role="alert" className="text-sm text-danger">
                         {apiError.message}
@@ -159,13 +184,6 @@ export default function WalletDetailsPage() {
                         </Button>
                     )}
                 </div>
-            ) : wallet ? (
-                <WalletDetails
-                    key={walletId}
-                    wallet={wallet}
-                    accountId={accountId}
-                    directory={directory}
-                />
             ) : (
                 <p role="status" className="text-sm text-muted-foreground">
                     {t("route.loading")}

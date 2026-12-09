@@ -9,6 +9,7 @@ import com.stripe.model.BankAccount;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 
@@ -20,39 +21,38 @@ public class SynchronizeExternalAccountUseCase {
     private final GetAccountByStripeIdUseCase getAccountByStripeIdUseCase;
     private final EntityManager entityManager;
 
+    @Transactional
     public void execute(BankAccount stripeExternalAccount) {
+        Account account = getAccountByStripeIdUseCase.execute(stripeExternalAccount.getAccount());
+        execute(account, stripeExternalAccount);
+    }
+
+    @Transactional
+    public Optional<ExternalAccount> execute(Account account, BankAccount stripeExternalAccount) {
         entityManager.createNativeQuery(
                         "SELECT pg_advisory_xact_lock(hashtext(?1))")
                 .setParameter(1, stripeExternalAccount.getId())
                 .getSingleResult();
 
-        Optional<ExternalAccount> externalAccount = repo.findByStripeExternalAccountIdAndIsDeletedFalse(stripeExternalAccount.getId());
+        Optional<ExternalAccount> externalAccount = repo.findByStripeExternalAccountId(stripeExternalAccount.getId());
+        boolean isDefault = Boolean.TRUE.equals(stripeExternalAccount.getDefaultForCurrency());
+        String bankName = java.util.Objects.toString(stripeExternalAccount.getBankName(), "");
 
         if (externalAccount.isPresent()) {
-            externalAccount.get().setBankName(stripeExternalAccount.getBankName());
-            externalAccount.get().setLast4(stripeExternalAccount.getLast4());
-            externalAccount.get().setCountry(stripeExternalAccount.getCountry());
-            externalAccount.get().setCurrency(stripeExternalAccount.getCurrency());
-            externalAccount.get().setDefault(stripeExternalAccount.getDefaultForCurrency());
-
-            repo.save(externalAccount.get());
-            logger.info("INFO", "External account updated");
-        } else {
-            Account account = getAccountByStripeIdUseCase.execute(stripeExternalAccount.getAccount());
-
-            ExternalAccount newAccount = new ExternalAccount(
-                    account,
-                    stripeExternalAccount.getId(),
-                    stripeExternalAccount.getBankName(),
-                    stripeExternalAccount.getLast4(),
-                    stripeExternalAccount.getCountry(),
-                    stripeExternalAccount.getCurrency(),
-                    stripeExternalAccount.getDefaultForCurrency()
-            );
-
-            repo.save(newAccount);
-            logger.info("INFO", "External account created");
+            ExternalAccount bank = externalAccount.get();
+            if (bank.isDeleted() || !bank.getAccount().getId().equals(account.getId())) return Optional.empty();
+            bank.setBankName(bankName);
+            bank.setLast4(stripeExternalAccount.getLast4());
+            bank.setCountry(stripeExternalAccount.getCountry());
+            bank.setCurrency(stripeExternalAccount.getCurrency());
+            bank.setDefault(isDefault);
+            return Optional.of(bank);
         }
 
+        ExternalAccount bank = repo.save(new ExternalAccount(account, stripeExternalAccount.getId(),
+                bankName, stripeExternalAccount.getLast4(), stripeExternalAccount.getCountry(),
+                stripeExternalAccount.getCurrency(), isDefault));
+        logger.info("INFO", "External account created");
+        return Optional.of(bank);
     }
 }

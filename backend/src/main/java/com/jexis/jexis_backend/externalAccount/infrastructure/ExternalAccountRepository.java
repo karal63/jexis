@@ -11,6 +11,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface ExternalAccountRepository extends JpaRepository<ExternalAccount, UUID> {
+    Optional<ExternalAccount> findByStripeExternalAccountId(String stripeExternalAccountId);
+
     Optional<ExternalAccount> findByStripeExternalAccountIdAndIsDeletedFalse(String stripeExternalAccountId);
 
     Optional<ExternalAccount> findByIdAndIsDeletedFalse(UUID id);

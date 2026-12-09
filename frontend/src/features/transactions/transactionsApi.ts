@@ -31,6 +31,9 @@ const transactionsApi = baseApi.injectEndpoints({
             { accountId: string; params: ListQuery }
         >({
             query: ({ accountId, params }) => ({ url: accountTransactions(accountId), params }),
+            providesTags: (_result, _error, { accountId }) => [
+                { type: "AccountTransactions", id: accountId },
+            ],
         }),
         accountTransaction: builder.query<
             AccountTransaction,

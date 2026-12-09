@@ -74,7 +74,11 @@ export function TransactionsTable({
     });
     const result = useAccountTransactionsQuery(
         { accountId, params: { ...state.query, walletId } },
-        { refetchOnMountOrArgChange: true },
+        {
+            refetchOnMountOrArgChange: true,
+            pollingInterval: fromWallet ? 15000 : 0,
+            skipPollingIfUnfocused: true,
+        },
     );
 
     return (

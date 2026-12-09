@@ -19,6 +19,8 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
@@ -32,10 +34,10 @@ public class SynchronizeOutboundTransfer {
 
     @Transactional
     public void synchronize(String accountId, OutboundTransfer transfer, TransactionStatus status) {
-        // 1. Lock this specific Stripe object
+        // Serialize outbound events for this wallet, including its balance refresh.
         entityManager.createNativeQuery(
                         "SELECT pg_advisory_xact_lock(hashtext(?1))")
-                .setParameter(1, transfer.getId())
+                .setParameter(1, transfer.getFinancialAccount())
                 .getSingleResult();
 
         // 2. Find existing transaction or create new one
@@ -65,10 +67,18 @@ public class SynchronizeOutboundTransfer {
                     TransactionDirection.DEBIT
             );
 
-            transaction.setBankName(transfer.getDestinationPaymentMethodDetails().getUsBankAccount().getBankName());
-            transaction.setPaymentMethod(PaymentMethod.valueOf(transfer.getDestinationPaymentMethodDetails().getUsBankAccount().getNetwork().toUpperCase()));
-            transaction.setBankAccountLast4(transfer.getDestinationPaymentMethodDetails().getUsBankAccount().getLast4());
-            transaction.setRoutingNumber(transfer.getDestinationPaymentMethodDetails().getUsBankAccount().getRoutingNumber());
+            var destination = transfer.getDestinationPaymentMethodDetails();
+            var bank = destination == null ? null : destination.getUsBankAccount();
+            if (bank != null) {
+                transaction.setBankName(bank.getBankName());
+                transaction.setBankAccountLast4(bank.getLast4());
+                transaction.setRoutingNumber(bank.getRoutingNumber());
+                transaction.setPaymentMethod(switch (Objects.toString(bank.getNetwork(), "").toLowerCase(Locale.ROOT)) {
+                    case "ach" -> PaymentMethod.ACH;
+                    case "us_domestic_wire", "domestic_wire" -> PaymentMethod.DOMESTIC_WIRE;
+                    default -> null;
+                });
+            }
 
             if (transfer.getExpectedArrivalDate() != null) {
                 transaction.setExpectedArrivalDate(

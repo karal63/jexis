@@ -12,6 +12,22 @@ export interface Wallet {
 
 export type WalletKey = { accountId: string; walletId: string };
 
+export interface LinkedBankAccount {
+    id: string;
+    bankName: string | null;
+    last4: string;
+    currency: string;
+    country: string;
+}
+
+export interface Withdrawal {
+    requestKey: string;
+    externalAccountId: string;
+    amount: number;
+    currency: string;
+    description: string;
+}
+
 const accountWallets = (accountId: string) => `/accounts/${accountId}/wallets`;
 const walletPath = ({ accountId, walletId }: WalletKey) =>
     `${accountWallets(accountId)}/${walletId}`;
@@ -51,6 +67,26 @@ const walletsApi = baseApi.injectEndpoints({
             }),
             invalidatesTags: (_result, error, { accountId }) => (error ? [] : tags(accountId)),
         }),
+        linkedBankAccounts: builder.query<LinkedBankAccount[], string>({
+            query: (accountId) => ({
+                url: `/accounts/${accountId}/external-accounts`,
+                params: { current: "true", pageSize: 100 },
+                cache: "no-store",
+            }),
+            transformResponse: (result: ListPage<LinkedBankAccount>) => result.items,
+            keepUnusedDataFor: 0,
+        }),
+        withdrawFromWallet: builder.mutation<void, WalletKey & Withdrawal>({
+            query: ({ walletId, requestKey, accountId: _accountId, ...body }) => ({
+                url: `/wallets/${walletId}/create-outbound-transfer`,
+                method: "POST",
+                headers: { "Idempotency-Key": requestKey },
+                body,
+                responseHandler: "content-type",
+            }),
+            invalidatesTags: (_result, error, { accountId }) =>
+                error ? [] : [...tags(accountId), { type: "AccountTransactions", id: accountId }],
+        }),
     }),
 });
 
@@ -60,4 +96,6 @@ export const {
     useCreateWalletMutation,
     useRenameWalletMutation,
     useCloseWalletMutation,
+    useLinkedBankAccountsQuery,
+    useWithdrawFromWalletMutation,
 } = walletsApi;

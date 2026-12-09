@@ -167,6 +167,7 @@ export const pl: Record<TranslationKey, string> = {
     "wallets.empty": "Nie znaleziono portfeli.",
     "wallets.back": "Wróć do portfeli",
     "wallets.action.create": "Utwórz portfel",
+    "wallets.action.withdraw": "Wypłać środki",
     "wallets.action.rename": "Zmień nazwę portfela",
     "wallets.action.close": "Zamknij portfel",
     "wallets.description.create":
@@ -180,6 +181,28 @@ export const pl: Record<TranslationKey, string> = {
     "wallets.success.create": "Utworzono portfel „{{name}}”.",
     "wallets.success.rename": "Zmieniono nazwę portfela na „{{name}}”.",
     "wallets.success.close": "Zamknięto portfel „{{name}}”.",
+    "wallets.withdraw.description":
+        "Przelej środki z portfela „{{name}}” na połączone konto bankowe.",
+    "wallets.withdraw.bank": "Połączone konto bankowe",
+    "wallets.withdraw.selectBank": "Wybierz konto bankowe",
+    "wallets.withdraw.noBanks":
+        "Brak odpowiedniego konta bankowego. Połącz konto w USA w walucie portfela.",
+    "wallets.withdraw.amount": "Kwota ({{currency}})",
+    "wallets.withdraw.available": "Dostępne saldo {{balance}}",
+    "wallets.withdraw.invalidAmount":
+        "Podaj kwotę większą od zera z maksymalnie dwoma miejscami po przecinku.",
+    "wallets.withdraw.insufficient": "Kwota przekracza dostępne saldo.",
+    "wallets.withdraw.note": "Opis",
+    "wallets.withdraw.confirm": "Potwierdź wypłatę",
+    "wallets.withdraw.pending":
+        "Nie udało się potwierdzić wypłaty. Ponów próbę, aby sprawdzić lub dokończyć to samo zlecenie.",
+    "wallets.withdraw.retry": "Ponów wypłatę",
+    "wallets.withdraw.close": "Zamknij",
+    "wallets.withdraw.storageError":
+        "Przeglądarka nie mogła zapisać wypłaty do bezpiecznego ponowienia.",
+    "wallets.withdraw.submitted": "Zlecono wypłatę.",
+    "wallets.withdraw.resolvedElsewhere":
+        "Zlecenie usunięto w innej karcie. Przed kolejną wypłatą sprawdź aktywność portfela.",
     "cardholders.title": "Posiadacze kart",
     "cardholders.walletScope": "Posiadacze kart powiązanych z portfelem {{wallet}}",
     "cardholders.showAll": "Pokaż wszystkich posiadaczy kart",
@@ -369,6 +392,7 @@ export const pl: Record<TranslationKey, string> = {
     "team.value.completed": "Zakończono",
     "team.value.failed": "Niepowodzenie",
     "team.value.processing": "W trakcie",
+    "team.value.returned": "Zwrócono",
     "team.value.inbound_transfer": "Przelew przychodzący",
     "team.value.outbound_transfer": "Przelew wychodzący",
     "team.value.card_authorization": "Autoryzacja karty",
@@ -651,6 +675,7 @@ export const pl: Record<TranslationKey, string> = {
     "api.WALLET_CURRENCY_MISMATCH": "Waluta portfela się nie zgadza.",
     "api.IDEMPOTENCY_KEY_REUSED": "To żądanie zostało już użyte dla innego przelewu.",
     "api.TRANSFER_RECONCILIATION_REQUIRED": "Ten przelew wymaga sprawdzenia przed ponowną próbą.",
+    "api.OUTBOUND_TRANSFER_REJECTED": "Stripe odrzucił wypłatę. Sprawdź kwotę i konto bankowe.",
     "api.SUBSCRIPTION_RECONCILIATION_REQUIRED":
         "Ta subskrypcja wymaga sprawdzenia przed ponowną próbą.",
     "api.SUBSCRIPTION_OPERATION_IN_PROGRESS": "Trwa już zmiana subskrypcji.",
