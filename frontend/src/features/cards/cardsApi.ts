@@ -1,4 +1,4 @@
-import type { Dispute, Transaction } from "@/features/members/membersApi";
+import type { Authorization, Dispute, Transaction } from "@/features/members/membersApi";
 import { baseApi } from "@/shared/api/baseApi";
 import type { ListPage, ListQuery } from "@/shared/lib/useServerList";
 
@@ -66,6 +66,15 @@ const cardsApi = baseApi.injectEndpoints({
             query: ({ cardId, params }) => ({ url: `${cardPath(cardId)}/transactions`, params }),
             providesTags: (_result, _error, { accountId }) => tags(accountId),
         }),
+        cardAuthorizations: builder.query<ListPage<Authorization>, CardKey & { params: ListQuery }>(
+            {
+                query: ({ accountId, cardId, params }) => ({
+                    url: `${accountCards(accountId)}/${cardId}/authorizations`,
+                    params,
+                }),
+                providesTags: (_result, _error, { accountId }) => tags(accountId),
+            },
+        ),
         cardDisputes: builder.query<ListPage<Dispute>, CardKey & { params: ListQuery }>({
             query: ({ cardId, params }) => ({ url: `${cardPath(cardId)}/disputes`, params }),
         }),
@@ -113,6 +122,7 @@ export const {
     useAccountCardsQuery,
     useAccountCardQuery,
     useCardTransactionsQuery,
+    useCardAuthorizationsQuery,
     useCardDisputesQuery,
     useCreateCardMutation,
     useEditCardMutation,

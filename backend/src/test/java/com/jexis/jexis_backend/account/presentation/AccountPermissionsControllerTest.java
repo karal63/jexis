@@ -3,6 +3,8 @@ package com.jexis.jexis_backend.account.presentation;
 import com.jexis.jexis_backend.account.application.security.AccountAuthorization;
 import com.jexis.jexis_backend.account.application.useCases.*;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
+import com.jexis.jexis_backend.authorization.application.useCases.GetCardAuthorizationsUseCase;
+import com.jexis.jexis_backend.authorization.domain.enums.AuthorizationStatus;
 import com.jexis.jexis_backend.card.application.useCases.GetAccountCardsUseCase;
 import com.jexis.jexis_backend.card.application.useCases.GetCardUseCase;
 import com.jexis.jexis_backend.card.presentation.AccountCardController;
@@ -51,8 +53,9 @@ class AccountPermissionsControllerTest {
         }
         @Bean DeleteAccountUseCase deleteAccount() { return mock(DeleteAccountUseCase.class); }
         @Bean GetAccountCardsUseCase getAccountCards() { return mock(GetAccountCardsUseCase.class); }
-        @Bean AccountCardController cards(GetAccountCardsUseCase getAccountCards) {
-            return new AccountCardController(getAccountCards, mock(GetCardUseCase.class), mock(DtoHelper.class));
+        @Bean GetCardAuthorizationsUseCase getCardAuthorizations() { return mock(GetCardAuthorizationsUseCase.class); }
+        @Bean AccountCardController cards(GetAccountCardsUseCase getAccountCards, GetCardAuthorizationsUseCase authorizations) {
+            return new AccountCardController(getAccountCards, mock(GetCardUseCase.class), authorizations, mock(DtoHelper.class));
         }
         @Bean GetTransactionsUseCase getTransactions() { return mock(GetTransactionsUseCase.class); }
         @Bean AccountTransactionController transactions(GetTransactionsUseCase getTransactions) {
@@ -105,10 +108,13 @@ class AccountPermissionsControllerTest {
         mvc.perform(post("/accounts/{id}/delete", accountId)).andExpect(status().isForbidden());
         mvc.perform(get("/accounts/{id}/cards", accountId)).andExpect(status().isForbidden());
         mvc.perform(get("/accounts/{id}/cards/{cardId}", accountId, UUID.randomUUID())).andExpect(status().isForbidden());
+        mvc.perform(get("/accounts/{id}/cards/{cardId}/authorizations", accountId, UUID.randomUUID()))
+                .andExpect(status().isForbidden());
         mvc.perform(get("/accounts/{id}/transactions", accountId)).andExpect(status().isForbidden());
         mvc.perform(get("/accounts/{id}/transactions/{transactionId}", accountId, UUID.randomUUID()))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(context.getBean(GetAccountCardsUseCase.class));
+        verifyNoInteractions(context.getBean(GetCardAuthorizationsUseCase.class));
     }
     @Test void nonmemberCannotReadPermissions() throws Exception {
         mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isForbidden());
@@ -139,5 +145,22 @@ class AccountPermissionsControllerTest {
         mvc.perform(get("/accounts/{id}/transactions", accountId).param("pageSize", "101"))
                 .andExpect(status().isBadRequest());
         mvc.perform(get("/accounts/{id}/transactions", UUID.randomUUID())).andExpect(status().isForbidden());
+    }
+
+    @Test void adminCanListAuthorizationsForAnAccountCard() throws Exception {
+        membership(Role.ADMIN);
+        UUID cardId = UUID.randomUUID();
+        String path = "/accounts/{id}/cards/{cardId}/authorizations";
+        when(context.getBean(GetCardAuthorizationsUseCase.class)
+                .execute(accountId, cardId, 2, 20, "shop", false, AuthorizationStatus.PENDING, null, null))
+                .thenReturn(Page.empty());
+
+        mvc.perform(get(path, accountId, cardId).param("page", "2").param("search", "shop")
+                        .param("approved", "false").param("status", "PENDING"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(2))
+                .andExpect(jsonPath("$.totalItems").value(0));
+        mvc.perform(get(path, accountId, cardId).param("pageSize", "101")).andExpect(status().isBadRequest());
+        mvc.perform(get(path, UUID.randomUUID(), cardId)).andExpect(status().isForbidden());
     }
 }

@@ -14,19 +14,24 @@ import {
 } from "@/features/cards/cardLabels";
 import {
     useAccountCardQuery,
+    useCardAuthorizationsQuery,
     useCardDisputesQuery,
     useCardTransactionsQuery,
     type Card,
     type CardKey,
 } from "@/features/cards/cardsApi";
-import { DisputeRecords, TransactionRecords } from "@/features/records/FinancialRecords";
+import {
+    AuthorizationRecords,
+    DisputeRecords,
+    TransactionRecords,
+} from "@/features/records/FinancialRecords";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
 import { RecordHeader } from "@/shared/ui/record-header";
 import { RecordTabs } from "@/shared/ui/record-tabs";
 
-const activityTabs = ["transactions", "disputes"] as const;
+const activityTabs = ["transactions", "authorizations", "disputes"] as const;
 
 function CardRecord({
     card,
@@ -121,6 +126,12 @@ function CardRecord({
             />
             {resource === "transactions" ? (
                 <TransactionRecords scope={cardKey} useQuery={useCardTransactionsQuery} />
+            ) : resource === "authorizations" ? (
+                <AuthorizationRecords
+                    scope={cardKey}
+                    useQuery={useCardAuthorizationsQuery}
+                    empty={t("cards.noAuthorizations")}
+                />
             ) : resource === "disputes" ? (
                 <DisputeRecords scope={cardKey} useQuery={useCardDisputesQuery} />
             ) : (
@@ -200,6 +211,7 @@ function CardRecord({
 
 export default function CardDetailsPage() {
     const { accountId = "", cardId = "", resource } = useParams();
+    const activity = activityTabs.find((tab) => tab === resource);
     const { t } = useI18n();
     const location = useLocation();
     const directory = cardsDirectory(accountId);
@@ -239,7 +251,7 @@ export default function CardDetailsPage() {
           ? "cards.backToCardholder"
           : "cards.back";
 
-    if (resource !== undefined && resource !== "transactions" && resource !== "disputes") {
+    if (resource !== undefined && !activity) {
         return <Navigate to={detailsPath} replace state={location.state} />;
     }
 
@@ -270,7 +282,7 @@ export default function CardDetailsPage() {
                     card={card}
                     cardKey={cardKey}
                     directory={directory}
-                    resource={resource}
+                    resource={activity}
                     backTo={backTo}
                     backState={backState}
                 />

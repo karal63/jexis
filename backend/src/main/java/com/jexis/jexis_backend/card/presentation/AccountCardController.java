@@ -1,5 +1,8 @@
 package com.jexis.jexis_backend.card.presentation;
 
+import com.jexis.jexis_backend.authorization.application.dto.AuthorizationPageResponseDto;
+import com.jexis.jexis_backend.authorization.application.useCases.GetCardAuthorizationsUseCase;
+import com.jexis.jexis_backend.authorization.domain.enums.AuthorizationStatus;
 import com.jexis.jexis_backend.card.application.dto.CardPageResponseDto;
 import com.jexis.jexis_backend.card.application.dto.CardResponseDto;
 import com.jexis.jexis_backend.card.application.useCases.GetAccountCardsUseCase;
@@ -29,6 +32,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 public class AccountCardController {
     private final GetAccountCardsUseCase getAccountCards;
     private final GetCardUseCase getCard;
+    private final GetCardAuthorizationsUseCase getCardAuthorizations;
     private final DtoHelper dtoHelper;
 
     @GetMapping
@@ -53,6 +57,23 @@ public class AccountCardController {
     @GetMapping("/{cardId}")
     public CardResponseDto find(@PathVariable UUID accountId, @PathVariable UUID cardId) {
         return dtoHelper.toCardDto(getCard.execute(accountId, cardId));
+    }
+
+    @GetMapping("/{cardId}/authorizations")
+    public AuthorizationPageResponseDto listAuthorizations(
+            @PathVariable UUID accountId,
+            @PathVariable UUID cardId,
+            @RequestParam(defaultValue = "1") @Min(1) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int pageSize,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Boolean approved,
+            @RequestParam(required = false) AuthorizationStatus status,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDirection) {
+        var result = getCardAuthorizations.execute(accountId, cardId, page, pageSize, search, approved, status,
+                sortBy, sortDirection);
+        return new AuthorizationPageResponseDto(result.getContent().stream().map(dtoHelper::toAuthorizationDto).toList(),
+                page, pageSize, result.getTotalElements(), result.getTotalPages());
     }
 
     @ExceptionHandler({HandlerMethodValidationException.class, MethodArgumentTypeMismatchException.class,

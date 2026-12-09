@@ -272,6 +272,7 @@ export const pl: Record<TranslationKey, string> = {
     "cards.invalidAmount": "Wpisz nieujemną kwotę z dokładnością właściwą dla tej waluty.",
     "cards.invalidPaymentAmount": "Wpisz dodatnią kwotę z dokładnością właściwą dla tej waluty.",
     "cards.duplicateInterval": "Wybierz inny okres dla każdego limitu.",
+    "cards.noAuthorizations": "Brak autoryzacji dla tej karty.",
     "cards.interval.per_authorization": "Na autoryzację",
     "cards.interval.daily": "Dzienny",
     "cards.interval.weekly": "Tygodniowy",

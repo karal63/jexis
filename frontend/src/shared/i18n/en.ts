@@ -269,6 +269,7 @@ export const en = {
     "cards.invalidAmount": "Enter a nonnegative amount using the currency’s decimal precision.",
     "cards.invalidPaymentAmount": "Enter a positive amount using the currency’s decimal precision.",
     "cards.duplicateInterval": "Choose a different interval for each limit.",
+    "cards.noAuthorizations": "No authorizations for this card.",
     "cards.interval.per_authorization": "Per authorization",
     "cards.interval.daily": "Daily",
     "cards.interval.weekly": "Weekly",
