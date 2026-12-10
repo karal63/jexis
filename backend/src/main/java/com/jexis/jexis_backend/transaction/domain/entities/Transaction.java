@@ -11,6 +11,7 @@ import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -94,6 +95,10 @@ public class Transaction {
     @Setter
     @Column
     private LocalDateTime expectedArrivalDate;
+
+    public LocalDate expectedArrivalDay() {
+        return expectedArrivalDate == null ? null : expectedArrivalDate.toLocalDate();
+    }
 
     // card payments
     /** Original signed amount in merchantCurrency minor units, as reported by Stripe. */

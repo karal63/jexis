@@ -10,6 +10,11 @@ import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
 import { useAccountOverviewQuery, type TransferIssue } from "../api/accountOverviewApi";
 import { CardPurchasesChart } from "./CardPurchasesChart";
+import {
+    CashFlowSection,
+    PendingTransfersSection,
+    WalletBalancesSection,
+} from "./AccountDashboardSections";
 
 const panel = "min-w-0 rounded-lg border bg-card p-5 sm:p-6";
 const heading = "font-display text-lg font-semibold tracking-tight";
@@ -158,8 +163,11 @@ export function AccountDashboard({
         refetch,
     } = useAccountOverviewQuery(accountId, {
         refetchOnMountOrArgChange: true,
+        refetchOnFocus: true,
+        refetchOnReconnect: true,
     });
     const directory = transactionsDirectory(accountId);
+    const walletsDirectory = `/app/accounts/${accountId}/wallets`;
 
     return (
         <div className="mt-6 grid items-stretch gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -199,7 +207,7 @@ export function AccountDashboard({
                                     {t("wallets.action.create")}
                                 </Button>
                             )}
-                            <Link to={`/app/accounts/${accountId}/wallets`} className={textLink}>
+                            <Link to={walletsDirectory} className={textLink}>
                                 {t("overview.viewWallets")}
                                 <ArrowRight size={16} aria-hidden="true" />
                             </Link>
@@ -208,6 +216,12 @@ export function AccountDashboard({
                     {summary.transferIssues.length > 0 && (
                         <TransferIssues issues={summary.transferIssues} directory={directory} />
                     )}
+                    <PendingTransfersSection
+                        {...summary.pendingTransfers}
+                        currency={summary.currency}
+                        directory={directory}
+                        className={`${panel} lg:col-span-2`}
+                    />
                     <section
                         aria-labelledby="overview-purchases"
                         className={`${panel} lg:col-start-2 lg:row-start-1`}
@@ -237,6 +251,18 @@ export function AccountDashboard({
                             />
                         )}
                     </section>
+                    <CashFlowSection
+                        flow={summary.cashFlow}
+                        currency={summary.currency}
+                        className={summary.walletCount > 1 ? panel : `${panel} lg:col-span-2`}
+                    />
+                    {summary.walletCount > 1 && (
+                        <WalletBalancesSection
+                            wallets={summary.walletBalances}
+                            directory={walletsDirectory}
+                            className={panel}
+                        />
+                    )}
                 </>
             ) : (
                 <p role="status" className={`${panel} text-sm text-muted-foreground lg:col-span-2`}>

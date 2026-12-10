@@ -14,18 +14,22 @@ import org.springframework.data.repository.query.Param;
 import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
 
 public interface WalletRepository extends JpaRepository<Wallet, UUID> {
-    interface BalanceSummary {
-        long getWalletCount();
-        BigDecimal getAvailableBalance();
+    interface OverviewWalletBalance {
+        UUID getId();
+        String getName();
+        String getCurrency();
+        Long getAvailableBalance();
+        BigDecimal getAccountBalance();
     }
 
     @Query("""
-            SELECT count(w) AS walletCount,
-                   coalesce(sum(cast(w.availableBalance AS BigDecimal)), 0) AS availableBalance
+            SELECT w.id AS id, w.name AS name, w.currency AS currency, w.availableBalance AS availableBalance,
+                   sum(cast(w.availableBalance AS BigDecimal)) OVER () AS accountBalance
             FROM Wallet w
             WHERE w.account.id = :accountId AND w.isDeleted = false
+            ORDER BY w.availableBalance DESC, w.name ASC, w.id ASC
             """)
-    BalanceSummary summarizeAvailableBalance(@Param("accountId") UUID accountId);
+    List<OverviewWalletBalance> findOverviewBalances(@Param("accountId") UUID accountId);
 
     long countByAccountIdAndIsDeletedFalse(UUID accountId);
 

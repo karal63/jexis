@@ -23,6 +23,49 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
         BigDecimal getAmount();
     }
 
+    interface CashFlowByDirection {
+        TransactionDirection getDirection();
+        BigDecimal getAmount();
+    }
+
+    interface PendingTransferTotal {
+        TransactionType getType();
+        long getCount();
+        BigDecimal getAmount();
+    }
+
+    @Query("""
+            SELECT t.direction AS direction, sum(abs(cast(t.amount AS BigDecimal))) AS amount
+            FROM Transaction t
+            WHERE t.wallet.account.id = :accountId
+              AND t.status = COMPLETED AND t.type <> CARD_AUTHORIZATION
+              AND t.createdAt >= :start AND t.createdAt < :end
+            GROUP BY t.direction
+            """)
+    List<CashFlowByDirection> summarizeCashFlow(
+            @Param("accountId") UUID accountId,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end);
+
+    @Query("""
+            SELECT t.type AS type, count(t) AS count, sum(abs(cast(t.amount AS BigDecimal))) AS amount
+            FROM Transaction t
+            WHERE t.wallet.account.id = :accountId
+              AND t.status = PROCESSING AND t.type IN (INBOUND_TRANSFER, OUTBOUND_TRANSFER)
+            GROUP BY t.type
+            """)
+    List<PendingTransferTotal> summarizePendingTransfers(@Param("accountId") UUID accountId);
+
+    @Query("""
+            SELECT t FROM Transaction t
+            WHERE t.wallet.account.id = :accountId AND t.status = PROCESSING AND t.type = :type
+            ORDER BY t.createdAt DESC, t.id ASC
+            """)
+    List<Transaction> findPendingTransfers(
+            @Param("accountId") UUID accountId,
+            @Param("type") TransactionType type,
+            Pageable pageable);
+
     @Query("""
             SELECT cast(t.createdAt AS LocalDate) AS day, sum(abs(cast(t.amount AS BigDecimal))) AS amount
             FROM Transaction t

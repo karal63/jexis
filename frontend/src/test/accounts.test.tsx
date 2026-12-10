@@ -66,10 +66,22 @@ function mount(path = "/app/accounts") {
 }
 
 describe("account overview dashboard", () => {
+    const emptyTransfers = { count: 0, amount: "0", items: [] };
     const activeSummary = {
         availableBalance: "9007199254740993",
         currency: "USD",
         walletCount: 2,
+        walletBalances: [
+            {
+                id: "operations",
+                name: "Operations",
+                availableBalance: "9007199254740893",
+                currency: "USD",
+            },
+            { id: "reserve", name: "Reserve", availableBalance: "100", currency: "USD" },
+        ],
+        cashFlow: { moneyIn: "20000", moneyOut: "3450", net: "16550" },
+        pendingTransfers: { incoming: emptyTransfers, outgoing: emptyTransfers },
         cardPurchases: {
             total: "1234",
             days: [
@@ -92,6 +104,8 @@ describe("account overview dashboard", () => {
         ...activeSummary,
         availableBalance: "0",
         walletCount: 0,
+        walletBalances: [],
+        cashFlow: { moneyIn: "0", moneyOut: "0", net: "0" },
         cardPurchases: { total: "0", days: [] },
         transferIssues: [],
     };
@@ -113,6 +127,84 @@ describe("account overview dashboard", () => {
         pageSize: 5,
         totalItems: items.length,
         totalPages: 1,
+    });
+
+    it("shows separate pending totals, available arrival dates and linked wallet balances", async () => {
+        const incoming = {
+            id: "incoming",
+            bankName: "Sender Bank",
+            bankAccountLast4: null,
+            amount: "2500",
+            currency: "usd",
+            expectedArrivalDate: "2026-12-12",
+        };
+        const outgoing = {
+            ...incoming,
+            id: "outgoing",
+            bankName: "Destination Bank",
+            amount: "3000",
+            expectedArrivalDate: null,
+        };
+        mockAccountApis((url) => {
+            if (url.pathname.endsWith("/overview"))
+                return json({
+                    ...activeSummary,
+                    pendingTransfers: {
+                        incoming: { count: 1, amount: "2500", items: [incoming] },
+                        outgoing: { count: 4, amount: "12000", items: [outgoing] },
+                    },
+                });
+            if (url.pathname.endsWith("/transactions")) return json(page([]));
+            if (url.pathname.endsWith("/transactions/incoming"))
+                return json({
+                    ...purchase,
+                    ...incoming,
+                    type: "INBOUND_TRANSFER",
+                    status: "PROCESSING",
+                    direction: "CREDIT",
+                    merchantName: null,
+                });
+        });
+        mount("/app/accounts/account-1");
+
+        const pending = await screen.findByRole("region", { name: "Pending transfers" });
+        expect(within(pending).getByRole("heading", { name: "Incoming" })).toBeInTheDocument();
+        expect(within(pending).getByRole("heading", { name: "Outgoing" })).toBeInTheDocument();
+        expect(within(pending).getByText("$120.00")).toBeInTheDocument();
+        const withEstimate = within(pending).getByRole("link", {
+            name: /Sender Bank.*Expected Dec 12, 2026.*\$25\.00/,
+        });
+        const withoutEstimate = within(pending).getByRole("link", {
+            name: /Destination Bank.*\$30\.00/,
+        });
+        expect(within(withoutEstimate).queryByText(/Expected/)).not.toBeInTheDocument();
+        expect(
+            within(pending).getByRole("link", { name: "View all pending outgoing transfers" }),
+        ).toHaveAttribute(
+            "href",
+            "/app/accounts/account-1/transactions?status=PROCESSING&type=OUTBOUND_TRANSFER",
+        );
+        const cash = screen.getByRole("region", { name: "Cash flow" });
+        for (const [label, value] of [
+            ["Money in", "$200.00"],
+            ["Money out", "$34.50"],
+            ["Net movement", "+$165.50"],
+        ]) {
+            expect(within(cash).getByText(label).nextElementSibling).toHaveTextContent(value);
+        }
+        const wallets = screen.getByRole("region", { name: "Wallet balances" });
+        expect(
+            within(wallets).getByRole("link", { name: /Operations.*90,071,992,547,408\.93/ }),
+        ).toHaveAttribute("href", "/app/accounts/account-1/wallets/operations");
+        expect(within(wallets).getByRole("link", { name: "Reserve $1.00" })).toHaveAttribute(
+            "href",
+            "/app/accounts/account-1/wallets/reserve",
+        );
+        await userEvent.click(withEstimate);
+        expect(await screen.findByRole("heading", { name: "Sender Bank" })).toBeInTheDocument();
+        expect(screen.getByText("Expected arrival").nextElementSibling).toHaveTextContent(
+            "Dec 12, 2026",
+        );
     });
 
     function mockAccountApis(
@@ -221,6 +313,10 @@ describe("account overview dashboard", () => {
         expect(await screen.findByText("0 wallets")).toBeInTheDocument();
         expect(screen.getByText("No completed card purchases in this period.")).toBeInTheDocument();
         expect(screen.queryByRole("heading", { name: "Needs attention" })).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole("heading", { name: "Pending transfers" }),
+        ).not.toBeInTheDocument();
+        expect(screen.queryByRole("heading", { name: "Wallet balances" })).not.toBeInTheDocument();
         expect(activity).toBe(activityBeforeRetry);
         const summariesBeforeActivityRetry = summaries;
         activityAvailable = true;

@@ -17,7 +17,7 @@ import { RecordHeader } from "@/shared/ui/record-header";
 const relationLink = "font-medium text-brand-leaf underline-offset-4 hover:underline";
 
 function TransactionDetails({ accountId, row }: { accountId: string; row: AccountTransaction }) {
-    const { t, date, value, amount } = useRecordFormat();
+    const { t, date, calendarDate, value, amount } = useRecordFormat();
     const { can } = useAccountPermissions(accountId);
     const { wallet, card } = row;
     const fieldValues: Record<string, ReactNode> = {
@@ -30,6 +30,10 @@ function TransactionDetails({ accountId, row }: { accountId: string; row: Accoun
         [t("team.type")]: value(row.type),
         [t("team.direction")]: value(row.direction),
         [t("team.createdAt")]: date(row.createdAt),
+        [t("transactions.expectedArrival")]:
+            row.status === "PROCESSING" && row.expectedArrivalDate
+                ? calendarDate(row.expectedArrivalDate)
+                : null,
         [t("team.wallet")]: wallet.deleted ? (
             wallet.name
         ) : (

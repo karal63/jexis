@@ -2,6 +2,7 @@ package com.jexis.jexis_backend.account.presentation;
 
 import com.jexis.jexis_backend.account.application.security.AccountAuthorization;
 import com.jexis.jexis_backend.account.application.dto.AccountOverviewResponse;
+import com.jexis.jexis_backend.account.application.dto.AccountOverviewResponse.PendingTransferGroup;
 import com.jexis.jexis_backend.account.application.useCases.*;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import com.jexis.jexis_backend.authorization.application.useCases.GetCardAuthorizationsUseCase;
@@ -126,12 +127,17 @@ class AccountPermissionsControllerTest {
     @Test void adminCanReadOverviewOnlyForTheirAccount() throws Exception {
         membership(Role.ADMIN);
         var getOverview = context.getBean(GetAccountOverviewUseCase.class);
+        var emptyTransfers = new PendingTransferGroup(0, "0", List.of());
         when(getOverview.execute(accountId)).thenReturn(new AccountOverviewResponse("9007199254740993", "USD", 1,
-                new AccountOverviewResponse.CardPurchases("0", List.of()), List.of()));
+                List.of(), new AccountOverviewResponse.CardPurchases("0", List.of()),
+                new AccountOverviewResponse.CashFlow("0", "0", "0"),
+                new AccountOverviewResponse.PendingTransfers(emptyTransfers, emptyTransfers), List.of()));
         mvc.perform(get("/accounts/{id}/overview", accountId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.availableBalance").value("9007199254740993"))
-                .andExpect(jsonPath("$.walletCount").value(1));
+                .andExpect(jsonPath("$.walletCount").value(1))
+                .andExpect(jsonPath("$.pendingTransfers.incoming.amount").value("0"))
+                .andExpect(jsonPath("$.cashFlow.net").value("0"));
         mvc.perform(get("/accounts/{id}/overview", UUID.randomUUID())).andExpect(status().isForbidden());
         verify(getOverview).execute(accountId);
         verifyNoMoreInteractions(getOverview);

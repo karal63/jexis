@@ -1,7 +1,11 @@
 package com.jexis.jexis_backend.account.application.useCases;
 
+import com.jexis.jexis_backend.account.application.dto.AccountOverviewResponse.CashFlow;
+import com.jexis.jexis_backend.account.application.dto.AccountOverviewResponse.PendingTransfer;
+import com.jexis.jexis_backend.account.application.dto.AccountOverviewResponse.PendingTransferGroup;
 import com.jexis.jexis_backend.account.application.dto.AccountOverviewResponse.PurchaseDay;
 import com.jexis.jexis_backend.account.application.dto.AccountOverviewResponse.TransferIssue;
+import com.jexis.jexis_backend.account.application.dto.AccountOverviewResponse.WalletBalance;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.transaction.domain.entities.Transaction;
 import com.jexis.jexis_backend.transaction.domain.enums.TransactionDirection;
@@ -53,19 +57,54 @@ class AccountOverviewDatabaseTest {
         transaction(first, CARD_REVERSAL, COMPLETED, 104, NOW);
         transaction(first, INBOUND_TRANSFER, COMPLETED, 105, NOW);
         transaction(first, OUTBOUND_TRANSFER, COMPLETED, -106, NOW);
+        transaction(first, OUTBOUND_TRANSFER, CANCELED, -402, NOW);
+        transaction(first, OUTBOUND_TRANSFER, FAILED, -403, NOW);
+        transaction(first, OUTBOUND_TRANSFER, RETURNED, -404, NOW);
 
         var response = overview.summarize(account.getId(), NOW);
 
         assertThat(response.currency()).isEqualTo("USD");
         assertThat(response.walletCount()).isEqualTo(2);
         assertThat(response.availableBalance()).isEqualTo("9223372036854775827");
+        assertThat(response.walletBalances()).containsExactly(
+                new WalletBalance(first.getId(), first.getName(), Long.toString(Long.MAX_VALUE), "USD"),
+                new WalletBalance(second.getId(), second.getName(), "20", "USD"));
+        assertThat(response.cashFlow()).isEqualTo(new CashFlow("419", "9223372036854776414", "-9223372036854775995"));
         assertThat(response.cardPurchases().total()).isEqualTo("9223372036854776308");
         var days = response.cardPurchases().days();
         assertThat(days).hasSize(30);
         assertThat(days.get(0)).isEqualTo(new PurchaseDay(firstDay.toLocalDate(), "9223372036854776008"));
         assertThat(days.subList(1, 29)).allMatch(day -> day.amount().equals("0"));
         assertThat(days.get(29)).isEqualTo(new PurchaseDay(NOW.toLocalDate(), "300"));
-        assertThat(response.transferIssues()).isEmpty();
+        assertThat(response.pendingTransfers().outgoing().items()).isEmpty();
+    }
+
+    @Test
+    void totalsEveryPendingTransferByDirectionAndPreviewsTheNewestThree() {
+        var account = account();
+        var wallet = wallet(account, 0, false);
+        var outside = wallet(account(), 0, false);
+        var inbound = transaction(wallet, INBOUND_TRANSFER, PROCESSING, 100, NOW);
+        transaction(wallet, OUTBOUND_TRANSFER, PROCESSING, -57, NOW.minusDays(42));
+        var third = transaction(wallet, OUTBOUND_TRANSFER, PROCESSING, -34, NOW.minusDays(2));
+        var second = transaction(wallet, OUTBOUND_TRANSFER, PROCESSING, -20, NOW.minusDays(1));
+        var newest = transaction(wallet, OUTBOUND_TRANSFER, PROCESSING, Long.MIN_VALUE, NOW);
+        var expectedArrival = NOW.plusDays(2);
+        entities.find(Transaction.class, newest).setExpectedArrivalDate(expectedArrival);
+        transaction(wallet, OUTBOUND_TRANSFER, COMPLETED, -77, NOW);
+        transaction(wallet, OUTBOUND_TRANSFER, RETURNED, -64, NOW);
+        transaction(wallet, CARD_AUTHORIZATION, PROCESSING, -12, NOW);
+        transaction(outside, OUTBOUND_TRANSFER, PROCESSING, -81, NOW);
+
+        var pending = overview.summarize(account.getId(), NOW).pendingTransfers();
+
+        assertThat(pending.incoming()).isEqualTo(new PendingTransferGroup(1, "100", List.of(
+                new PendingTransfer(inbound, "Test Bank", "1234", "100", "usd", null))));
+        assertThat(pending.outgoing().count()).isEqualTo(4);
+        assertThat(pending.outgoing().amount()).isEqualTo("9223372036854775919");
+        assertThat(pending.outgoing().items()).extracting(PendingTransfer::id).containsExactly(newest, second, third);
+        assertThat(pending.outgoing().items().get(0)).isEqualTo(
+                new PendingTransfer(newest, "Test Bank", "1234", "9223372036854775808", "usd", expectedArrival.toLocalDate()));
     }
 
     @Test
@@ -105,6 +144,10 @@ class AccountOverviewDatabaseTest {
         var result = overview.summarize(account().getId(), NOW);
         assertThat(result.walletCount()).isZero();
         assertThat(result.availableBalance()).isEqualTo("0");
+        assertThat(result.walletBalances()).isEmpty();
+        assertThat(result.cashFlow()).isEqualTo(new CashFlow("0", "0", "0"));
+        assertThat(result.pendingTransfers().incoming()).isEqualTo(new PendingTransferGroup(0, "0", List.of()));
+        assertThat(result.pendingTransfers().outgoing()).isEqualTo(new PendingTransferGroup(0, "0", List.of()));
         assertThat(result.cardPurchases().days()).hasSize(30).allMatch(day -> day.amount().equals("0"));
         assertThat(result.cardPurchases().total()).isEqualTo("0");
         assertThat(result.transferIssues()).isEmpty();

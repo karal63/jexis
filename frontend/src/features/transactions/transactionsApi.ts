@@ -20,6 +20,7 @@ export interface AccountTransaction {
     wallet: { id: string; name: string; deleted: boolean };
     card: { id: string; last4: string; deleted: boolean } | null;
     createdAt: string;
+    expectedArrivalDate?: string | null;
 }
 
 const accountTransactions = (accountId: string) => `/accounts/${accountId}/transactions`;

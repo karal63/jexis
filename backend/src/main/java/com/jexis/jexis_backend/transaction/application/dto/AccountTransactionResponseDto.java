@@ -5,6 +5,7 @@ import com.jexis.jexis_backend.transaction.domain.enums.PaymentMethod;
 import com.jexis.jexis_backend.transaction.domain.enums.TransactionDirection;
 import com.jexis.jexis_backend.transaction.domain.enums.TransactionStatus;
 import com.jexis.jexis_backend.transaction.domain.enums.TransactionType;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -26,7 +27,8 @@ public record AccountTransactionResponseDto(
         String merchantCountry,
         WalletSummary wallet,
         CardSummary card,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        LocalDate expectedArrivalDate) {
 
     public record WalletSummary(UUID id, String name, boolean deleted) {}
 
@@ -45,6 +47,6 @@ public record AccountTransactionResponseDto(
                 transaction.getMerchantCategory(), transaction.getMerchantCity(), transaction.getMerchantCountry(),
                 new WalletSummary(wallet.getId(), wallet.getName(), Boolean.TRUE.equals(wallet.getIsDeleted())),
                 card == null ? null : new CardSummary(card.getId(), card.getLast4(), Boolean.TRUE.equals(card.getIsDeleted())),
-                transaction.getCreatedAt());
+                transaction.getCreatedAt(), transaction.expectedArrivalDay());
     }
 }

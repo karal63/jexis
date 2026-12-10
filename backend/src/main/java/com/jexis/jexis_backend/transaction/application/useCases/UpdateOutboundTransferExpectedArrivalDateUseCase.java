@@ -1,15 +1,14 @@
 package com.jexis.jexis_backend.transaction.application.useCases;
 
 import com.jexis.jexis_backend.transaction.domain.entities.Transaction;
-    import com.jexis.jexis_backend.transaction.domain.exceptions.TransactionNotFoundException;
+import com.jexis.jexis_backend.transaction.domain.exceptions.TransactionNotFoundException;
 import com.jexis.jexis_backend.transaction.infrastructure.TransactionRepository;
-import com.stripe.model.Event;
 import com.stripe.model.treasury.OutboundTransfer;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.ZoneOffset;
 
 @Service
 public class UpdateOutboundTransferExpectedArrivalDateUseCase {
@@ -27,7 +26,7 @@ public class UpdateOutboundTransferExpectedArrivalDateUseCase {
             transaction.setExpectedArrivalDate(
                     LocalDateTime.ofInstant(
                             Instant.ofEpochSecond(transfer.getExpectedArrivalDate()),
-                            ZoneId.systemDefault()
+                            ZoneOffset.UTC
                     )
             );
             repo.save(transaction);
