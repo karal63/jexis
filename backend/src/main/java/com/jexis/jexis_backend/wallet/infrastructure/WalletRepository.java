@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.wallet.infrastructure;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,6 +14,19 @@ import org.springframework.data.repository.query.Param;
 import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
 
 public interface WalletRepository extends JpaRepository<Wallet, UUID> {
+    interface BalanceSummary {
+        long getWalletCount();
+        BigDecimal getAvailableBalance();
+    }
+
+    @Query("""
+            SELECT count(w) AS walletCount,
+                   coalesce(sum(cast(w.availableBalance AS BigDecimal)), 0) AS availableBalance
+            FROM Wallet w
+            WHERE w.account.id = :accountId AND w.isDeleted = false
+            """)
+    BalanceSummary summarizeAvailableBalance(@Param("accountId") UUID accountId);
+
     long countByAccountIdAndIsDeletedFalse(UUID accountId);
 
     List<Wallet> findAllByAccountIdAndIsDeletedFalse(UUID accountId);

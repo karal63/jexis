@@ -1,6 +1,9 @@
 import type { TranslationKey } from "./en";
 
-export const pl: Record<TranslationKey, string> = {
+export const pl: Record<
+    TranslationKey | "overview.walletCount_few" | "overview.walletCount_many",
+    string
+> = {
     "meta.title": "Jexis — Finanse firmy w lepszej równowadze",
     "language.label": "Język",
     "language.en": "English",
@@ -135,6 +138,21 @@ export const pl: Record<TranslationKey, string> = {
     "accounts.next": "Następna",
     "accounts.page": "Strona {{page}} z {{total}}",
     "accounts.overview": "Przegląd",
+    "overview.availableBalance": "Dostępne saldo",
+    "overview.walletCount": "{{count}} portfela",
+    "overview.walletCount_one": "{{count}} portfel",
+    "overview.walletCount_few": "{{count}} portfele",
+    "overview.walletCount_many": "{{count}} portfeli",
+    "overview.viewWallets": "Zobacz portfele",
+    "overview.needsAttention": "Wymaga uwagi",
+    "overview.cardPurchases": "Zakupy kartą",
+    "overview.purchasePeriod": "Ostatnie 30 dni · UTC",
+    "overview.noPurchases": "Brak zrealizowanych zakupów kartą w tym okresie.",
+    "overview.recentTransactions": "Ostatnie transakcje",
+    "overview.viewTransactions": "Zobacz wszystkie transakcje",
+    "overview.loadingSummary": "Wczytywanie podsumowania konta…",
+    "overview.summary": "Podsumowanie konta",
+    "overview.loadingTransactions": "Wczytywanie ostatnich transakcji…",
     "accounts.home": "Strona główna",
     "accounts.upgrade": "Ulepsz plan",
     "accounts.switchAccount": "Zmień konto",

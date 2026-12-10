@@ -65,6 +65,237 @@ function mount(path = "/app/accounts") {
     );
 }
 
+describe("account overview dashboard", () => {
+    const activeSummary = {
+        availableBalance: "9007199254740993",
+        currency: "USD",
+        walletCount: 2,
+        cardPurchases: {
+            total: "1234",
+            days: [
+                { date: "2026-12-09", amount: "1234" },
+                { date: "2026-12-10", amount: "0" },
+            ],
+        },
+        transferIssues: [
+            {
+                id: "returned",
+                bankName: "Example Bank",
+                bankAccountLast4: "1234",
+                amount: "-1250",
+                currency: "usd",
+                status: "RETURNED",
+            },
+        ],
+    };
+    const emptySummary = {
+        ...activeSummary,
+        availableBalance: "0",
+        walletCount: 0,
+        cardPurchases: { total: "0", days: [] },
+        transferIssues: [],
+    };
+    const purchase = {
+        id: "purchase",
+        type: "CARD_TRANSACTION",
+        amount: "-1234",
+        currency: "usd",
+        status: "COMPLETED",
+        direction: "DEBIT",
+        merchantName: "Coffee House",
+        wallet: { id: "operations", name: "Operations", deleted: false },
+        card: null,
+        createdAt: "2026-12-09T15:00:00",
+    };
+    const page = (items: unknown[]) => ({
+        items,
+        page: 1,
+        pageSize: 5,
+        totalItems: items.length,
+        totalPages: 1,
+    });
+
+    function mockAccountApis(
+        respond: (url: URL) => Response | Promise<Response> | undefined,
+        permissions = ["account.wallets.view", "account.wallets.manage"],
+        onboarding = { status: "COMPLETED", externalAccountRequired: false },
+    ) {
+        return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            const url = new URL((input as Request).url);
+            const path = url.pathname;
+            if (path.endsWith("/permissions")) return json(permissions);
+            if (path.endsWith("/onboarding")) return json(onboarding);
+            if (path.endsWith("/accounts/me")) return json(page(accounts));
+            const account = accounts.find(({ id }) => path.endsWith(`/accounts/${id}`));
+            return account ? json(account) : ((await respond(url)) ?? json({}, 404));
+        });
+    }
+
+    beforeEach(() => i18n.changeLanguage("en"));
+
+    it("links scoped activity and exposes localized chart values to keyboard users", async () => {
+        const requests = mockAccountApis((url) => {
+            if (url.pathname.endsWith("/overview")) return json(activeSummary);
+            if (url.pathname.endsWith("/transactions")) return json(page([purchase]));
+            if (url.pathname.endsWith("/transactions/purchase")) return json(purchase);
+        });
+        mount("/app/accounts/account-1");
+
+        const balance = await screen.findByRole("region", { name: "Available balance" });
+        expect(within(balance).getByText(/USD\s90,071,992,547,409\.93/)).toBeInTheDocument();
+        expect(within(balance).getByRole("link", { name: "View wallets" })).toHaveAttribute(
+            "href",
+            "/app/accounts/account-1/wallets",
+        );
+        const attention = screen.getByRole("region", { name: "Needs attention" });
+        expect(
+            within(attention).getByRole("link", { name: /Example Bank.*Returned/ }),
+        ).toHaveAttribute("href", "/app/accounts/account-1/transactions/returned");
+        const latest = screen.getByRole("region", { name: "Recent transactions" });
+        const row = await within(latest).findByRole("link", {
+            name: /Coffee House.*Operations.*-\$12\.34.*Completed/,
+        });
+        expect(row).toHaveAttribute("href", "/app/accounts/account-1/transactions/purchase");
+        expect(within(latest).getByRole("link", { name: "View all transactions" })).toHaveAttribute(
+            "href",
+            "/app/accounts/account-1/transactions",
+        );
+        expect(
+            requests.mock.calls.some(([request]) => {
+                const url = new URL((request as Request).url);
+                return (
+                    url.pathname.endsWith("/transactions") &&
+                    url.searchParams.get("pageSize") === "5" &&
+                    url.searchParams.get("sortDirection") === "desc"
+                );
+            }),
+        ).toBe(true);
+
+        const chart = screen.getByRole("region", { name: "Card purchases" });
+        const latestDay = within(chart).getByRole("button", { name: "Dec 10, $0.00" });
+        latestDay.focus();
+        const browser = userEvent.setup();
+        await browser.keyboard("{ArrowLeft}");
+        expect(within(chart).getByRole("button", { name: "Dec 9, $12.34" })).toHaveFocus();
+        await i18n.changeLanguage("pl");
+        const polishBalance = await screen.findByRole("region", { name: "Dostępne saldo" });
+        expect(within(polishBalance).getByText("2 portfele")).toBeInTheDocument();
+        expect(
+            within(polishBalance).getByText(/90\s071\s992\s547\s409,93\sUSD/),
+        ).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /9 gru, 12,34/ })).toHaveFocus();
+        await i18n.changeLanguage("en");
+        await browser.click(row);
+        expect(await screen.findByRole("heading", { name: "Coffee House" })).toBeInTheDocument();
+    });
+
+    it("retries summary and recent transactions separately and creates the first wallet", async () => {
+        let summaries = 0;
+        let activity = 0;
+        let summaryAvailable = false;
+        let activityAvailable = false;
+        let walletCreated = false;
+        mockAccountApis((url) => {
+            if (url.pathname.endsWith("/overview")) {
+                summaries += 1;
+                if (!summaryAvailable) return json({}, 500);
+                return json({ ...emptySummary, walletCount: walletCreated ? 1 : 0 });
+            }
+            if (url.pathname.endsWith("/transactions")) {
+                activity += 1;
+                return activityAvailable ? json(page([])) : json({}, 500);
+            }
+            if (url.pathname.endsWith("/wallets/create-treasury-account")) {
+                walletCreated = true;
+                return json({ id: "operations", name: "Operations" });
+            }
+        });
+        mount("/app/accounts/account-1");
+        const browser = userEvent.setup();
+        const latest = await screen.findByRole("region", { name: "Recent transactions" });
+        await within(latest).findByRole("button", { name: "Try again" });
+        const summary = await screen.findByRole("region", { name: "Account summary" });
+        const activityBeforeRetry = activity;
+        summaryAvailable = true;
+        await browser.click(within(summary).getByRole("button", { name: "Try again" }));
+        expect(await screen.findByText("0 wallets")).toBeInTheDocument();
+        expect(screen.getByText("No completed card purchases in this period.")).toBeInTheDocument();
+        expect(screen.queryByRole("heading", { name: "Needs attention" })).not.toBeInTheDocument();
+        expect(activity).toBe(activityBeforeRetry);
+        const summariesBeforeActivityRetry = summaries;
+        activityAvailable = true;
+        await browser.click(within(latest).getByRole("button", { name: "Try again" }));
+        expect(await within(latest).findByText("No transactions yet.")).toBeInTheDocument();
+        expect(summaries).toBe(summariesBeforeActivityRetry);
+
+        await browser.click(screen.getByRole("button", { name: "Create wallet" }));
+        const modal = screen.getByRole("dialog", { name: "Create wallet" });
+        await browser.type(
+            within(modal).getByRole("textbox", { name: "Wallet name" }),
+            "Operations",
+        );
+        await browser.click(within(modal).getByRole("button", { name: "Create wallet" }));
+        expect(await screen.findByText("1 wallet")).toBeInTheDocument();
+    });
+
+    it.each([
+        { permissions: [], onboarding: { status: "COMPLETED", externalAccountRequired: false } },
+        {
+            permissions: ["account.wallets.view"],
+            onboarding: { status: "PENDING_VERIFICATION", externalAccountRequired: false },
+        },
+    ])(
+        "keeps financial queries behind permissions and completed setup",
+        async ({ permissions, onboarding }) => {
+            const requests = mockAccountApis(() => undefined, permissions, onboarding);
+            mount("/app/accounts/account-1");
+            expect(
+                await screen.findByRole("heading", { name: "North Studio" }),
+            ).toBeInTheDocument();
+            expect(
+                screen.queryByRole("heading", { name: "Available balance" }),
+            ).not.toBeInTheDocument();
+            expect(
+                requests.mock.calls.some(([request]) =>
+                    /\/(overview|transactions)(\?|$)/.test((request as Request).url),
+                ),
+            ).toBe(false);
+        },
+    );
+
+    it("replaces both sections when switching accounts while the next account loads", async () => {
+        let finishSummary!: (response: Response) => void;
+        let finishActivity!: (response: Response) => void;
+        const nextSummary = new Promise<Response>((resolve) => {
+            finishSummary = resolve;
+        });
+        const nextActivity = new Promise<Response>((resolve) => {
+            finishActivity = resolve;
+        });
+        mockAccountApis((url) => {
+            if (url.pathname.endsWith("/account-1/overview")) return json(activeSummary);
+            if (url.pathname.endsWith("/account-1/transactions")) return json(page([purchase]));
+            if (url.pathname.endsWith("/account-2/overview")) return nextSummary;
+            if (url.pathname.endsWith("/account-2/transactions")) return nextActivity;
+        });
+        mount("/app/accounts/account-1");
+        const browser = userEvent.setup();
+        expect(await screen.findByText("2 wallets")).toBeInTheDocument();
+        expect(await screen.findByText("Coffee House")).toBeInTheDocument();
+        await browser.click(screen.getByRole("button", { name: "Switch account" }));
+        await browser.click(await screen.findByRole("link", { name: /West Works/ }));
+        expect(await screen.findByRole("heading", { name: "West Works" })).toBeInTheDocument();
+        expect(await screen.findByText("Loading account summary…")).toBeInTheDocument();
+        expect(screen.getByText("Loading recent transactions…")).toBeInTheDocument();
+        expect(screen.queryByText("2 wallets")).not.toBeInTheDocument();
+        expect(screen.queryByText("Coffee House")).not.toBeInTheDocument();
+        finishSummary(json(emptySummary));
+        finishActivity(json(page([])));
+        expect(await screen.findByText("0 wallets")).toBeInTheDocument();
+        expect(await screen.findByText("No transactions yet.")).toBeInTheDocument();
+    });
+});
+
 describe("app entry", () => {
     beforeEach(() => localStorage.removeItem("lastVisitedAccount:user-1"));
 
