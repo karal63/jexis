@@ -2,6 +2,8 @@
 
 `POST /wallets/{id}/create-outbound-transfer` now requires an `Idempotency-Key` header containing a UUID. Missing or malformed keys are rejected before a transfer is sent.
 
+The `description` field is optional. Leave it omitted on retries when it was omitted from the original request.
+
 Generate this UUID once when the user confirms a new transfer. Persist it with that transfer's request body and reuse it after timeouts, network errors, or application restarts. A genuinely new transfer needs a new UUID. Do not generate a new key in a retry interceptor or after an uncertain error.
 
 The backend commits a command before calling Stripe. It stores the amount, currency, description, destination, and Stripe account identifiers, and uses the command ID as Stripe's idempotency key. Concurrent requests for the same wallet/key share a command, protected by an account lock and a database uniqueness constraint. Stripe receives the same parameters and key on retries, including when its earlier response was lost.

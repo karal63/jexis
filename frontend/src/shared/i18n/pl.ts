@@ -200,7 +200,7 @@ export const pl: Record<TranslationKey, string> = {
     "wallets.withdraw.invalidAmount":
         "Podaj kwotę większą od zera z maksymalnie dwoma miejscami po przecinku.",
     "wallets.withdraw.insufficient": "Kwota przekracza dostępne saldo.",
-    "wallets.withdraw.note": "Opis",
+    "wallets.withdraw.note": "Opis (opcjonalnie)",
     "wallets.withdraw.confirm": "Potwierdź wypłatę",
     "wallets.withdraw.pending":
         "Nie udało się potwierdzić wypłaty. Ponów próbę, aby sprawdzić lub dokończyć to samo zlecenie.",

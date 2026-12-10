@@ -16,7 +16,6 @@ public record CreateOutboundTransferDto(
         @Pattern(regexp = "[A-Za-z]{3}", message = "Currency must be a three-letter code")
         String currency,
 
-        @NotNull(message = "Description is temporarily required")
         @Size(max = 255)
         String description,
 

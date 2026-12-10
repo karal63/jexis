@@ -195,7 +195,7 @@ export const en = {
     "wallets.withdraw.available": "Available balance {{balance}}",
     "wallets.withdraw.invalidAmount": "Enter a positive amount with up to two decimal places.",
     "wallets.withdraw.insufficient": "The amount exceeds the available balance.",
-    "wallets.withdraw.note": "Description",
+    "wallets.withdraw.note": "Description (optional)",
     "wallets.withdraw.confirm": "Confirm withdrawal",
     "wallets.withdraw.pending":
         "This withdrawal could not be confirmed. Retry to check or complete the same request.",

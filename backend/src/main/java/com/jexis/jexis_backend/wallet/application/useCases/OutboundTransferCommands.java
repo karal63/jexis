@@ -8,6 +8,7 @@ import com.jexis.jexis_backend.wallet.domain.entities.*;
 import com.jexis.jexis_backend.wallet.infrastructure.OutboundTransferCommandRepository;
 import java.time.Instant;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -29,7 +30,7 @@ public class OutboundTransferCommands {
             var command = existing.get();
             if (!command.getAmount().equals(body.amount())
                     || !command.getCurrency().equalsIgnoreCase(body.currency())
-                    || !command.getDescription().equals(body.description())
+                    || !Objects.equals(command.getDescription(), body.description())
                     || !command.getExternalAccountId().equals(body.externalAccountId())) {
                 throw new ResourceLimitException(409, "IDEMPOTENCY_KEY_REUSED",
                         "This key was already used with different transfer details");

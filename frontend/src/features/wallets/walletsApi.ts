@@ -26,7 +26,7 @@ export interface Withdrawal {
     externalAccountId: string;
     amount: number;
     currency: string;
-    description: string;
+    description?: string;
 }
 
 const accountWallets = (accountId: string) => `/accounts/${accountId}/wallets`;

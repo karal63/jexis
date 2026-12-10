@@ -6,6 +6,9 @@ import java.time.Instant;
 import java.time.Duration;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.jexis.jexis_backend.account.application.useCases.LockAccountUseCase;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.account.domain.exception.ResourceLimitException;
@@ -43,14 +46,18 @@ class OutboundTransferRetryTest {
         when(repo.findById(any())).thenAnswer(i -> Optional.of(saved));
     }
 
-    @Test void lostResponseRetriesSameCommandAndCompletedRequestNeverSendsAgain() {
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "Test")
+    void lostResponseRetriesSameCommandAndCompletedRequestNeverSendsAgain(String description) {
+        var transfer = new CreateOutboundTransferDto(500L, "usd", description, destinationId);
         when(stripe.execute(anyString(), anyString(), anyString(), any(), anyString()))
                 .thenThrow(new RuntimeException("Response lost")).thenReturn("obt_1");
-        assertThrows(RuntimeException.class, () -> service.execute(walletId, body, key));
+        assertThrows(RuntimeException.class, () -> service.execute(walletId, transfer, key));
         UUID commandId = saved.getId();
-        service.execute(walletId, body, key);
-        service.execute(walletId, body, key);
-        verify(stripe, times(2)).execute("acct_1", "fa_1", "pm_1", body, "outbound-transfer-" + commandId);
+        service.execute(walletId, transfer, key);
+        service.execute(walletId, transfer, key);
+        verify(stripe, times(2)).execute("acct_1", "fa_1", "pm_1", transfer, "outbound-transfer-" + commandId);
         verify(repo, times(1)).save(any());
         assertEquals("obt_1", saved.getStripeTransferId());
     }

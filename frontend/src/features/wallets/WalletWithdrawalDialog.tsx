@@ -20,7 +20,7 @@ const withdrawalSchema = z.object({
     externalAccountId: z.string().min(1),
     amount: z.number().int().positive(),
     currency: z.string().length(3),
-    description: z.string().max(255),
+    description: z.string().max(255).optional(),
 });
 
 function readWithdrawal(storageKey: string): Withdrawal | null {
@@ -87,8 +87,7 @@ export function WalletWithdrawalDialog({
                 !bankAccounts.isError &&
                 eligibleBanks.some((bank) => bank.id === destination) &&
                 cents > 0 &&
-                !balanceExceeded &&
-                description.trim()),
+                !balanceExceeded),
     );
 
     function bankLabel(bank: PayoutBankAccount) {
@@ -117,7 +116,7 @@ export function WalletWithdrawalDialog({
                     externalAccountId: destination,
                     amount: cents,
                     currency: wallet.currency,
-                    description: description.trim(),
+                    description: description.trim() || undefined,
                 };
                 if (!stored) localStorage.setItem(storageKey, JSON.stringify(saved));
 
@@ -180,7 +179,11 @@ export function WalletWithdrawalDialog({
                             )}
                         </p>
                         <p>{pendingBank ? bankLabel(pendingBank) : t("wallets.withdraw.bank")}</p>
-                        <p className="break-words text-muted-foreground">{pending.description}</p>
+                        {pending.description && (
+                            <p className="break-words text-muted-foreground">
+                                {pending.description}
+                            </p>
+                        )}
                     </div>
                 ) : (
                     <>
@@ -266,7 +269,6 @@ export function WalletWithdrawalDialog({
                                 onChange={(event) => setDescription(event.target.value)}
                                 maxLength={255}
                                 disabled={busy}
-                                required
                             />
                         </label>
                     </>

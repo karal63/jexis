@@ -195,7 +195,7 @@ describe("account wallets", () => {
         expect(name).toHaveValue("Operations");
     });
 
-    it("retries an uncertain withdrawal with the original request after reopening the form", async () => {
+    it.each(["Reserve", ""])("retries a withdrawal with description %j", async (description) => {
         const user = userEvent.setup();
         const requests: { body: unknown; key: string | null }[] = [];
         mount(directory + "/w1", manage, async (request, url) => {
@@ -243,7 +243,8 @@ describe("account wallets", () => {
         await user.selectOptions(destination, "usd-bank");
         const amount = dialog.getByRole("textbox", { name: "Amount (USD)" });
         await user.type(amount, "124.00");
-        await user.type(dialog.getByRole("textbox", { name: "Description" }), "Reserve");
+        const note = dialog.getByRole("textbox", { name: "Description (optional)" });
+        if (description) await user.type(note, description);
         expect(dialog.getByRole("button", { name: "Confirm withdrawal" })).toBeDisabled();
         await user.clear(amount);
         await user.type(amount, "12,50");
@@ -265,7 +266,7 @@ describe("account wallets", () => {
                     externalAccountId: "usd-bank",
                     amount: 1250,
                     currency: "USD",
-                    description: "Reserve",
+                    ...(description ? { description } : {}),
                 },
             },
             requests[0],
