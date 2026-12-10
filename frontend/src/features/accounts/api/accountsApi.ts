@@ -5,6 +5,7 @@ import type {
     AccountOnboarding,
     AccountPage,
     AccountPermission,
+    LinkedBankAccount,
 } from "../model/account.types";
 
 export const accountsApi = baseApi.injectEndpoints({
@@ -41,6 +42,10 @@ export const accountsApi = baseApi.injectEndpoints({
                 params: { manage },
             }),
         }),
+        accountLinkedBankAccounts: builder.query<LinkedBankAccount[], string>({
+            query: (id) => ({ url: `/accounts/${id}/linked-bank-accounts`, cache: "no-store" }),
+            keepUnusedDataFor: 0,
+        }),
         payoutBankSetup: builder.mutation<{ clientSecret: string; name: string }, string>({
             query: (id) => ({ url: `/accounts/${id}/payout-bank-setup`, method: "POST" }),
         }),
@@ -74,6 +79,7 @@ export const {
     useAccountOnboardingQuery,
     useCreateOnboardingLinkMutation,
     useBankAccountSessionMutation,
+    useAccountLinkedBankAccountsQuery,
     usePayoutBankSetupMutation,
     useCompletePayoutBankSetupMutation,
     useDeleteAccountMutation,

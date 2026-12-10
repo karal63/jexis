@@ -8,9 +8,9 @@ import { Dialog } from "@/shared/ui/dialog";
 import { listFieldClass } from "@/shared/ui/server-list";
 import { formatWalletBalance } from "./walletBalance";
 import {
-    useLinkedBankAccountsQuery,
+    usePayoutBankAccountsQuery,
     useWithdrawFromWalletMutation,
-    type LinkedBankAccount,
+    type PayoutBankAccount,
     type Wallet,
     type Withdrawal,
 } from "./walletsApi";
@@ -68,7 +68,7 @@ export function WalletWithdrawalDialog({
     const [description, setDescription] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
-    const bankAccounts = useLinkedBankAccountsQuery(accountId, {
+    const bankAccounts = usePayoutBankAccountsQuery(accountId, {
         refetchOnMountOrArgChange: true,
         refetchOnFocus: true,
     });
@@ -91,7 +91,7 @@ export function WalletWithdrawalDialog({
                 description.trim()),
     );
 
-    function bankLabel(bank: LinkedBankAccount) {
+    function bankLabel(bank: PayoutBankAccount) {
         return `${bank.bankName || t("wallets.withdraw.bank")} •••• ${bank.last4}`;
     }
 

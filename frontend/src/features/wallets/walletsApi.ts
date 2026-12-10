@@ -12,12 +12,13 @@ export interface Wallet {
 
 export type WalletKey = { accountId: string; walletId: string };
 
-export interface LinkedBankAccount {
+export interface PayoutBankAccount {
     id: string;
     bankName: string | null;
     last4: string;
     currency: string;
     country: string;
+    isDefault: boolean;
 }
 
 export interface Withdrawal {
@@ -67,13 +68,13 @@ const walletsApi = baseApi.injectEndpoints({
             }),
             invalidatesTags: (_result, error, { accountId }) => (error ? [] : tags(accountId)),
         }),
-        linkedBankAccounts: builder.query<LinkedBankAccount[], string>({
+        payoutBankAccounts: builder.query<PayoutBankAccount[], string>({
             query: (accountId) => ({
                 url: `/accounts/${accountId}/external-accounts`,
                 params: { current: "true", pageSize: 100 },
                 cache: "no-store",
             }),
-            transformResponse: (result: ListPage<LinkedBankAccount>) => result.items,
+            transformResponse: (result: ListPage<PayoutBankAccount>) => result.items,
             keepUnusedDataFor: 0,
         }),
         withdrawFromWallet: builder.mutation<void, WalletKey & Withdrawal>({
@@ -96,6 +97,6 @@ export const {
     useCreateWalletMutation,
     useRenameWalletMutation,
     useCloseWalletMutation,
-    useLinkedBankAccountsQuery,
+    usePayoutBankAccountsQuery,
     useWithdrawFromWalletMutation,
 } = walletsApi;

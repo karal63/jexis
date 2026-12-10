@@ -1,6 +1,7 @@
 package com.jexis.jexis_backend.account.presentation;
 
 import com.jexis.jexis_backend.account.application.useCases.CreateBankAccountSessionUseCase;
+import com.jexis.jexis_backend.account.application.useCases.GetLinkedBankAccountsUseCase;
 import com.jexis.jexis_backend.account.application.useCases.LinkPayoutBankUseCase;
 import com.stripe.exception.StripeException;
 import lombok.RequiredArgsConstructor;
@@ -8,6 +9,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -22,7 +25,16 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class PayoutBankController {
     private final CreateBankAccountSessionUseCase createBankAccountSessionUseCase;
+    private final GetLinkedBankAccountsUseCase getLinkedBankAccountsUseCase;
     private final LinkPayoutBankUseCase linkPayoutBankUseCase;
+
+    @GetMapping("/accounts/{accountId}/linked-bank-accounts")
+    @PreAuthorize("@accountAuthorization.canEdit(authentication.principal.id(), #accountId)")
+    public ResponseEntity<List<GetLinkedBankAccountsUseCase.LinkedBankAccount>> getLinkedBankAccounts(
+            @PathVariable UUID accountId) throws StripeException {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(getLinkedBankAccountsUseCase.execute(accountId));
+    }
 
     @PostMapping("/accounts/{accountId}/bank-account-session")
     @PreAuthorize("@accountAuthorization.canEdit(authentication.principal.id(), #accountId)")

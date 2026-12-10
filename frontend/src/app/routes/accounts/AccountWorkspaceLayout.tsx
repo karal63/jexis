@@ -73,6 +73,8 @@ export default function AccountWorkspaceLayout() {
     const subscriptionPath = `${accountPath}/subscription`;
     const subscriptionOpen = useMatch(subscriptionPath);
     const canManageSubscription = can("account.settings.manage");
+    const bankAccountsPath = `${accountPath}/bank-accounts`;
+    const bankAccountsOpen = useMatch(bankAccountsPath);
     const teamOpen = useMatch(`${accountPath}/members/*`);
     const settingsOpen = useMatch(`${accountPath}/settings`);
     const showWorkspace =
@@ -82,6 +84,7 @@ export default function AccountWorkspaceLayout() {
         transactionsOpen ||
         walletsOpen ||
         cardholdersOpen ||
+        (bankAccountsOpen && canManageSubscription) ||
         subscriptionOpen;
     const subscriptionQuery = useAccountSubscriptionPlanQuery(accountId, {
         skip: !accountId || !showWorkspace || !canManageSubscription,
@@ -159,9 +162,11 @@ export default function AccountWorkspaceLayout() {
                           ? "wallets.title"
                           : cardholdersOpen
                             ? "cardholders.title"
-                            : settingsOpen
-                              ? "settings.title"
-                              : "accounts.home",
+                            : bankAccountsOpen
+                              ? "accounts.navBankAccounts"
+                              : settingsOpen
+                                ? "settings.title"
+                                : "accounts.home",
             )}
             navbarActions={
                 <div className="relative">
@@ -408,7 +413,15 @@ export default function AccountWorkspaceLayout() {
                                       ]
                                     : []),
                                 { label: t("accounts.navPayouts"), icon: Wallet },
-                                { label: t("accounts.navBankAccounts"), icon: Landmark },
+                                ...(canManageSubscription
+                                    ? [
+                                          {
+                                              to: bankAccountsPath,
+                                              label: t("accounts.navBankAccounts"),
+                                              icon: Landmark,
+                                          },
+                                      ]
+                                    : []),
                                 { label: t("accounts.navReports"), icon: ChartNoAxesColumn },
                             ],
                         },

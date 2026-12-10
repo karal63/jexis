@@ -42,3 +42,11 @@ export interface AccountPage {
     totalItems: number;
     totalPages: number;
 }
+
+export interface LinkedBankAccount {
+    id: string;
+    institutionName: string | null;
+    displayName: string | null;
+    last4: string | null;
+    status: string | null;
+}
