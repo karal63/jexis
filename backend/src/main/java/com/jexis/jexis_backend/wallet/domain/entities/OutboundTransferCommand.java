@@ -17,7 +17,7 @@ public class OutboundTransferCommand {
     @Column(nullable = false) private UUID externalAccountId;
     @Column(nullable = false) private Long amount;
     @Column(nullable = false) private String currency;
-    @Column(nullable = false, columnDefinition = "text") private String description;
+    @Column(columnDefinition = "text") private String description;
     @Column(nullable = false) private String stripeAccountId;
     @Column(nullable = false) private String financialAccountId;
     @Column(nullable = false) private String destinationId;

@@ -41,7 +41,7 @@ class OutboundTransferCommandIntegrationTest {
         Wallet wallet = wallets.saveAndFlush(new Wallet("Test", "fa_" + unique, account));
         var destination = new ExternalAccount(account, "pm_1", "Bank", "1234", "US", "usd", true);
         UUID key = UUID.randomUUID();
-        var body = new CreateOutboundTransferDto(100L, "usd", "Test", UUID.randomUUID());
+        var body = new CreateOutboundTransferDto(100L, "usd", null, UUID.randomUUID());
         var executor = Executors.newFixedThreadPool(2);
         var start = new CountDownLatch(1);
         try {
@@ -64,6 +64,7 @@ class OutboundTransferCommandIntegrationTest {
             throw new IllegalStateException("Remote response lost");
         }));
         var stored = repo.findByWalletIdAndRequestKey(wallet.getId(), anotherKey).orElseThrow();
+        assertNull(stored.getDescription());
         commands.complete(stored.getId(), "obt_1");
         assertEquals("obt_1", repo.findById(stored.getId()).orElseThrow().getStripeTransferId());
     }

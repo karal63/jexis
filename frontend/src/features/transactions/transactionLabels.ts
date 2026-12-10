@@ -1,7 +1,7 @@
 import { filterOptions, valueLabel } from "@/features/records/recordFormat";
 import type { Translator } from "@/shared/i18n/en";
 
-const statuses = ["COMPLETED", "FAILED", "CANCELED", "PROCESSING"];
+const statuses = ["COMPLETED", "FAILED", "CANCELED", "PROCESSING", "RETURNED"];
 const types = [
     "INBOUND_TRANSFER",
     "OUTBOUND_TRANSFER",

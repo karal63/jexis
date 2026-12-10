@@ -1328,7 +1328,7 @@ describe("all accounts", () => {
         }
     });
 
-    it("redirects old bank management links to account settings with permission checks", async () => {
+    it("guards the bank accounts page from users without account settings permission", async () => {
         vi.stubEnv("VITE_STRIPE_PUBLISHABLE_KEY", "pk_test_example");
         const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
             if (new URL((input as Request).url).pathname.endsWith("/permissions")) return json([]);
@@ -1341,18 +1341,76 @@ describe("all accounts", () => {
         });
         try {
             mount("/app/accounts/account-1/bank-accounts");
-            expect(
-                await screen.findByRole("heading", { name: "North Studio" }),
-            ).toBeInTheDocument();
-            expect(
-                screen.getByRole("navigation", { name: "Account overview" }),
-            ).toBeInTheDocument();
+            await waitFor(() => {
+                expect(screen.getByRole("heading", { name: "North Studio" })).toBeInTheDocument();
+                expect(
+                    screen.getByRole("navigation", { name: "Account overview" }),
+                ).toBeInTheDocument();
+            });
             expect(fetch).not.toHaveBeenCalledWith(
                 expect.objectContaining({ url: expect.stringContaining("/bank-account-session") }),
+            );
+            expect(fetch).not.toHaveBeenCalledWith(
+                expect.objectContaining({ url: expect.stringContaining("/linked-bank-accounts") }),
             );
         } finally {
             vi.unstubAllEnvs();
         }
+    });
+
+    it("lists connected banks alongside the attached payout banks", async () => {
+        vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            const url = new URL((input as Request).url);
+            if (url.pathname.endsWith("/permissions")) return json(["account.settings.manage"]);
+            if (url.pathname.endsWith("/accounts/account-1")) return json(accounts[0]);
+            if (url.pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
+            if (url.pathname.endsWith("/linked-bank-accounts")) {
+                return json([
+                    {
+                        id: "fca_payout",
+                        institutionName: "StripeBank",
+                        displayName: "Checking",
+                        last4: "1116",
+                        status: "active",
+                    },
+                    {
+                        id: "fca_linked",
+                        institutionName: "StripeBank",
+                        displayName: "Savings",
+                        last4: "6789",
+                        status: "active",
+                    },
+                ]);
+            }
+            if (
+                url.pathname.endsWith("/external-accounts") &&
+                url.searchParams.get("current") === "true"
+            ) {
+                return json({
+                    items: [
+                        {
+                            id: "ba_payout",
+                            bankName: "Stripe Test Bank",
+                            last4: "1116",
+                            currency: "usd",
+                            isDefault: true,
+                        },
+                    ],
+                });
+            }
+            return json({}, 404);
+        });
+        mount("/app/accounts/account-1");
+
+        await userEvent.click(await screen.findByRole("link", { name: "Bank accounts" }));
+        const linked = within(await screen.findByRole("list", { name: "Linked bank accounts" }));
+        expect(linked.getByText("Checking •••• 1116")).toBeInTheDocument();
+        expect(linked.getByText("Savings •••• 6789")).toBeInTheDocument();
+
+        const payout = within(await screen.findByRole("list", { name: "Payout bank accounts" }));
+        expect(payout.getByText("•••• 1116 · USD")).toBeInTheDocument();
+        expect(payout.getByText("Default for payouts")).toBeInTheDocument();
+        expect(payout.queryByText(/6789/)).toBeNull();
     });
 
     it("attaches a confirmed bank before leaving setup", async () => {

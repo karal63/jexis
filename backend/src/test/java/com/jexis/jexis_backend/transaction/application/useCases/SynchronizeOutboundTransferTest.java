@@ -8,6 +8,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import com.jexis.jexis_backend.stripe.application.useCases.GetStripeTransactionUseCase;
 import com.jexis.jexis_backend.transaction.domain.entities.Transaction;
@@ -78,6 +79,24 @@ class SynchronizeOutboundTransferTest {
         service.synchronize("acct_1", transfer, TransactionStatus.PROCESSING);
         service.synchronize("acct_1", transfer, terminal);
         assertEquals(terminal, existing.getStatus());
+        verify(repo, times(3)).save(existing);
+        verify(balances, times(3)).execute("acct_1", "fa_1");
+        verifyNoInteractions(stripe, wallets);
+    }
+
+    @Test
+    void returnOverridesPostedAndIsNotRevertedByAnOlderEvent() {
+        OutboundTransfer transfer = transfer();
+        Transaction existing = new Transaction();
+        existing.setStatus(TransactionStatus.COMPLETED);
+        when(repo.findByStripeObjectId("obt_1")).thenReturn(Optional.of(existing));
+
+        service.synchronize("acct_1", transfer, TransactionStatus.RETURNED);
+        assertEquals(TransactionStatus.RETURNED, existing.getStatus());
+        service.synchronize("acct_1", transfer, TransactionStatus.COMPLETED);
+        service.synchronize("acct_1", transfer, TransactionStatus.RETURNED);
+
+        assertEquals(TransactionStatus.RETURNED, existing.getStatus());
         verify(repo, times(3)).save(existing);
         verify(balances, times(3)).execute("acct_1", "fa_1");
         verifyNoInteractions(stripe, wallets);

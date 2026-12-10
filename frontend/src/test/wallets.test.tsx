@@ -23,7 +23,7 @@ const wallet: Wallet = {
     updatedAt: "2026-02-01T10:00:00",
 };
 
-function page(items: Wallet[], page = 1, totalPages = 1) {
+function page<T>(items: T[], page = 1, totalPages = 1) {
     return Response.json({
         items,
         page,
@@ -36,7 +36,7 @@ function page(items: Wallet[], page = 1, totalPages = 1) {
 function mount(
     path: string,
     permissions: string[],
-    handle: (request: Request, url: URL) => Response | Promise<Response> | undefined,
+    handle: (request: Request, url: URL) => Response | undefined | Promise<Response | undefined>,
 ) {
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const request = input as Request;
@@ -110,6 +110,7 @@ describe("account wallets", () => {
         await screen.findByRole("heading", { name: "Operations" });
         expect(screen.queryByRole("button", { name: "Rename wallet" })).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Close wallet" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Withdraw money" })).not.toBeInTheDocument();
         expect(screen.queryByRole("table", { name: "Cardholders" })).not.toBeInTheDocument();
         await user.click(screen.getByRole("link", { name: "Back to wallets" }));
         expect(await screen.findByRole("searchbox")).toHaveValue("Operations");
@@ -192,6 +193,118 @@ describe("account wallets", () => {
             "Your account has reached its resource limit.",
         );
         expect(name).toHaveValue("Operations");
+    });
+
+    it.each(["Reserve", ""])("retries a withdrawal with description %j", async (description) => {
+        const user = userEvent.setup();
+        const requests: { body: unknown; key: string | null }[] = [];
+        mount(directory + "/w1", manage, async (request, url) => {
+            if (url.pathname === wallets + "/w1") {
+                return Response.json({
+                    ...wallet,
+                    availableBalance: requests.length > 1 ? 11095 : 12345,
+                });
+            }
+            if (url.pathname === account + "/transactions") return page([]);
+            if (url.pathname === account + "/external-accounts") {
+                expect(url.searchParams.get("current")).toBe("true");
+                return page([
+                    {
+                        id: "cad-bank",
+                        bankName: "Canada Bank",
+                        last4: "0101",
+                        country: "CA",
+                        currency: "cad",
+                    },
+                    {
+                        id: "usd-bank",
+                        bankName: "Operations Bank",
+                        last4: "4321",
+                        country: "US",
+                        currency: "usd",
+                    },
+                ]);
+            }
+            if (url.pathname === "/wallets/w1/create-outbound-transfer") {
+                requests.push({
+                    key: request.headers.get("Idempotency-Key"),
+                    body: await request.json(),
+                });
+                if (requests.length === 1) return Response.json({}, { status: 503 });
+                return new Response("Outbound transfer has been created");
+            }
+        });
+
+        await user.click(await screen.findByRole("button", { name: "Withdraw money" }));
+        const dialog = within(screen.getByRole("dialog", { name: "Withdraw money" }));
+        const destination = dialog.getByRole("combobox", { name: "Linked bank account" });
+        await dialog.findByRole("option", { name: /Operations Bank.*4321/ });
+        expect(dialog.queryByRole("option", { name: /Canada Bank/ })).not.toBeInTheDocument();
+        await user.selectOptions(destination, "usd-bank");
+        const amount = dialog.getByRole("textbox", { name: "Amount (USD)" });
+        await user.type(amount, "124.00");
+        const note = dialog.getByRole("textbox", { name: "Description (optional)" });
+        if (description) await user.type(note, description);
+        expect(dialog.getByRole("button", { name: "Confirm withdrawal" })).toBeDisabled();
+        await user.clear(amount);
+        await user.type(amount, "12,50");
+        await user.click(dialog.getByRole("button", { name: "Confirm withdrawal" }));
+
+        await dialog.findByRole("button", { name: "Retry withdrawal" });
+        await user.click(dialog.getByRole("button", { name: "Close" }));
+        await user.click(screen.getByRole("button", { name: "Withdraw money" }));
+        const reopened = within(screen.getByRole("dialog", { name: "Withdraw money" }));
+        expect(reopened.getByText("$12.50")).toBeInTheDocument();
+        await user.click(reopened.getByRole("button", { name: "Retry withdrawal" }));
+
+        expect(await screen.findByText("Withdrawal submitted.")).toBeInTheDocument();
+        expect(await screen.findByText("$110.95")).toBeInTheDocument();
+        expect(requests).toEqual([
+            {
+                key: expect.stringMatching(/^[0-9a-f-]{36}$/i),
+                body: {
+                    externalAccountId: "usd-bank",
+                    amount: 1250,
+                    currency: "USD",
+                    ...(description ? { description } : {}),
+                },
+            },
+            requests[0],
+        ]);
+    });
+
+    it("refreshes the linked bank choices when the withdrawal form is reopened", async () => {
+        const user = userEvent.setup();
+        let last4 = "6789";
+        mount(directory + "/w1", manage, (_request, url) => {
+            if (url.pathname === wallets + "/w1") return Response.json(wallet);
+            if (url.pathname === account + "/transactions") return page([]);
+            if (
+                url.pathname === account + "/external-accounts" &&
+                url.searchParams.get("current") === "true"
+            ) {
+                return page([
+                    {
+                        id: `bank-${last4}`,
+                        bankName: "Stripe Test Bank",
+                        last4,
+                        country: "US",
+                        currency: "usd",
+                    },
+                ]);
+            }
+        });
+
+        await user.click(await screen.findByRole("button", { name: "Withdraw money" }));
+        const initial = within(screen.getByRole("dialog", { name: "Withdraw money" }));
+        await initial.findByRole("option", { name: /6789/ });
+        await user.click(initial.getByRole("button", { name: "Cancel" }));
+
+        last4 = "5559";
+        await user.click(screen.getByRole("button", { name: "Withdraw money" }));
+        const reopened = within(screen.getByRole("dialog", { name: "Withdraw money" }));
+        await reopened.findByRole("option", { name: /5559/ });
+        expect(reopened.queryByRole("option", { name: /6789/ })).not.toBeInTheDocument();
     });
 
     it("formats minor units exactly for safe integer balances", () => {

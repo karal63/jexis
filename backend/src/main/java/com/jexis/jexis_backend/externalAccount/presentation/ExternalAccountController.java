@@ -5,11 +5,16 @@ import com.jexis.jexis_backend.externalAccount.application.dto.ExternalAccountPa
 import com.jexis.jexis_backend.externalAccount.application.dto.ExternalAccountPageAdminResponseDto;
 import com.jexis.jexis_backend.externalAccount.application.dto.ExternalAccountResponseDto;
 import com.jexis.jexis_backend.externalAccount.application.useCases.GetAccountExternalAccountsUseCase;
+import com.jexis.jexis_backend.externalAccount.application.useCases.GetCurrentExternalBanksUseCase;
 import com.jexis.jexis_backend.externalAccount.application.useCases.GetExternalAccountUseCase;
 import com.jexis.jexis_backend.externalAccount.application.useCases.GetExternalAccountsUseCase;
 import com.jexis.jexis_backend.externalAccount.domain.entities.ExternalAccount;
+import com.stripe.exception.StripeException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,6 +30,7 @@ import java.util.UUID;
 public class ExternalAccountController {
     private final GetExternalAccountsUseCase getExternalAccountsUseCase;
     private final GetAccountExternalAccountsUseCase getAccountExternalAccountsUseCase;
+    private final GetCurrentExternalBanksUseCase getCurrentExternalBanksUseCase;
     private final GetExternalAccountUseCase getExternalAccountUseCase;
     private final DtoHelper dtoHelper;
 
@@ -55,6 +61,15 @@ public class ExternalAccountController {
         Page<ExternalAccount> externalAccountsPage = getAccountExternalAccountsUseCase.execute(accountId, page,
                 pageSize, search, isDefault, sortBy, sortDirection);
         return mapToPageResponse(externalAccountsPage, page, pageSize);
+    }
+
+    @GetMapping(value = "/accounts/{accountId}/external-accounts", params = "current=true")
+    @PreAuthorize("@externalAccountAuthorization.canViewAccountExternalAccounts(authentication.principal.id(), #accountId)")
+    public ResponseEntity<ExternalAccountPageResponseDto> getCurrentExternalBanks(
+            @PathVariable UUID accountId) throws StripeException {
+        var banks = new PageImpl<>(getCurrentExternalBanksUseCase.execute(accountId));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(mapToPageResponse(banks, 1, banks.getSize()));
     }
 
     @GetMapping("/external-accounts/{id}")
