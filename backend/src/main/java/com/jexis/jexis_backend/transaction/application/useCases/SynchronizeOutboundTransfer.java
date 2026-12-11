@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -84,7 +84,7 @@ public class SynchronizeOutboundTransfer {
                 transaction.setExpectedArrivalDate(
                         LocalDateTime.ofInstant(
                                 Instant.ofEpochSecond(transfer.getExpectedArrivalDate()),
-                                ZoneId.systemDefault()
+                                ZoneOffset.UTC
                         )
                 );
             }

@@ -10,11 +10,88 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface TransactionRepository extends JpaRepository<Transaction, UUID> {
+    interface DailyCardPurchases {
+        LocalDate getDay();
+        BigDecimal getAmount();
+    }
+
+    interface CashFlowByDirection {
+        TransactionDirection getDirection();
+        BigDecimal getAmount();
+    }
+
+    interface PendingTransferTotal {
+        TransactionType getType();
+        long getCount();
+        BigDecimal getAmount();
+    }
+
+    @Query("""
+            SELECT t.direction AS direction, sum(abs(cast(t.amount AS BigDecimal))) AS amount
+            FROM Transaction t
+            WHERE t.wallet.account.id = :accountId
+              AND t.status = COMPLETED AND t.type <> CARD_AUTHORIZATION
+              AND t.createdAt >= :start AND t.createdAt < :end
+            GROUP BY t.direction
+            """)
+    List<CashFlowByDirection> summarizeCashFlow(
+            @Param("accountId") UUID accountId,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end);
+
+    @Query("""
+            SELECT t.type AS type, count(t) AS count, sum(abs(cast(t.amount AS BigDecimal))) AS amount
+            FROM Transaction t
+            WHERE t.wallet.account.id = :accountId
+              AND t.status = PROCESSING AND t.type IN (INBOUND_TRANSFER, OUTBOUND_TRANSFER)
+            GROUP BY t.type
+            """)
+    List<PendingTransferTotal> summarizePendingTransfers(@Param("accountId") UUID accountId);
+
+    @Query("""
+            SELECT t FROM Transaction t
+            WHERE t.wallet.account.id = :accountId AND t.status = PROCESSING AND t.type = :type
+            ORDER BY t.createdAt DESC, t.id ASC
+            """)
+    List<Transaction> findPendingTransfers(
+            @Param("accountId") UUID accountId,
+            @Param("type") TransactionType type,
+            Pageable pageable);
+
+    @Query("""
+            SELECT cast(t.createdAt AS LocalDate) AS day, sum(abs(cast(t.amount AS BigDecimal))) AS amount
+            FROM Transaction t
+            WHERE t.wallet.account.id = :accountId
+              AND t.type = CARD_TRANSACTION AND t.status = COMPLETED AND t.direction = DEBIT
+              AND t.createdAt >= :start AND t.createdAt < :end
+            GROUP BY cast(t.createdAt AS LocalDate)
+            """)
+    List<DailyCardPurchases> summarizeDailyCardPurchases(
+            @Param("accountId") UUID accountId,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end);
+
+    @Query("""
+            SELECT t FROM Transaction t
+            WHERE t.wallet.account.id = :accountId
+              AND t.type = OUTBOUND_TRANSFER AND t.status IN (FAILED, RETURNED)
+              AND t.createdAt >= :start AND t.createdAt <= :end
+            ORDER BY t.createdAt DESC, t.id ASC
+            """)
+    List<Transaction> findRecentTransferIssues(
+            @Param("accountId") UUID accountId,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end,
+            Pageable pageable);
+
     List<Transaction> findByWalletId(UUID walletId);
     List<Transaction> findByCardId(UUID cardId);
     Optional<Transaction> findByStripeObjectId(String stripeObjectId);

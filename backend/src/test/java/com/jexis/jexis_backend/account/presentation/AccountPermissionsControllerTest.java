@@ -1,6 +1,8 @@
 package com.jexis.jexis_backend.account.presentation;
 
 import com.jexis.jexis_backend.account.application.security.AccountAuthorization;
+import com.jexis.jexis_backend.account.application.dto.AccountOverviewResponse;
+import com.jexis.jexis_backend.account.application.dto.AccountOverviewResponse.PendingTransferGroup;
 import com.jexis.jexis_backend.account.application.useCases.*;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import com.jexis.jexis_backend.authorization.application.useCases.GetCardAuthorizationsUseCase;
@@ -58,6 +60,10 @@ class AccountPermissionsControllerTest {
             return new AccountCardController(getAccountCards, mock(GetCardUseCase.class), authorizations, mock(DtoHelper.class));
         }
         @Bean GetTransactionsUseCase getTransactions() { return mock(GetTransactionsUseCase.class); }
+        @Bean GetAccountOverviewUseCase getOverview() { return mock(GetAccountOverviewUseCase.class); }
+        @Bean AccountOverviewController overview(GetAccountOverviewUseCase getOverview) {
+            return new AccountOverviewController(getOverview);
+        }
         @Bean AccountTransactionController transactions(GetTransactionsUseCase getTransactions) {
             return new AccountTransactionController(getTransactions, mock(GetTransactionUseCase.class));
         }
@@ -76,7 +82,7 @@ class AccountPermissionsControllerTest {
         repository = context.getBean(MemberRepository.class);
         mvc = MockMvcBuilders.standaloneSetup(context.getBean(AccountPermissionsController.class),
                 context.getBean(AccountController.class), context.getBean(AccountCardController.class),
-                context.getBean(AccountTransactionController.class))
+                context.getBean(AccountTransactionController.class), context.getBean(AccountOverviewController.class))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
@@ -111,10 +117,30 @@ class AccountPermissionsControllerTest {
         mvc.perform(get("/accounts/{id}/cards/{cardId}/authorizations", accountId, UUID.randomUUID()))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/accounts/{id}/transactions", accountId)).andExpect(status().isForbidden());
+        mvc.perform(get("/accounts/{id}/overview", accountId)).andExpect(status().isForbidden());
         mvc.perform(get("/accounts/{id}/transactions/{transactionId}", accountId, UUID.randomUUID()))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(context.getBean(GetAccountCardsUseCase.class));
         verifyNoInteractions(context.getBean(GetCardAuthorizationsUseCase.class));
+        verifyNoInteractions(context.getBean(GetAccountOverviewUseCase.class));
+    }
+    @Test void adminCanReadOverviewOnlyForTheirAccount() throws Exception {
+        membership(Role.ADMIN);
+        var getOverview = context.getBean(GetAccountOverviewUseCase.class);
+        var emptyTransfers = new PendingTransferGroup(0, "0", List.of());
+        when(getOverview.execute(accountId)).thenReturn(new AccountOverviewResponse("9007199254740993", "USD", 1,
+                List.of(), new AccountOverviewResponse.CardPurchases("0", List.of()),
+                new AccountOverviewResponse.CashFlow("0", "0", "0"),
+                new AccountOverviewResponse.PendingTransfers(emptyTransfers, emptyTransfers), List.of()));
+        mvc.perform(get("/accounts/{id}/overview", accountId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableBalance").value("9007199254740993"))
+                .andExpect(jsonPath("$.walletCount").value(1))
+                .andExpect(jsonPath("$.pendingTransfers.incoming.amount").value("0"))
+                .andExpect(jsonPath("$.cashFlow.net").value("0"));
+        mvc.perform(get("/accounts/{id}/overview", UUID.randomUUID())).andExpect(status().isForbidden());
+        verify(getOverview).execute(accountId);
+        verifyNoMoreInteractions(getOverview);
     }
     @Test void nonmemberCannotReadPermissions() throws Exception {
         mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isForbidden());
