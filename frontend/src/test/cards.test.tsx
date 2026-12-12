@@ -94,6 +94,56 @@ afterEach(() => {
 });
 
 describe("account cards", () => {
+    it("shows usage, pending spend, resets, and overages for accumulated limits", async () => {
+        const spendingLimits = [
+            { interval: "monthly", amount: 100_000 },
+            { interval: "weekly", amount: 10_000 },
+            { interval: "per_authorization", amount: 25_000 },
+        ];
+        mount(directory + "/c1", (_request, url) => {
+            if (url.pathname === cards + "/c1") return json({ ...card, spendingLimits });
+            if (url.pathname === cards + "/c1/spending-limit-usage") {
+                return json([
+                    {
+                        ...spendingLimits[0],
+                        postedAmount: 52_000,
+                        pendingAmount: 12_000,
+                        resetsAt: "2027-01-01T00:00:00Z",
+                    },
+                    {
+                        ...spendingLimits[1],
+                        postedAmount: 11_000,
+                        pendingAmount: 0,
+                        resetsAt: "2026-12-13T00:00:00Z",
+                    },
+                    {
+                        ...spendingLimits[2],
+                        postedAmount: null,
+                        pendingAmount: null,
+                        resetsAt: null,
+                    },
+                ]);
+            }
+        });
+
+        const limits = within(await screen.findByRole("region", { name: "Spending limits" }));
+        const monthly = await limits.findByRole("progressbar", { name: "Monthly" });
+        expect(monthly).toHaveAttribute("aria-valuenow", "64");
+        expect(monthly).toHaveAttribute("aria-valuetext", "$640.00 of $1,000.00 used");
+        expect(limits.getByText("$360.00 estimated remaining")).toBeInTheDocument();
+        expect(limits.getByText("Includes $120.00 pending")).toBeInTheDocument();
+        expect(limits.getByText(/^Resets Jan 1, 2027.*UTC$/)).toBeInTheDocument();
+        expect(limits.getByRole("progressbar", { name: "Weekly" })).toHaveAttribute(
+            "aria-valuenow",
+            "100",
+        );
+        expect(limits.getByText("$10.00 over the limit")).toBeInTheDocument();
+        expect(limits.getByText("$250.00")).toBeInTheDocument();
+        expect(
+            limits.queryByRole("progressbar", { name: "Per authorization" }),
+        ).not.toBeInTheDocument();
+    });
+
     it.each(["", "/c1", "/c1/transactions", "/c1/authorizations"])(
         "guards the card route %s",
         async (suffix) => {

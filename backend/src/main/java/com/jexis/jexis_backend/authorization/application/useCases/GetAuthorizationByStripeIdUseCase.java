@@ -14,6 +14,7 @@ public class GetAuthorizationByStripeIdUseCase {
     }
 
     public Authorization execute(String stripeId) {
-        return repo.findByStripeAuthorizationId(stripeId).orElseThrow(AuthorizationNotFoundException::new);
+        return repo.findFirstByStripeAuthorizationIdOrderByCreatedAtAscIdAsc(stripeId)
+                .orElseThrow(AuthorizationNotFoundException::new);
     }
 }

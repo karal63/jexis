@@ -17,6 +17,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Map;
 
 @RestController
@@ -73,7 +75,8 @@ public class AuthorizationWebhookController {
                 .getObject().orElseThrow(() -> new IllegalStateException("Unable to deserialize object"));
 
         Authorization authorization = (Authorization) object;
-        
+        Long created = authorization.getCreated();
+
         CreateAuthorizationDto dto = new CreateAuthorizationDto(
                 authorization.getCard().getFinancialAccount(),
                 authorization.getId(),
@@ -82,6 +85,7 @@ public class AuthorizationWebhookController {
                 authorization.getAmount(),
                 authorization.getCurrency(),
                 mapAuthorizationStatus(authorization.getStatus()),
+                created == null ? null : LocalDateTime.ofEpochSecond(created, 0, ZoneOffset.UTC),
                 authorization.getMerchantData().getName(),
                 authorization.getMerchantData().getCategory(),
                 authorization.getMerchantData().getCity(),
@@ -137,7 +141,7 @@ public class AuthorizationWebhookController {
 
         return switch (stripeStatus) {
             case "pending" -> AuthorizationStatus.PENDING;
-            case "closed" -> AuthorizationStatus.CLOSED;
+            case "closed", "expired" -> AuthorizationStatus.CLOSED;
             case "reversed" -> AuthorizationStatus.REVERSED;
             default -> AuthorizationStatus.PENDING;
         };

@@ -12,6 +12,8 @@ import com.stripe.model.StripeObject;
 import com.stripe.model.issuing.Dispute;
 import com.stripe.model.issuing.Transaction;
 import com.stripe.net.Webhook;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
@@ -44,7 +46,7 @@ public class CardWebhookController {
             case "issuing_transaction.created":
                 Transaction transaction = (Transaction) event.getDataObjectDeserializer()
                         .getObject().orElseThrow(() -> new IllegalStateException("Unable to deserialize object"));
-
+                Long created = transaction.getCreated();
 
                 CreateCardTransactionDto dto = new CreateCardTransactionDto(
                         event.getAccount(),
@@ -57,6 +59,7 @@ public class CardWebhookController {
                         transaction.getMerchantCurrency(),
                         TransactionStatus.COMPLETED,
                         TransactionDirection.DEBIT,
+                        created == null ? null : LocalDateTime.ofEpochSecond(created, 0, ZoneOffset.UTC),
                         transaction.getCard(),
                         transaction.getAuthorization(),
                         transaction.getMerchantData().getName(),
