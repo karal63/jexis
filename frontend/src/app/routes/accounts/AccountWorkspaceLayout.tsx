@@ -74,7 +74,7 @@ export default function AccountWorkspaceLayout() {
     const transactionsPath = transactionsDirectory(accountId);
     const transactionsOpen = useMatch(`${transactionsPath}/*`);
     const myTransactionsPath = myTransactionsDirectory(accountId);
-    const myTransactionsOpen = useMatch(myTransactionsPath);
+    const myTransactionsOpen = useMatch(`${myTransactionsPath}/*`);
     const canManageCardholders = can("account.cardholders.manage");
     const cardholdersPath = `${accountPath}/cardholders`;
     const cardholdersOpen = useMatch(`${cardholdersPath}/*`);
@@ -453,6 +453,7 @@ export default function AccountWorkspaceLayout() {
                                     to: myTransactionsPath,
                                     label: t("accounts.navMyTransactions"),
                                     icon: ReceiptText,
+                                    matchChildren: true,
                                 },
                             ],
                         },

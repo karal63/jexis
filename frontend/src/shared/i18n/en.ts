@@ -465,6 +465,7 @@ export const en = {
     "transactions.empty": "No transactions yet.",
     "transactions.mySearch": "Search by merchant or transaction ID",
     "transactions.myEmpty": "No transactions on your cards in this account yet.",
+    "transactions.myAuthorizationsEmpty": "No authorizations on your cards in this account yet.",
     "transactions.expectedArrival": "Expected arrival",
     "transactions.merchantAmount": "Original merchant amount",
     "transactions.bankAccount": "Bank account ending",

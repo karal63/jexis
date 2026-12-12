@@ -112,7 +112,11 @@ export default function Router() {
                                 <Route path="my-cards" element={<MyCardsPage />} />
                                 <Route
                                     path="my-transactions"
-                                    element={<TransactionsPage personal />}
+                                    element={<TransactionsPage personal="transactions" />}
+                                />
+                                <Route
+                                    path="my-transactions/authorizations"
+                                    element={<TransactionsPage personal="authorizations" />}
                                 />
                                 <Route
                                     element={

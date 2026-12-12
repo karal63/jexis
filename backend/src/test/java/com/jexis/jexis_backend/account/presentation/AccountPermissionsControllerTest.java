@@ -6,9 +6,12 @@ import com.jexis.jexis_backend.account.application.dto.AccountOverviewResponse.P
 import com.jexis.jexis_backend.account.application.useCases.*;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import com.jexis.jexis_backend.authorization.application.useCases.GetCardAuthorizationsUseCase;
+import com.jexis.jexis_backend.authorization.application.useCases.GetMemberAuthorizationsUseCase;
+import com.jexis.jexis_backend.authorization.domain.entities.Authorization;
 import com.jexis.jexis_backend.authorization.domain.enums.AuthorizationStatus;
 import com.jexis.jexis_backend.card.application.useCases.GetAccountCardsUseCase;
 import com.jexis.jexis_backend.card.application.useCases.GetCardUseCase;
+import com.jexis.jexis_backend.card.domain.entities.Card;
 import com.jexis.jexis_backend.card.presentation.AccountCardController;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
 import com.jexis.jexis_backend.cardholder.application.security.CardHolderAuthorization;
@@ -26,6 +29,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.*;
 import org.springframework.context.annotation.*;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -60,12 +64,16 @@ class AccountPermissionsControllerTest {
             return new AccountCardController(getAccountCards, mock(GetCardUseCase.class), authorizations, mock(DtoHelper.class));
         }
         @Bean GetTransactionsUseCase getTransactions() { return mock(GetTransactionsUseCase.class); }
+        @Bean GetMemberAuthorizationsUseCase getMemberAuthorizations() {
+            return mock(GetMemberAuthorizationsUseCase.class);
+        }
         @Bean GetAccountOverviewUseCase getOverview() { return mock(GetAccountOverviewUseCase.class); }
         @Bean AccountOverviewController overview(GetAccountOverviewUseCase getOverview) {
             return new AccountOverviewController(getOverview);
         }
-        @Bean AccountTransactionController transactions(GetTransactionsUseCase getTransactions) {
-            return new AccountTransactionController(getTransactions, mock(GetTransactionUseCase.class));
+        @Bean AccountTransactionController transactions(GetTransactionsUseCase getTransactions,
+                GetMemberAuthorizationsUseCase getMemberAuthorizations) {
+            return new AccountTransactionController(getTransactions, mock(GetTransactionUseCase.class), getMemberAuthorizations);
         }
         @Bean AccountController accounts(AccountAuthorization authorization, DeleteAccountUseCase deletion) {
             return new AccountController(null, deletion, null, null, null, null, null,
@@ -218,5 +226,29 @@ class AccountPermissionsControllerTest {
                 .andExpect(jsonPath("$.totalItems").value(0));
         mvc.perform(get(path, accountId, cardId).param("pageSize", "101")).andExpect(status().isBadRequest());
         mvc.perform(get(path, UUID.randomUUID(), cardId)).andExpect(status().isForbidden());
+    }
+
+    @Test void personalAuthorizationsUseTheSignedInMemberAndReturnAMaskedCard() throws Exception {
+        membership(Role.MEMBER);
+        var authorizations = context.getBean(GetMemberAuthorizationsUseCase.class);
+        Card card = mock(Card.class);
+        when(card.getLast4()).thenReturn("4242");
+        var decline = new Authorization("ia_test", null, card, false, 9007199254740993L, "usd",
+                AuthorizationStatus.CLOSED);
+        decline.setId(UUID.randomUUID());
+        when(authorizations.executeForUser(accountId, userId, 1, 20, null, false, null, null, null))
+                .thenReturn(new PageImpl<>(List.of(decline)));
+
+        String path = "/accounts/{id}/my-transactions/authorizations";
+        mvc.perform(get(path, accountId).param("approved", "false").param("userId", UUID.randomUUID().toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.items[0].approved").value(false))
+                .andExpect(jsonPath("$.items[0].amount").value("9007199254740993"))
+                .andExpect(jsonPath("$.items[0].cardLast4").value("4242"))
+                .andExpect(jsonPath("$.items[0].cardId").doesNotExist())
+                .andExpect(jsonPath("$.items[0].walletId").doesNotExist());
+        mvc.perform(get(path, UUID.randomUUID())).andExpect(status().isForbidden());
+        verify(authorizations).executeForUser(accountId, userId, 1, 20, null, false, null, null, null);
+        verifyNoMoreInteractions(authorizations);
     }
 }

@@ -1,6 +1,9 @@
 package com.jexis.jexis_backend.transaction.presentation;
 
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
+import com.jexis.jexis_backend.authorization.application.dto.PersonalAuthorizationResponseDto;
+import com.jexis.jexis_backend.authorization.application.useCases.GetMemberAuthorizationsUseCase;
+import com.jexis.jexis_backend.authorization.domain.enums.AuthorizationStatus;
 import com.jexis.jexis_backend.common.web.error.ErrorResponse;
 import com.jexis.jexis_backend.transaction.application.dto.AccountTransactionResponseDto;
 import com.jexis.jexis_backend.transaction.application.useCases.GetTransactionUseCase;
@@ -34,9 +37,13 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 public class AccountTransactionController {
     private final GetTransactionsUseCase getTransactions;
     private final GetTransactionUseCase getTransaction;
+    private final GetMemberAuthorizationsUseCase getMemberAuthorizations;
 
     public record TransactionPage(List<AccountTransactionResponseDto> items, int page, int pageSize,
                                   long totalItems, int totalPages) {}
+
+    public record PersonalAuthorizationPage(List<PersonalAuthorizationResponseDto> items, int page, int pageSize,
+                                            long totalItems, int totalPages) {}
 
     @GetMapping("/transactions")
     public TransactionPage list(
@@ -71,6 +78,24 @@ public class AccountTransactionController {
         var result = getTransactions.executeForUser(accountId, user.id(), page, pageSize, search, type, status,
                 direction, sortBy, sortDirection);
         return toPage(result, page, pageSize);
+    }
+
+    @GetMapping("/my-transactions/authorizations")
+    @PreAuthorize("@accountAuthorization.canView(authentication.principal.id(), #accountId)")
+    public PersonalAuthorizationPage listMyAuthorizations(
+            @PathVariable UUID accountId,
+            @AuthenticationPrincipal AuthUser user,
+            @RequestParam(defaultValue = "1") @Min(1) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int pageSize,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Boolean approved,
+            @RequestParam(required = false) AuthorizationStatus status,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDirection) {
+        var result = getMemberAuthorizations.executeForUser(accountId, user.id(), page, pageSize,
+                search, approved, status, sortBy, sortDirection);
+        return new PersonalAuthorizationPage(result.getContent().stream().map(PersonalAuthorizationResponseDto::from).toList(),
+                page, pageSize, result.getTotalElements(), result.getTotalPages());
     }
 
     @GetMapping("/transactions/{transactionId}")

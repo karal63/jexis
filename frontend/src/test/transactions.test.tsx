@@ -12,6 +12,7 @@ const account = "/accounts/acme";
 const transactions = `${account}/transactions`;
 const directory = `/app${transactions}`;
 const myTransactions = `${account}/my-transactions`;
+const myAuthorizations = `${myTransactions}/authorizations`;
 const row: AccountTransaction = {
     id: "transaction-1",
     amount: "-9007199254740993",
@@ -39,6 +40,7 @@ function mount(
 ) {
     const listRequests: URL[] = [];
     const personalRequests: URL[] = [];
+    const authorizationRequests: URL[] = [];
     const cardRequests: URL[] = [];
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const url = new URL((input as Request).url);
@@ -75,6 +77,27 @@ function mount(
                 totalItems: 1,
             });
         }
+        if (url.pathname === myAuthorizations) {
+            authorizationRequests.push(url);
+            return Response.json({
+                items: [
+                    {
+                        id: "authorization-1",
+                        merchantName: "Bookshop",
+                        cardLast4: "6789",
+                        amount: "2500",
+                        currency: "usd",
+                        status: "CLOSED",
+                        approved: false,
+                        createdAt: row.createdAt,
+                    },
+                ],
+                page: 1,
+                pageSize: 20,
+                totalPages: 1,
+                totalItems: 1,
+            });
+        }
         if (url.pathname === `${transactions}/${row.id}`) return Response.json(row);
         return Response.json({}, { status: 404 });
     });
@@ -99,7 +122,7 @@ function mount(
             </MemoryRouter>
         </Provider>,
     );
-    return { fetch, listRequests, cardRequests, personalRequests };
+    return { fetch, listRequests, cardRequests, personalRequests, authorizationRequests };
 }
 
 describe("my transactions", () => {
@@ -131,6 +154,40 @@ describe("my transactions", () => {
         await user.click(screen.getByRole("link", { name: "Back to My transactions" }));
         expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue("COMPLETED");
         expect(personalRequests.at(-1)?.searchParams.get("status")).toBe("COMPLETED");
+    });
+
+    it("opens the Authorizations tab as a member and filters by approval", async () => {
+        const user = userEvent.setup();
+        const { authorizationRequests, listRequests } = mount(`/app${myTransactions}`, []);
+        const tabs = within(await screen.findByRole("navigation", { name: "My transactions" }));
+        expect(tabs.getByRole("link", { name: "Transactions" })).toHaveAttribute(
+            "aria-current",
+            "page",
+        );
+        expect(authorizationRequests).toEqual([]);
+        await user.click(tabs.getByRole("link", { name: "Authorizations" }));
+
+        const table = within(await screen.findByRole("table", { name: "Authorizations" }));
+        expect(await table.findByText("Bookshop")).toBeVisible();
+        expect(table.getByText("•••• 6789")).toBeVisible();
+        expect(table.getByText("Declined")).toBeVisible();
+        expect(tabs.getByRole("link", { name: "Authorizations" })).toHaveAttribute(
+            "aria-current",
+            "page",
+        );
+        expect(screen.getByRole("link", { name: "My transactions" })).toHaveAttribute(
+            "aria-current",
+            "page",
+        );
+        await user.selectOptions(screen.getByRole("combobox", { name: "Approval" }), "false");
+        await waitFor(() => {
+            expect(authorizationRequests.at(-1)?.searchParams.get("approved")).toBe("false");
+        });
+        expect(listRequests).toEqual([]);
+
+        await user.click(tabs.getByRole("link", { name: "Transactions" }));
+        expect(await screen.findByRole("table", { name: "My transactions" })).toBeVisible();
+        expect(screen.queryByRole("table", { name: "Authorizations" })).not.toBeInTheDocument();
     });
 });
 

@@ -477,6 +477,8 @@ export const pl: Record<
     "transactions.empty": "Brak transakcji.",
     "transactions.mySearch": "Szukaj według sprzedawcy lub identyfikatora transakcji",
     "transactions.myEmpty": "Nie ma jeszcze transakcji na Twoich kartach na tym koncie.",
+    "transactions.myAuthorizationsEmpty":
+        "Nie ma jeszcze autoryzacji na Twoich kartach na tym koncie.",
     "transactions.expectedArrival": "Przewidywana data wpływu",
     "transactions.merchantAmount": "Oryginalna kwota u sprzedawcy",
     "transactions.bankAccount": "Końcówka numeru konta bankowego",
