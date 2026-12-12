@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.Map;
 
 @RestController
@@ -89,7 +90,8 @@ public class AuthorizationWebhookController {
                 authorization.getMerchantData().getName(),
                 authorization.getMerchantData().getCategory(),
                 authorization.getMerchantData().getCity(),
-                authorization.getMerchantData().getCountry()
+                authorization.getMerchantData().getCountry(),
+                declineReason(authorization)
         );
 
         createAuthorizationUseCase.execute(dto);
@@ -127,11 +129,25 @@ public class AuthorizationWebhookController {
                 authorization.getMerchantData().getName(),
                 authorization.getMerchantData().getCategory(),
                 authorization.getMerchantData().getCity(),
-                authorization.getMerchantData().getCountry()
+                authorization.getMerchantData().getCountry(),
+                declineReason(authorization)
         );
 
         updateAuthorizationUseCase.execute(dto);
         logger.info("STRIPE", "Issuing authorization updated");
+    }
+
+    private String declineReason(Authorization authorization) {
+        if (!Boolean.FALSE.equals(authorization.getApproved()) || authorization.getRequestHistory() == null) {
+            return null;
+        }
+        return authorization.getRequestHistory().stream()
+                .filter(request -> Boolean.FALSE.equals(request.getApproved()))
+                .filter(request -> request.getReason() != null && !request.getReason().isBlank())
+                .max(Comparator.comparing(Authorization.RequestHistory::getCreated,
+                        Comparator.nullsFirst(Comparator.naturalOrder())))
+                .map(Authorization.RequestHistory::getReason)
+                .orElse(null);
     }
 
     private AuthorizationStatus mapAuthorizationStatus(String stripeStatus) {

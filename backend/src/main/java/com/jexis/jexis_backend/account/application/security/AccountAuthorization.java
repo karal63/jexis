@@ -23,11 +23,18 @@ public class AccountAuthorization {
     }
 
     public boolean canCreate(UUID userId, UUID accountId) {
-        return hasRoleUseCase.execute(userId, accountId, Role.OWNER)
-                || hasRoleUseCase.execute(userId, accountId, Role.ADMIN);
+        return hasManagementRole(userId, accountId);
     }
 
     public boolean canEdit(UUID userId, UUID accountId) {
+        return hasManagementRole(userId, accountId);
+    }
+
+    public boolean canViewAuthorizations(UUID userId, UUID accountId) {
+        return hasManagementRole(userId, accountId);
+    }
+
+    private boolean hasManagementRole(UUID userId, UUID accountId) {
         return hasRoleUseCase.execute(userId, accountId, Role.OWNER)
                 || hasRoleUseCase.execute(userId, accountId, Role.ADMIN);
     }

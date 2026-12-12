@@ -38,6 +38,8 @@ export interface Transaction extends Payment {
 }
 export interface Authorization extends Payment<number | string> {
     cardLast4?: string;
+    cardholderName?: string | null;
+    declineReason?: string | null;
     approved: boolean | null;
     merchantName: string | null;
     merchantCategory: string | null;

@@ -33,6 +33,10 @@ public class Authorization {
     @Column()
     private Boolean approved = false;
 
+    @Getter
+    @Setter
+    private String declineReason;
+
     @Column(nullable = false)
     private Long amount;
 
