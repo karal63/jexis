@@ -4,10 +4,12 @@ import { TransactionsTable } from "@/features/transactions/TransactionsTable";
 import { useAccountWalletQuery } from "@/features/wallets/walletsApi";
 import { useI18n } from "@/shared/i18n/useI18n";
 
-export default function TransactionsPage() {
+export default function TransactionsPage({ personal = false }: { personal?: boolean }) {
     const { accountId = "" } = useParams();
     const { search } = useLocation();
-    const walletId = new URLSearchParams(search).get("walletId") || undefined;
+    const walletId = personal
+        ? undefined
+        : new URLSearchParams(search).get("walletId") || undefined;
     const { t } = useI18n();
     const directory = transactionsDirectory(accountId);
     const { currentData: wallet } = useAccountWalletQuery(
@@ -18,7 +20,7 @@ export default function TransactionsPage() {
     return (
         <section className="space-y-5">
             <h1 className="font-display text-2xl font-bold tracking-tight">
-                {t("accounts.navTransactions")}
+                {t(personal ? "accounts.navMyTransactions" : "accounts.navTransactions")}
             </h1>
             {walletId && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
@@ -40,7 +42,7 @@ export default function TransactionsPage() {
                     </Link>
                 </div>
             )}
-            <TransactionsTable accountId={accountId} walletId={walletId} />
+            <TransactionsTable accountId={accountId} walletId={walletId} personal={personal} />
         </section>
     );
 }

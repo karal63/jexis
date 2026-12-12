@@ -4,7 +4,11 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { useAccountPermissions } from "@/features/accounts";
 import { cardsDirectory } from "@/features/cards/cardLabels";
 import { useRecordFormat } from "@/features/records/recordFormat";
-import { transactionsDirectory, transactionTitle } from "@/features/transactions/transactionLabels";
+import {
+    myTransactionsDirectory,
+    transactionsDirectory,
+    transactionTitle,
+} from "@/features/transactions/transactionLabels";
 import {
     useAccountTransactionQuery,
     type AccountTransaction,
@@ -81,6 +85,10 @@ export default function TransactionDetailsPage() {
     const { accountId = "", transactionId = "" } = useParams();
     const { t } = useI18n();
     const { state } = useLocation();
+    const fromMyTransactions = state?.fromMyTransactions === true;
+    const directory = fromMyTransactions
+        ? myTransactionsDirectory(accountId)
+        : transactionsDirectory(accountId);
     const walletReturn =
         typeof state?.walletReturn?.walletId === "string" ? state.walletReturn : undefined;
     const directorySearch =
@@ -106,13 +114,19 @@ export default function TransactionDetailsPage() {
                               pathname: `/app/accounts/${accountId}/wallets/${encodeURIComponent(walletReturn.walletId)}`,
                               search: walletReturn.search,
                           }
-                        : `${transactionsDirectory(accountId)}${directorySearch}`
+                        : `${directory}${directorySearch}`
                 }
                 state={walletReturn?.state}
                 className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
             >
                 <ArrowLeft size={16} aria-hidden="true" />
-                {t(walletReturn ? "wallets.backToWallet" : "transactions.back")}
+                {t(
+                    walletReturn
+                        ? "wallets.backToWallet"
+                        : fromMyTransactions
+                          ? "transactions.backToMyTransactions"
+                          : "transactions.back",
+                )}
             </Link>
             {apiError ? (
                 <div className="flex flex-wrap items-center gap-3">

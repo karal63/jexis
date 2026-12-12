@@ -527,9 +527,8 @@ describe("account cards", () => {
             expect(myCardsLink).toBeVisible();
             if (member) {
                 await user.click(myCardsLink);
-                expect(await screen.findByRole("table", { name: "My cards" })).toHaveTextContent(
-                    "•••• 4242",
-                );
+                const table = within(await screen.findByRole("table", { name: "My cards" }));
+                expect(await table.findByText("•••• 4242")).toBeVisible();
                 expect(
                     screen.queryByRole("link", { name: "Card ending in 4242" }),
                 ).not.toBeInTheDocument();

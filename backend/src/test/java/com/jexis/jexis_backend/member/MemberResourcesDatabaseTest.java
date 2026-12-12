@@ -171,6 +171,20 @@ class MemberResourcesDatabaseTest {
                 .extracting(Card::getId).containsExactly(otherCompany.getId());
     }
 
+    @Test void personalTransactionsOnlyIncludeActivityOnAssignedCardsInTheRequestedAccount() {
+        UUID userId = member.getUser().getId();
+        var ownActivity = accountTransactions.executeForUser(account.getId(), userId, 2, 2, null,
+                null, null, null, "amount", "asc");
+        assertThat(ownActivity.getTotalElements()).isEqualTo(3);
+        assertThat(ownActivity.getContent()).extracting(Transaction::getAmount).containsExactly(300L);
+        assertThat(accountTransactions.executeForUser(otherCompany.getTreasuryAccount().getAccount().getId(),
+                userId, 1, 20, null, null, null, null, null, null))
+                .extracting(Transaction::getAmount).containsExactly(500L);
+        assertThat(accountTransactions.executeForUser(account.getId(), userId, 1, 20, " BETA ",
+                TransactionType.CARD_TRANSACTION, TransactionStatus.COMPLETED, TransactionDirection.DEBIT, null, null))
+                .extracting(Transaction::getAmount).containsExactly(200L);
+    }
+
     @Test void listsOnlyAuthorizationsForTheSelectedCardWithFiltersAndPagination() {
         UUID accountId = account.getId();
         UUID cardId = first.getId();

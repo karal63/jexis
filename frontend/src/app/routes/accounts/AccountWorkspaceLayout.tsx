@@ -12,6 +12,7 @@ import {
     Landmark,
     LayoutDashboard,
     LogOut,
+    ReceiptText,
     Settings,
     SunMoon,
     UserRound,
@@ -34,7 +35,10 @@ import { myCardsDirectory } from "@/features/cards/cardLabels";
 import { roleLabel } from "@/features/members/memberRoles";
 import { useAccountSubscriptionPlanQuery } from "@/features/subscriptions/subscriptionsApi";
 import { setTheme, type Theme } from "@/features/theme/store/themeSlice";
-import { transactionsDirectory } from "@/features/transactions/transactionLabels";
+import {
+    myTransactionsDirectory,
+    transactionsDirectory,
+} from "@/features/transactions/transactionLabels";
 import { getApiError } from "@/shared/api/apiError";
 import { sessionEnded } from "@/shared/api/sessionEvents";
 import { useI18n } from "@/shared/i18n/useI18n";
@@ -69,6 +73,8 @@ export default function AccountWorkspaceLayout() {
     const canViewWallets = can("account.wallets.view");
     const transactionsPath = transactionsDirectory(accountId);
     const transactionsOpen = useMatch(`${transactionsPath}/*`);
+    const myTransactionsPath = myTransactionsDirectory(accountId);
+    const myTransactionsOpen = useMatch(myTransactionsPath);
     const canManageCardholders = can("account.cardholders.manage");
     const cardholdersPath = `${accountPath}/cardholders`;
     const cardholdersOpen = useMatch(`${cardholdersPath}/*`);
@@ -86,6 +92,7 @@ export default function AccountWorkspaceLayout() {
         teamOpen ||
         cardsOpen ||
         myCardsOpen ||
+        myTransactionsOpen ||
         transactionsOpen ||
         walletsOpen ||
         cardholdersOpen ||
@@ -173,7 +180,9 @@ export default function AccountWorkspaceLayout() {
                                 ? "settings.title"
                                 : myCardsOpen
                                   ? "accounts.navMyCards"
-                                  : "accounts.home",
+                                  : myTransactionsOpen
+                                    ? "accounts.navMyTransactions"
+                                    : "accounts.home",
             )}
             navbarActions={
                 <div className="relative">
@@ -439,6 +448,11 @@ export default function AccountWorkspaceLayout() {
                                     to: myCardsPath,
                                     label: t("accounts.navMyCards"),
                                     icon: IdCard,
+                                },
+                                {
+                                    to: myTransactionsPath,
+                                    label: t("accounts.navMyTransactions"),
+                                    icon: ReceiptText,
                                 },
                             ],
                         },

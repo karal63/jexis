@@ -11,6 +11,7 @@ import type { AccountTransaction } from "@/features/transactions/transactionsApi
 const account = "/accounts/acme";
 const transactions = `${account}/transactions`;
 const directory = `/app${transactions}`;
+const myTransactions = `${account}/my-transactions`;
 const row: AccountTransaction = {
     id: "transaction-1",
     amount: "-9007199254740993",
@@ -37,6 +38,7 @@ function mount(
     permissions = ["account.wallets.view", "account.cards.manage", "account.cardholders.manage"],
 ) {
     const listRequests: URL[] = [];
+    const personalRequests: URL[] = [];
     const cardRequests: URL[] = [];
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const url = new URL((input as Request).url);
@@ -63,8 +65,8 @@ function mount(
                 totalItems: 0,
             });
         }
-        if (url.pathname === transactions) {
-            listRequests.push(url);
+        if (url.pathname === transactions || url.pathname === myTransactions) {
+            (url.pathname === myTransactions ? personalRequests : listRequests).push(url);
             return Response.json({
                 items: [row],
                 page: 1,
@@ -97,8 +99,40 @@ function mount(
             </MemoryRouter>
         </Provider>,
     );
-    return { fetch, listRequests, cardRequests };
+    return { fetch, listRequests, cardRequests, personalRequests };
 }
+
+describe("my transactions", () => {
+    it("lets a member view and filter their own card activity from Personal", async () => {
+        const user = userEvent.setup();
+        const { listRequests, personalRequests } = mount(`/app${account}`, []);
+        const personal = within(await screen.findByRole("list", { name: "Personal" }));
+        await user.click(personal.getByRole("link", { name: "My transactions" }));
+        const table = within(await screen.findByRole("table", { name: "My transactions" }));
+        expect(await table.findByText("•••• 4242")).toBeVisible();
+        expect(table.getByText(row.merchantName!)).toBeVisible();
+        expect(table.queryByRole("link", { name: row.merchantName! })).not.toBeInTheDocument();
+        const typeFilter = within(screen.getByRole("combobox", { name: "Type" }));
+        expect(typeFilter.queryByRole("option", { name: /transfer/i })).not.toBeInTheDocument();
+
+        await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "COMPLETED");
+        await waitFor(() => {
+            expect(personalRequests.at(-1)?.searchParams.get("status")).toBe("COMPLETED");
+        });
+        expect(listRequests).toEqual([]);
+    });
+
+    it("lets account managers open an existing details page and return to their filtered list", async () => {
+        const user = userEvent.setup();
+        const { personalRequests } = mount(`/app${myTransactions}?status=COMPLETED`);
+        const table = within(await screen.findByRole("table", { name: "My transactions" }));
+        await user.click(await table.findByRole("link", { name: row.merchantName! }));
+        await screen.findByRole("heading", { name: row.merchantName! });
+        await user.click(screen.getByRole("link", { name: "Back to My transactions" }));
+        expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue("COMPLETED");
+        expect(personalRequests.at(-1)?.searchParams.get("status")).toBe("COMPLETED");
+    });
+});
 
 describe("account transactions", () => {
     it("scopes both wallet tabs and restores the transaction tab and its filters", async () => {

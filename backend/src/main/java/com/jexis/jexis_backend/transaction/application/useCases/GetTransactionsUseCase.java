@@ -41,9 +41,19 @@ public class GetTransactionsUseCase {
     public Page<Transaction> executeForAccount(UUID accountId, UUID walletId, int page, int pageSize, String search,
                                                TransactionType type, TransactionStatus status, TransactionDirection direction,
                                                String sortBy, String sortDirection) {
-        Sort sort = buildSort(sortBy, sortDirection).and(Sort.by("id"));
-        Pageable pageable = PageRequest.of(page - 1, pageSize, sort);
+        Pageable pageable = accountPage(page, pageSize, sortBy, sortDirection);
         return repo.findAccountTransactionsWithFilters(pageable, accountId, walletId, normalize(search), type, status, direction);
+    }
+
+    public Page<Transaction> executeForUser(UUID accountId, UUID userId, int page, int pageSize, String search,
+                                            TransactionType type, TransactionStatus status, TransactionDirection direction,
+                                            String sortBy, String sortDirection) {
+        Pageable pageable = accountPage(page, pageSize, sortBy, sortDirection);
+        return repo.findMemberTransactionsWithFilters(pageable, accountId, userId, normalize(search), type, status, direction);
+    }
+
+    private Pageable accountPage(int page, int pageSize, String sortBy, String sortDirection) {
+        return PageRequest.of(page - 1, pageSize, buildSort(sortBy, sortDirection).and(Sort.by("id")));
     }
 
     private Sort buildSort(String sortBy, String sortDirection) {

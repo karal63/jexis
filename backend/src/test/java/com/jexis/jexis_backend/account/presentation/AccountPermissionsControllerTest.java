@@ -186,6 +186,23 @@ class AccountPermissionsControllerTest {
         mvc.perform(get("/accounts/{id}/transactions", UUID.randomUUID())).andExpect(status().isForbidden());
     }
 
+    @Test void memberCanListTheirCardTransactionsForAnAccessibleAccount() throws Exception {
+        membership(Role.MEMBER);
+        var transactions = context.getBean(GetTransactionsUseCase.class);
+        when(transactions.executeForUser(accountId, userId, 2, 20, "shop", null, null, null, null, null))
+                .thenReturn(Page.empty());
+
+        mvc.perform(get("/accounts/{id}/my-transactions", accountId)
+                        .param("page", "2").param("search", "shop").param("userId", UUID.randomUUID().toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.page").value(2))
+                .andExpect(jsonPath("$.items").isEmpty());
+        mvc.perform(get("/accounts/{id}/my-transactions", accountId).param("pageSize", "101"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/accounts/{id}/my-transactions", UUID.randomUUID())).andExpect(status().isForbidden());
+        verify(transactions).executeForUser(accountId, userId, 2, 20, "shop", null, null, null, null, null);
+        verifyNoMoreInteractions(transactions);
+    }
+
     @Test void adminCanListAuthorizationsForAnAccountCard() throws Exception {
         membership(Role.ADMIN);
         UUID cardId = UUID.randomUUID();
