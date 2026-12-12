@@ -160,6 +160,19 @@ class AccountPermissionsControllerTest {
                 .andExpect(status().isBadRequest());
         mvc.perform(get("/accounts/{id}/cards", UUID.randomUUID())).andExpect(status().isForbidden());
     }
+    @Test void memberCanListOnlyTheirAssignedCardsForAnAccessibleAccount() throws Exception {
+        membership(Role.MEMBER);
+        var cards = context.getBean(GetAccountCardsUseCase.class);
+        when(cards.executeForUser(accountId, userId, 1, 20, null, null, null)).thenReturn(Page.empty());
+
+        mvc.perform(get("/accounts/{id}/my-cards", accountId).param("userId", UUID.randomUUID().toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+        mvc.perform(get("/accounts/{id}/my-cards", accountId).param("pageSize", "101"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/accounts/{id}/my-cards", UUID.randomUUID())).andExpect(status().isForbidden());
+        verify(cards).executeForUser(accountId, userId, 1, 20, null, null, null);
+        verifyNoMoreInteractions(cards);
+    }
     @Test void adminCanListTransactionsForTheirAccount() throws Exception {
         membership(Role.ADMIN);
         UUID walletId = UUID.randomUUID();

@@ -22,6 +22,12 @@ public class GetAccountCardsUseCase {
                 sortDirection);
     }
 
+    public Page<Card> executeForUser(UUID accountId, UUID userId, int page, int pageSize,
+            String search, String sortBy, String sortDirection) {
+        return execute(accountId, userId, null, null, page, pageSize, search, null, null, null,
+                sortBy, sortDirection);
+    }
+
     Page<Card> execute(UUID accountId, UUID userId, UUID walletId, UUID cardholderId, int page, int pageSize,
             String search, CardStatus status, String brand, String type, String sortBy, String sortDirection) {
         Sort.Direction direction = sortDirection == null || sortDirection.isBlank()

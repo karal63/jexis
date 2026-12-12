@@ -162,6 +162,15 @@ class MemberResourcesDatabaseTest {
                 .isInstanceOf(CardNotFoundException.class);
     }
 
+    @Test void assignedCardDirectoryScopesCardsToTheUserAndAccount() {
+        UUID userId = member.getUser().getId();
+        assertThat(accountCards.executeForUser(account.getId(), userId, 1, 20, null, null, null))
+                .extracting(Card::getId).containsExactlyInAnyOrder(first.getId(), second.getId());
+        assertThat(accountCards.executeForUser(otherCompany.getTreasuryAccount().getAccount().getId(),
+                userId, 1, 20, null, null, null))
+                .extracting(Card::getId).containsExactly(otherCompany.getId());
+    }
+
     @Test void listsOnlyAuthorizationsForTheSelectedCardWithFiltersAndPagination() {
         UUID accountId = account.getId();
         UUID cardId = first.getId();

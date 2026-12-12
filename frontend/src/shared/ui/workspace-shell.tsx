@@ -95,7 +95,7 @@ export function WorkspaceSidebar({
                                 {label}
                             </p>
                         )}
-                        <ul className="grid grid-cols-1 gap-1">
+                        <ul aria-label={label} className="grid grid-cols-1 gap-1">
                             {links.map(({ to, label, icon: Icon, matchChildren }) => (
                                 <li key={label}>
                                     {to ? (
