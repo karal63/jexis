@@ -35,11 +35,15 @@ public class AccountAuthorization {
     }
 
     private boolean hasManagementRole(UUID userId, UUID accountId) {
-        return hasRoleUseCase.execute(userId, accountId, Role.OWNER)
+        return isOwner(userId, accountId)
                 || hasRoleUseCase.execute(userId, accountId, Role.ADMIN);
     }
 
     public boolean canDelete(UUID userId, UUID accountId) {
+        return isOwner(userId, accountId);
+    }
+
+    public boolean isOwner(UUID userId, UUID accountId) {
         return hasRoleUseCase.execute(userId, accountId, Role.OWNER);
     }
 }

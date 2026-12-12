@@ -1,5 +1,6 @@
 export type AccountPermission =
     | "account.settings.manage"
+    | "account.subscription.manage"
     | "account.onboarding.manage"
     | "account.delete"
     | "account.members.manage"

@@ -125,8 +125,8 @@ export const en = {
     "accounts.bankAccountConnect": "Connect bank account",
     "accounts.bankAccountUnavailable": "Bank account setup is currently unavailable.",
     "accounts.bankAccountLoadError": "Could not load bank account setup. Please try again.",
-    "accounts.externalAccountContactAdmin":
-        "Ask an account admin to add a bank account for payouts.",
+    "accounts.externalAccountContactOwner":
+        "Ask the account owner to add a bank account for payouts.",
     "accounts.onboardingRestricted":
         "Stripe has restricted this account. Contact support for help.",
     "accounts.openNamed": "Open {{name}}",

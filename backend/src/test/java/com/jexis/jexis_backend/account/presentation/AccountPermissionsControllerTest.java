@@ -4,6 +4,7 @@ import com.jexis.jexis_backend.account.application.security.AccountAuthorization
 import com.jexis.jexis_backend.account.application.dto.AccountOverviewResponse;
 import com.jexis.jexis_backend.account.application.dto.AccountOverviewResponse.PendingTransferGroup;
 import com.jexis.jexis_backend.account.application.useCases.*;
+import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import com.jexis.jexis_backend.authorization.application.useCases.GetAccountAuthorizationsUseCase;
 import com.jexis.jexis_backend.authorization.application.useCases.GetCardAuthorizationsUseCase;
@@ -19,6 +20,12 @@ import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
 import com.jexis.jexis_backend.cardholder.application.security.CardHolderAuthorization;
 import com.jexis.jexis_backend.cardholder.domain.entities.CardHolder;
 import com.jexis.jexis_backend.common.web.error.GlobalExceptionHandler;
+import com.jexis.jexis_backend.externalAccount.application.security.ExternalAccountAuthorization;
+import com.jexis.jexis_backend.externalAccount.application.useCases.GetAccountExternalAccountsUseCase;
+import com.jexis.jexis_backend.externalAccount.application.useCases.GetCurrentExternalBanksUseCase;
+import com.jexis.jexis_backend.externalAccount.application.useCases.GetExternalAccountUseCase;
+import com.jexis.jexis_backend.externalAccount.domain.entities.ExternalAccount;
+import com.jexis.jexis_backend.externalAccount.presentation.ExternalAccountController;
 import com.jexis.jexis_backend.member.application.useCases.*;
 import com.jexis.jexis_backend.member.application.security.MemberAuthorization;
 import com.jexis.jexis_backend.member.domain.enums.Role;
@@ -27,6 +34,7 @@ import com.jexis.jexis_backend.transaction.application.useCases.GetTransactionUs
 import com.jexis.jexis_backend.transaction.application.useCases.GetTransactionsUseCase;
 import com.jexis.jexis_backend.transaction.presentation.AccountTransactionController;
 import com.jexis.jexis_backend.wallet.application.security.WalletAuthorization;
+import com.stripe.model.AccountLink;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.*;
@@ -41,6 +49,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.test.json.JsonCompareMode;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -89,9 +98,30 @@ class AccountPermissionsControllerTest {
             return new AccountTransactionController(getTransactions, mock(GetTransactionUseCase.class),
                     getMemberAuthorizations, getAccountAuthorizations);
         }
-        @Bean AccountController accounts(AccountAuthorization authorization, DeleteAccountUseCase deletion) {
-            return new AccountController(null, deletion, null, null, null, null, null,
+        @Bean GetUpdateLinkUseCase getUpdateLink() { return mock(GetUpdateLinkUseCase.class); }
+        @Bean AccountController accounts(AccountAuthorization authorization, DeleteAccountUseCase deletion,
+                GetUpdateLinkUseCase getUpdateLink) {
+            return new AccountController(null, deletion, null, null, null, null, getUpdateLink,
                     mock(AccountOnboardingUseCase.class), authorization);
+        }
+        @Bean CreateBankAccountSessionUseCase bankSession() { return mock(CreateBankAccountSessionUseCase.class); }
+        @Bean GetLinkedBankAccountsUseCase linkedBanks() { return mock(GetLinkedBankAccountsUseCase.class); }
+        @Bean LinkPayoutBankUseCase payoutSetup() { return mock(LinkPayoutBankUseCase.class); }
+        @Bean PayoutBankController payoutBanks(CreateBankAccountSessionUseCase bankSession,
+                GetLinkedBankAccountsUseCase linkedBanks, LinkPayoutBankUseCase payoutSetup) {
+            return new PayoutBankController(bankSession, linkedBanks, payoutSetup);
+        }
+        @Bean GetAccountExternalAccountsUseCase storedBanks() { return mock(GetAccountExternalAccountsUseCase.class); }
+        @Bean GetCurrentExternalBanksUseCase currentBanks() { return mock(GetCurrentExternalBanksUseCase.class); }
+        @Bean GetExternalAccountUseCase getExternalAccount() { return mock(GetExternalAccountUseCase.class); }
+        @Bean ExternalAccountAuthorization externalAccountAuthorization(AccountAuthorization authorization,
+                GetExternalAccountUseCase getExternalAccount) {
+            return new ExternalAccountAuthorization(authorization, getExternalAccount, null, null);
+        }
+        @Bean ExternalAccountController externalAccounts(GetAccountExternalAccountsUseCase storedBanks,
+                GetCurrentExternalBanksUseCase currentBanks, GetExternalAccountUseCase getExternalAccount) {
+            return new ExternalAccountController(null, storedBanks, currentBanks, getExternalAccount,
+                    mock(DtoHelper.class));
         }
     }
     AnnotationConfigApplicationContext context;
@@ -104,7 +134,8 @@ class AccountPermissionsControllerTest {
         repository = context.getBean(MemberRepository.class);
         mvc = MockMvcBuilders.standaloneSetup(context.getBean(AccountPermissionsController.class),
                 context.getBean(AccountController.class), context.getBean(AccountCardController.class),
-                context.getBean(AccountTransactionController.class), context.getBean(AccountOverviewController.class))
+                context.getBean(AccountTransactionController.class), context.getBean(AccountOverviewController.class),
+                context.getBean(PayoutBankController.class), context.getBean(ExternalAccountController.class))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
@@ -119,14 +150,66 @@ class AccountPermissionsControllerTest {
     @Test void ownerHasAllPermissions() throws Exception {
         membership(Role.OWNER);
         mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isOk())
-                .andExpect(content().json("[\"account.settings.manage\",\"account.onboarding.manage\",\"account.cards.manage\",\"account.delete\",\"account.members.manage\",\"account.members.roles.edit\",\"account.wallets.view\",\"account.authorizations.view\",\"account.wallets.manage\",\"account.cardholders.manage\"]"));
+                .andExpect(content().json("""
+                        ["account.settings.manage","account.delete","account.subscription.manage",
+                         "account.onboarding.manage","account.cards.manage","account.members.manage",
+                         "account.members.roles.edit","account.wallets.view","account.authorizations.view",
+                         "account.wallets.manage","account.cardholders.manage"]
+                        """, JsonCompareMode.STRICT));
     }
-    @Test void adminCanManageButCannotDelete() throws Exception {
+    @Test void adminCanManageSubscriptionsButHasNoSettingsOrDeletionPermission() throws Exception {
         membership(Role.ADMIN);
         mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isOk())
-                .andExpect(content().json("[\"account.settings.manage\",\"account.onboarding.manage\",\"account.cards.manage\",\"account.members.manage\",\"account.wallets.view\",\"account.authorizations.view\",\"account.cardholders.manage\"]"));
+                .andExpect(content().json("""
+                        ["account.subscription.manage","account.onboarding.manage","account.cards.manage",
+                         "account.members.manage","account.wallets.view","account.authorizations.view",
+                         "account.cardholders.manage"]
+                        """, JsonCompareMode.STRICT));
         mvc.perform(post("/accounts/{id}/delete", accountId)).andExpect(status().isForbidden());
         verifyNoInteractions(context.getBean(DeleteAccountUseCase.class));
+    }
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"ADMIN", "MEMBER"})
+    void nonOwnerCannotAccessSettingsOrBankEndpoints(Role role) throws Exception {
+        membership(role);
+        var account = new Account();
+        account.setId(accountId);
+        var bank = new ExternalAccount();
+        bank.setId(UUID.randomUUID());
+        bank.setAccount(account);
+        when(context.getBean(GetExternalAccountUseCase.class).execute(bank.getId())).thenReturn(bank);
+
+        mvc.perform(get("/accounts/{id}/get-update-link", accountId)).andExpect(status().isForbidden());
+        mvc.perform(get("/accounts/{id}/linked-bank-accounts", accountId)).andExpect(status().isForbidden());
+        mvc.perform(get("/accounts/{id}/external-accounts", accountId)).andExpect(status().isForbidden());
+        mvc.perform(get("/accounts/{id}/external-accounts", accountId).param("current", "true"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/external-accounts/{id}", bank.getId())).andExpect(status().isForbidden());
+        mvc.perform(post("/accounts/{id}/bank-account-session", accountId)).andExpect(status().isForbidden());
+        mvc.perform(post("/accounts/{id}/bank-account-session", accountId).param("manage", "true"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/accounts/{id}/payout-bank-setup", accountId)).andExpect(status().isForbidden());
+        mvc.perform(post("/accounts/{id}/payout-bank-setup/seti_test/complete", accountId))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(context.getBean(GetUpdateLinkUseCase.class), context.getBean(GetLinkedBankAccountsUseCase.class),
+                context.getBean(GetAccountExternalAccountsUseCase.class), context.getBean(GetCurrentExternalBanksUseCase.class),
+                context.getBean(CreateBankAccountSessionUseCase.class), context.getBean(LinkPayoutBankUseCase.class));
+    }
+    @Test void ownerCanOpenSettingsAndViewBanksForTheirAccount() throws Exception {
+        membership(Role.OWNER);
+        var updateLink = new AccountLink();
+        updateLink.setUrl("https://example.com/account-update");
+        when(context.getBean(GetUpdateLinkUseCase.class).execute(accountId)).thenReturn(updateLink);
+        when(context.getBean(CreateBankAccountSessionUseCase.class).execute(accountId, true)).thenReturn("secret");
+
+        mvc.perform(get("/accounts/{id}/get-update-link", accountId)).andExpect(status().isOk());
+        mvc.perform(post("/accounts/{id}/bank-account-session", accountId).param("manage", "true"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.clientSecret").value("secret"));
+        mvc.perform(get("/accounts/{id}/linked-bank-accounts", accountId)).andExpect(status().isOk());
+        mvc.perform(get("/accounts/{id}/external-accounts", accountId).param("current", "true"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/accounts/{id}/linked-bank-accounts", UUID.randomUUID())).andExpect(status().isForbidden());
     }
     @Test void memberHasNoManagementPermissionsAndCannotBypassUi() throws Exception {
         membership(Role.MEMBER);

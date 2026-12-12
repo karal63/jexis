@@ -482,7 +482,7 @@ describe("subscription plans", () => {
             const starter = plan("starter", "Starter", 1900);
             const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
                 const { pathname } = new URL((input as Request).url);
-                if (pathname.endsWith("/permissions")) return json(["account.settings.manage"]);
+                if (pathname.endsWith("/permissions")) return json(["account.subscription.manage"]);
                 if (pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
                 if (pathname.endsWith("/plans")) return json([enterprise, growth, free, starter]);
                 if (pathname.endsWith("/accounts/account-1/active-subscription"))
@@ -557,7 +557,7 @@ describe("subscription plans", () => {
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
             const request = input as Request;
             const { pathname } = new URL(request.url);
-            if (pathname.endsWith("/permissions")) return json(["account.settings.manage"]);
+            if (pathname.endsWith("/permissions")) return json(["account.subscription.manage"]);
             if (pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
             if (pathname.endsWith("/plans")) return json([proPlus, megaPro]);
             if (pathname.endsWith("/subscriptions/checkout") && request.method === "POST") {
@@ -633,7 +633,7 @@ describe("subscription plans", () => {
             vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
                 const request = input as Request;
                 const { pathname } = new URL(request.url);
-                if (pathname.endsWith("/permissions")) return json(["account.settings.manage"]);
+                if (pathname.endsWith("/permissions")) return json(["account.subscription.manage"]);
                 if (pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
                 if (pathname.endsWith("/plans")) return json([growth]);
                 if (pathname.endsWith("/me/payment-methods"))
@@ -697,7 +697,7 @@ describe("subscription plans", () => {
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
             const request = input as Request;
             const { pathname } = new URL(request.url);
-            if (pathname.endsWith("/permissions")) return json(["account.settings.manage"]);
+            if (pathname.endsWith("/permissions")) return json(["account.subscription.manage"]);
             if (pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
             if (pathname.endsWith("/plans")) return json([growth]);
             if (pathname.endsWith("/invoices/pay/past-due-invoice") && request.method === "POST") {
@@ -765,7 +765,7 @@ describe("subscription plans", () => {
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
             const request = input as Request;
             const { pathname } = new URL(request.url);
-            if (pathname.endsWith("/permissions")) return json(["account.settings.manage"]);
+            if (pathname.endsWith("/permissions")) return json(["account.subscription.manage"]);
             if (pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
             if (pathname.endsWith("/plans")) return json([growth]);
             if (pathname.endsWith("/subscriptions/checkout") && request.method === "POST") {
@@ -858,7 +858,7 @@ describe("subscription plans", () => {
         const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
             const request = input as Request;
             const { pathname } = new URL(request.url);
-            if (pathname.endsWith("/permissions")) return json(["account.settings.manage"]);
+            if (pathname.endsWith("/permissions")) return json(["account.subscription.manage"]);
             if (pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
             if (pathname.endsWith("/plans"))
                 return json([
@@ -1225,9 +1225,8 @@ describe("all accounts", () => {
             vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
                 if (new URL((input as Request).url).pathname.endsWith("/permissions"))
                     return json([
-                        "account.settings.manage",
                         "account.onboarding.manage",
-                        ...(canDelete ? ["account.delete"] : []),
+                        ...(canDelete ? ["account.settings.manage", "account.delete"] : []),
                     ]);
                 const { pathname } = new URL((input as Request).url);
                 if (pathname.endsWith("/accounts/account-1")) return json(accounts[0]);
@@ -1241,9 +1240,16 @@ describe("all accounts", () => {
                     : "/app/accounts/account-1",
             );
             await screen.findByRole("heading", {
-                name: externalAccountRequired ? "Add a bank account" : "North Studio",
+                name: externalAccountRequired && canDelete ? "Add a bank account" : "North Studio",
             });
-            expect(screen.queryByRole("button", { name: "Profile menu" })).not.toBeInTheDocument();
+            if (externalAccountRequired && !canDelete) {
+                expect(
+                    screen.getByText("Ask the account owner to add a bank account for payouts."),
+                ).toBeInTheDocument();
+                expect(screen.queryByRole("button", { name: "Connect bank account" })).toBeNull();
+            } else {
+                expect(screen.queryByRole("button", { name: "Profile menu" })).toBeNull();
+            }
             if (canDelete) {
                 expect(screen.getByRole("button", { name: "Delete account" })).toBeEnabled();
             } else {
@@ -1377,7 +1383,7 @@ describe("all accounts", () => {
         const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
             const url = new URL((input as Request).url);
             if (url.pathname.endsWith("/accounts/account-1/permissions"))
-                return json(["account.settings.manage"]);
+                return json(["account.subscription.manage"]);
             if (url.pathname.endsWith("/accounts/account-2/permissions")) return json([]);
             if (url.pathname.endsWith("/accounts/me"))
                 return json({
@@ -1475,7 +1481,11 @@ describe("all accounts", () => {
     it("changes theme from the profile menu and returns from user settings", async () => {
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
             if (new URL((input as Request).url).pathname.endsWith("/permissions"))
-                return json(["account.settings.manage", "account.onboarding.manage"]);
+                return json([
+                    "account.settings.manage",
+                    "account.subscription.manage",
+                    "account.delete",
+                ]);
             const url = new URL((input as Request).url);
             if (url.pathname.endsWith("/accounts/account-1")) return json(accounts[0]);
             if (url.pathname.endsWith("/accounts/account-1/onboarding")) {
@@ -1559,7 +1569,12 @@ describe("all accounts", () => {
         });
         const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
             if (new URL((input as Request).url).pathname.endsWith("/permissions"))
-                return json(["account.settings.manage", "account.onboarding.manage"]);
+                return json([
+                    "account.settings.manage",
+                    "account.subscription.manage",
+                    "account.onboarding.manage",
+                    "account.delete",
+                ]);
             const url = new URL((input as Request).url);
             if (url.pathname.endsWith("/accounts/account-1")) return json(accounts[0]);
             if (url.pathname.endsWith("/onboarding"))

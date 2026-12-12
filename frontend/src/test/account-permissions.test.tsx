@@ -9,7 +9,12 @@ import { sessionReceived } from "@/features/auth/model/sessionSlice";
 import { sessionEnded } from "@/shared/api/sessionEvents";
 import { accountsApi } from "@/features/accounts/api/accountsApi";
 
-const manage = ["account.settings.manage", "account.onboarding.manage"];
+const adminPermissions = [
+    "account.subscription.manage",
+    "account.onboarding.manage",
+    "account.members.manage",
+];
+const ownerPermissions = [...adminPermissions, "account.settings.manage", "account.delete"];
 const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), {
         status,
@@ -133,21 +138,46 @@ describe("account permissions", () => {
         resolve(json([]));
         await screen.findByRole("heading", { name: "Account a" });
     });
-    it.each([false, true])(
-        "shows settings for managers and deletion only for owners (%s)",
-        async (owner) => {
-            mockRequests(() => json([...manage, ...(owner ? ["account.delete"] : [])]));
-            mount("/app/accounts/a/settings");
-            await screen.findByRole("heading", { name: "Settings" });
-            expect(!!screen.queryByRole("button", { name: "Delete account" })).toBe(owner);
+    it.each(["settings", "bank-accounts"])(
+        "redirects account admins away from %s and keeps their subscription access",
+        async (route) => {
+            const fetch = mockRequests(() => json(adminPermissions));
+            mount(`/app/accounts/a/${route}`);
+            await screen.findByRole("heading", { name: "Account a" });
+            expect(screen.getByTestId("location")).toHaveTextContent(/^\/app\/accounts\/a$/);
+            expect(screen.queryByRole("link", { name: "Bank accounts" })).not.toBeInTheDocument();
             await userEvent.click(screen.getByRole("button", { name: "Profile menu" }));
-            expect(screen.getByRole("link", { name: "Account settings" })).toBeInTheDocument();
             const profile = within(screen.getByRole("dialog", { name: "Profile menu" }));
-            expect(profile.getByText(owner ? "Owner" : "Admin")).toBeInTheDocument();
+            expect(profile.getByText("Admin")).toBeInTheDocument();
+            expect(
+                profile.queryByRole("link", { name: "Account settings" }),
+            ).not.toBeInTheDocument();
+            expect(profile.getByRole("link", { name: "Subscription" })).toHaveAttribute(
+                "href",
+                "/app/accounts/a/subscription",
+            );
+            expect(
+                fetch.mock.calls.some(([input]) =>
+                    /\/(bank-account-session|linked-bank-accounts|external-accounts)\b/.test(
+                        (input as Request).url,
+                    ),
+                ),
+            ).toBe(false);
         },
     );
+    it("shows account settings and bank accounts to the owner", async () => {
+        mockRequests(() => json(ownerPermissions));
+        mount("/app/accounts/a/settings");
+        await screen.findByRole("heading", { name: "Settings" });
+        expect(screen.getByRole("button", { name: "Delete account" })).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Bank accounts" })).toBeInTheDocument();
+        await userEvent.click(screen.getByRole("button", { name: "Profile menu" }));
+        const profile = within(screen.getByRole("dialog", { name: "Profile menu" }));
+        expect(profile.getByRole("link", { name: "Account settings" })).toBeInTheDocument();
+        expect(profile.getByText("Owner")).toBeInTheDocument();
+    });
     it("does not reuse permissions when switching accounts", async () => {
-        mockRequests((id) => json(id === "a" ? manage : []));
+        mockRequests((id) => json(id === "a" ? ownerPermissions : adminPermissions));
         mount("/app/accounts/a/settings");
         await screen.findByRole("heading", { name: "Settings" });
         await userEvent.click(screen.getByRole("button", { name: "Visit account B" }));
@@ -155,7 +185,7 @@ describe("account permissions", () => {
         expect(screen.queryByRole("heading", { name: "Settings" })).not.toBeInTheDocument();
     });
     it("waits for fresh permissions on cached account re-entry", async () => {
-        let next: () => Response | Promise<Response> = () => json(manage);
+        let next: () => Response | Promise<Response> = () => json(ownerPermissions);
         const fetch = mockRequests(() => next());
         mount("/app/accounts/a/settings");
         await screen.findByRole("heading", { name: "Settings" });
@@ -179,7 +209,7 @@ describe("account permissions", () => {
         await screen.findByRole("heading", { name: "Account a" });
     });
     it("retains a failed operation's form when revalidation confirms access", async () => {
-        const fetch = mockRequests(() => json([...manage, "account.delete"]));
+        const fetch = mockRequests(() => json(ownerPermissions));
         const store = mount("/app/accounts/a/settings");
         await screen.findByRole("heading", { name: "Settings" });
         await userEvent.click(screen.getByRole("button", { name: "Delete account" }));
@@ -200,11 +230,11 @@ describe("account permissions", () => {
         expect(screen.getByRole("alertdialog")).toBe(dialog);
     });
     it("refreshes permissions after a forbidden operation and redirects when revoked", async () => {
-        let permissions = [...manage, "account.delete"];
+        let permissions = ownerPermissions;
         const fetch = mockRequests(() => json(permissions));
         const store = mount("/app/accounts/a/settings");
         await screen.findByRole("heading", { name: "Settings" });
-        permissions = [];
+        permissions = adminPermissions;
         await store.dispatch(accountsApi.endpoints.deleteAccount.initiate("a"));
         await screen.findByRole("heading", { name: "Account a" });
         expect(
@@ -212,7 +242,7 @@ describe("account permissions", () => {
         ).toHaveLength(2);
     });
     it("revalidates on focus and clears cached permissions on logout", async () => {
-        let permissions = manage;
+        let permissions = ownerPermissions;
         mockRequests(() => json(permissions));
         const store = mount("/app/accounts/a/settings");
 

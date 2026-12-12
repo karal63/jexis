@@ -128,8 +128,8 @@ export const pl: Record<
     "accounts.bankAccountUnavailable": "Konfiguracja konta bankowego jest obecnie niedostępna.",
     "accounts.bankAccountLoadError":
         "Nie udało się wczytać konfiguracji konta bankowego. Spróbuj ponownie.",
-    "accounts.externalAccountContactAdmin":
-        "Poproś administratora o dodanie konta bankowego do wypłat.",
+    "accounts.externalAccountContactOwner":
+        "Poproś właściciela konta o dodanie konta bankowego do wypłat.",
     "accounts.onboardingRestricted":
         "Stripe nałożył ograniczenia na to konto. Skontaktuj się z pomocą techniczną.",
     "accounts.openNamed": "Otwórz {{name}}",

@@ -93,6 +93,12 @@ export default function Router() {
                                 >
                                     <Route path="settings" element={<AccountSettingsPage />} />
                                     <Route path="bank-accounts" element={<BankAccountsPage />} />
+                                </Route>
+                                <Route
+                                    element={
+                                        <RequireAccountPermission permission="account.subscription.manage" />
+                                    }
+                                >
                                     <Route
                                         path="subscription"
                                         element={<SubscriptionPlansPage />}
@@ -173,7 +179,7 @@ export default function Router() {
                             </Route>
                             <Route
                                 element={
-                                    <RequireAccountPermission permission="account.onboarding.manage" />
+                                    <RequireAccountPermission permission="account.settings.manage" />
                                 }
                             >
                                 <Route

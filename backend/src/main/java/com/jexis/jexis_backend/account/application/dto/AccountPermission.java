@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
 
 public enum AccountPermission {
     MANAGE_SETTINGS("account.settings.manage"),
+    MANAGE_SUBSCRIPTION("account.subscription.manage"),
     MANAGE_ONBOARDING("account.onboarding.manage"),
     MANAGE_MEMBERS("account.members.manage"),
     MANAGE_CARDS("account.cards.manage"),
