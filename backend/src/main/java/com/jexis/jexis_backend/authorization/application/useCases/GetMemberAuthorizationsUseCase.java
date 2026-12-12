@@ -21,6 +21,11 @@ public class GetMemberAuthorizationsUseCase {
 
     public Page<Authorization> execute(UUID accountId, UUID memberId, int page, int pageSize, String search, Boolean approved, AuthorizationStatus status, String sortBy, String sortDirection) {
         UUID userId = getMemberUseCase.execute(accountId, memberId).getUser().getId();
+        return executeForUser(accountId, userId, page, pageSize, search, approved, status, sortBy, sortDirection);
+    }
+
+    public Page<Authorization> executeForUser(UUID accountId, UUID userId, int page, int pageSize,
+            String search, Boolean approved, AuthorizationStatus status, String sortBy, String sortDirection) {
         return authorizationRepository.findMemberAuthorizationsWithFilters(accountId, userId,
                 AuthorizationListQuery.pageable(page, pageSize, sortBy, sortDirection),
                 AuthorizationListQuery.normalizeSearch(search), approved, status);

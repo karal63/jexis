@@ -162,6 +162,44 @@ class MemberResourcesDatabaseTest {
                 .isInstanceOf(CardNotFoundException.class);
     }
 
+    @Test void assignedCardDirectoryScopesCardsToTheUserAndAccount() {
+        UUID userId = member.getUser().getId();
+        assertThat(accountCards.executeForUser(account.getId(), userId, 1, 20, null, null, null))
+                .extracting(Card::getId).containsExactlyInAnyOrder(first.getId(), second.getId());
+        assertThat(accountCards.executeForUser(otherCompany.getTreasuryAccount().getAccount().getId(),
+                userId, 1, 20, null, null, null))
+                .extracting(Card::getId).containsExactly(otherCompany.getId());
+    }
+
+    @Test void personalTransactionsOnlyIncludeActivityOnAssignedCardsInTheRequestedAccount() {
+        UUID userId = member.getUser().getId();
+        var ownActivity = accountTransactions.executeForUser(account.getId(), userId, 2, 2, null,
+                null, null, null, "amount", "asc");
+        assertThat(ownActivity.getTotalElements()).isEqualTo(3);
+        assertThat(ownActivity.getContent()).extracting(Transaction::getAmount).containsExactly(300L);
+        assertThat(accountTransactions.executeForUser(otherCompany.getTreasuryAccount().getAccount().getId(),
+                userId, 1, 20, null, null, null, null, null, null))
+                .extracting(Transaction::getAmount).containsExactly(500L);
+        assertThat(accountTransactions.executeForUser(account.getId(), userId, 1, 20, " BETA ",
+                TransactionType.CARD_TRANSACTION, TransactionStatus.COMPLETED, TransactionDirection.DEBIT, null, null))
+                .extracting(Transaction::getAmount).containsExactly(200L);
+    }
+
+    @Test void personalAuthorizationsOnlyIncludeActivityOnAssignedCardsInTheRequestedAccount() {
+        UUID userId = member.getUser().getId();
+        Authorization decline = new Authorization(unique(), first.getTreasuryAccount(), first, false, 150L,
+                "usd", AuthorizationStatus.CLOSED);
+        em.persist(decline);
+
+        assertThat(authorizations.executeForUser(account.getId(), userId, 1, 20, null, null, null, null, null))
+                .extracting(Authorization::getAmount).containsExactlyInAnyOrder(100L, 150L, 200L, 300L);
+        assertThat(authorizations.executeForUser(account.getId(), userId, 1, 20, null, false, null, null, null))
+                .extracting(Authorization::getAmount).containsExactly(150L);
+        assertThat(authorizations.executeForUser(otherCompany.getTreasuryAccount().getAccount().getId(),
+                userId, 1, 20, null, null, null, null, null))
+                .extracting(Authorization::getAmount).containsExactly(500L);
+    }
+
     @Test void listsOnlyAuthorizationsForTheSelectedCardWithFiltersAndPagination() {
         UUID accountId = account.getId();
         UUID cardId = first.getId();

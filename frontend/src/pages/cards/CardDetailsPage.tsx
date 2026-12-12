@@ -11,6 +11,7 @@ import {
     cardStatusLabel,
     cardTypeLabel,
     formatCardAmount,
+    myCardsDirectory,
 } from "@/features/cards/cardLabels";
 import {
     useAccountCardQuery,
@@ -215,6 +216,8 @@ export default function CardDetailsPage() {
     const { t } = useI18n();
     const location = useLocation();
     const directory = cardsDirectory(accountId);
+    const fromMyCards = location.state?.fromMyCards === true;
+    const returnDirectory = fromMyCards ? myCardsDirectory(accountId) : directory;
     const directorySearch =
         typeof location.state?.directorySearch === "string" &&
         location.state.directorySearch.startsWith("?")
@@ -243,13 +246,15 @@ export default function CardDetailsPage() {
                 pathname: `${cardholderDetailsPath(accountId, card.cardHolder.id)}/cards`,
                 search: cardholderReturn.search,
             }
-          : directory + directorySearch;
+          : returnDirectory + directorySearch;
     const backState = walletReturn?.state ?? cardholderReturn?.state;
     const backLabel = walletReturn
         ? "wallets.backToWallet"
         : cardholderReturn
           ? "cards.backToCardholder"
-          : "cards.back";
+          : fromMyCards
+            ? "cards.backToMyCards"
+            : "cards.back";
 
     if (resource !== undefined && !activity) {
         return <Navigate to={detailsPath} replace state={location.state} />;

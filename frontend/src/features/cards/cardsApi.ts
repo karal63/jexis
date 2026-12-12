@@ -58,6 +58,10 @@ const cardsApi = baseApi.injectEndpoints({
             query: ({ accountId, params }) => ({ url: accountCards(accountId), params }),
             providesTags: (_result, _error, { accountId }) => cardWithRelationsTags(accountId),
         }),
+        myCards: builder.query<ListPage<Card>, AccountList>({
+            query: ({ accountId, params }) => ({ url: `/accounts/${accountId}/my-cards`, params }),
+            providesTags: (_result, _error, { accountId }) => cardWithRelationsTags(accountId),
+        }),
         accountCard: builder.query<Card, CardKey>({
             query: ({ accountId, cardId }) => `${accountCards(accountId)}/${cardId}`,
             providesTags: (_result, _error, { accountId }) => cardWithRelationsTags(accountId),
@@ -120,6 +124,7 @@ const cardsApi = baseApi.injectEndpoints({
 
 export const {
     useAccountCardsQuery,
+    useMyCardsQuery,
     useAccountCardQuery,
     useCardTransactionsQuery,
     useCardAuthorizationsQuery,

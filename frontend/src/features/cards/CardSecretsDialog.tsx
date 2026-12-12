@@ -23,6 +23,32 @@ type DisplayElement = {
 
 export function CardSecretsDialog({ card, onClose }: { card: Card; onClose: () => void }) {
     const { t } = useI18n();
+    const [confirmed, setConfirmed] = useState(false);
+
+    return (
+        <Dialog
+            title={t("cards.reveal")}
+            description={t(
+                confirmed ? "cards.revealDescription" : "cards.confirmRevealDescription",
+            )}
+            onClose={onClose}
+        >
+            {confirmed ? (
+                <CardSecrets card={card} onClose={onClose} />
+            ) : (
+                <div className="mt-5 flex flex-wrap justify-end gap-2">
+                    <Button variant="secondary" onClick={onClose}>
+                        {t("team.cancel")}
+                    </Button>
+                    <Button onClick={() => setConfirmed(true)}>{t("cards.confirmReveal")}</Button>
+                </div>
+            )}
+        </Dialog>
+    );
+}
+
+function CardSecrets({ card, onClose }: { card: Card; onClose: () => void }) {
+    const { t } = useI18n();
     const dispatch = useAppDispatch();
     const { getState } = useStore();
     const number = useRef<HTMLDivElement>(null);
@@ -136,11 +162,7 @@ export function CardSecretsDialog({ card, onClose }: { card: Card; onClose: () =
 
     const canDisplay = !!publishableKey && (state === "loading" || state === "ready");
     return (
-        <Dialog
-            title={t("cards.reveal")}
-            description={t("cards.revealDescription")}
-            onClose={onClose}
-        >
+        <>
             {canDisplay && (
                 <dl className="mt-4 grid grid-cols-2 gap-3 rounded-lg border p-4 text-sm">
                     {showNumberAndCvc && (
@@ -189,8 +211,10 @@ export function CardSecretsDialog({ card, onClose }: { card: Card; onClose: () =
                         {t("accounts.retry")}
                     </Button>
                 )}
-                <Button onClick={onClose}>{t("cards.hide")}</Button>
+                <Button autoFocus onClick={onClose}>
+                    {t("cards.hide")}
+                </Button>
             </div>
-        </Dialog>
+        </>
     );
 }

@@ -1,8 +1,8 @@
 import { loadStripe } from "@stripe/stripe-js/pure";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
-import { MemoryRouter } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "@/app/App";
 import { createAppStore } from "@/app/store";
@@ -14,6 +14,7 @@ vi.mock("@stripe/stripe-js/pure", () => ({ loadStripe: vi.fn() }));
 const account = "/accounts/acme";
 const cards = account + "/cards";
 const directory = "/app" + cards;
+const myCards = account + "/my-cards";
 const card: Card = {
     id: "c1",
     last4: "4242",
@@ -76,14 +77,15 @@ function mount(
             updatedAt: "",
         }),
     );
+    const router = createMemoryRouter([{ path: "*", element: <App /> }], {
+        initialEntries: [path],
+    });
     render(
         <Provider store={store}>
-            <MemoryRouter initialEntries={[path]}>
-                <App />
-            </MemoryRouter>
+            <RouterProvider router={router} />
         </Provider>,
     );
-    return { fetch, store };
+    return { fetch, store, router };
 }
 
 afterEach(() => {
@@ -430,76 +432,161 @@ describe("account cards", () => {
         expect(remove).toHaveBeenCalledWith("POST");
     });
 
-    it("uses a display session and nonce for Stripe iframes without putting credentials in Redux", async () => {
-        vi.stubEnv("VITE_STRIPE_PUBLISHABLE_KEY", "pk_test_example");
-        const user = userEvent.setup();
-        const calls: string[] = [];
-        const destroy = vi.fn();
-        const create = vi.fn((name: string) => {
-            let ready: (() => void) | undefined;
-            return {
-                destroy,
-                on: (_event: string, handler: () => void) => {
-                    ready = handler;
-                },
-                mount: (parent: HTMLElement) => {
-                    const iframe = document.createElement("iframe");
-                    iframe.title = name;
-                    parent.append(iframe);
-                    ready?.();
-                },
-            };
-        });
-        const retrieveIssuingCard = vi.fn(async () => {
-            calls.push("retrieve");
-            return {};
-        });
-        vi.mocked(loadStripe).mockResolvedValue({
-            createEphemeralKeyNonce: vi.fn(async () => {
-                calls.push("nonce");
-                return { nonce: "nonce-example" };
-            }),
-            retrieveIssuingCard,
-            elements: () => ({ create }),
-        } as unknown as Awaited<ReturnType<typeof loadStripe>>);
+    it("shows members an empty My cards list when they have no assignments", async () => {
+        mount(
+            "/app" + myCards,
+            (_request, url) => {
+                if (url.pathname === myCards) return page([]);
+            },
+            false,
+        );
 
-        const { store } = mount(directory + "/c1", async (request, url) => {
-            if (url.pathname === cards + "/c1") return json(card);
-            if (url.pathname === "/cards/c1/display-session") {
-                expect(request.method).toBe("POST");
-                calls.push("session");
-                return json({ stripeCardId: "ic_example" });
-            }
-            if (url.pathname === "/cards/c1/ephemeral-key") {
-                expect(await request.json()).toEqual({ nonce: "nonce-example" });
-                calls.push("key");
-                return json({ ephemeralKeySecret: "ek_transient_example" });
-            }
-            return json({}, 404);
-        });
-
-        await user.click(await screen.findByRole("button", { name: "View card details" }));
-        await waitFor(() => expect(create).toHaveBeenCalledTimes(3));
-        expect(calls).toEqual(["session", "nonce", "key", "retrieve"]);
-        expect(loadStripe).toHaveBeenCalledWith("pk_test_example", {
-            stripeAccount: "acct_acme",
-            betas: ["issuing_elements_2"],
-        });
-        expect(retrieveIssuingCard).toHaveBeenCalledWith("ic_example", {
-            nonce: "nonce-example",
-            ephemeralKeySecret: "ek_transient_example",
-        });
-        expect(JSON.stringify(store.getState())).not.toContain("ek_transient_example");
-        for (const name of [
-            "issuingCardNumberDisplay",
-            "issuingCardExpiryDisplay",
-            "issuingCardCvcDisplay",
-        ]) {
-            expect(screen.getByTitle(name)).toBeInTheDocument();
-        }
-
-        await user.click(screen.getByRole("button", { name: "Hide details" }));
-        expect(destroy).toHaveBeenCalledTimes(3);
-        expect(screen.queryByTitle("issuingCardNumberDisplay")).not.toBeInTheDocument();
+        expect(
+            await screen.findByText("You don’t have any cards assigned to you in this account."),
+        ).toBeVisible();
     });
+
+    it("lets a card manager open the card record from My cards and return to the same list", async () => {
+        const user = userEvent.setup();
+        const { router } = mount("/app" + myCards + "?search=4242", (_request, url) => {
+            if (url.pathname === myCards) return page([card]);
+            if (url.pathname === cards + "/c1") return json(card);
+        });
+
+        const list = within(await screen.findByRole("table", { name: "My cards" }));
+        await user.click(await list.findByRole("link", { name: "Card ending in 4242" }));
+        await screen.findByRole("heading", { name: "Card ending in 4242" });
+        expect(screen.getByRole("button", { name: "Edit card" })).toBeVisible();
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole("link", { name: "Back to My cards" }));
+        await screen.findByRole("heading", { name: "My cards" });
+        expect(router.state.location.search).toBe("?search=4242");
+    });
+
+    it.each(["assigned member", "card manager"])(
+        "requires confirmation before revealing to the %s",
+        async (viewer) => {
+            const member = viewer === "assigned member";
+            vi.stubEnv("VITE_STRIPE_PUBLISHABLE_KEY", "pk_test_example");
+            const user = userEvent.setup();
+            const calls: string[] = [];
+            const destroy = vi.fn();
+            const create = vi.fn((name: string) => {
+                let ready: (() => void) | undefined;
+                return {
+                    destroy,
+                    on: (_event: string, handler: () => void) => {
+                        ready = handler;
+                    },
+                    mount: (parent: HTMLElement) => {
+                        const iframe = document.createElement("iframe");
+                        iframe.title = name;
+                        parent.append(iframe);
+                        ready?.();
+                    },
+                };
+            });
+            const retrieveIssuingCard = vi.fn(async () => {
+                calls.push("retrieve");
+                return {};
+            });
+            vi.mocked(loadStripe).mockResolvedValue({
+                createEphemeralKeyNonce: vi.fn(async () => {
+                    calls.push("nonce");
+                    return { nonce: "nonce-example" };
+                }),
+                retrieveIssuingCard,
+                elements: () => ({ create }),
+            } as unknown as Awaited<ReturnType<typeof loadStripe>>);
+
+            const { store, router } = mount(
+                member ? "/app" + account : directory + "/c1",
+                async (request, url) => {
+                    if (url.pathname === myCards) return page([card]);
+                    if (url.pathname === "/accounts/other/permissions") return json([]);
+                    if (url.pathname === "/accounts/other/my-cards") return page([]);
+                    if (url.pathname === cards + "/c1") return json(card);
+                    if (url.pathname === "/cards/c1/display-session") {
+                        expect(request.method).toBe("POST");
+                        calls.push("session");
+                        return json({ stripeCardId: "ic_example" });
+                    }
+                    if (url.pathname === "/cards/c1/ephemeral-key") {
+                        expect(await request.json()).toEqual({ nonce: "nonce-example" });
+                        calls.push("key");
+                        return json({ ephemeralKeySecret: "ek_transient_example" });
+                    }
+                    return json({}, 404);
+                },
+                !member,
+            );
+
+            const personal = within(await screen.findByRole("list", { name: "Personal" }));
+            const myCardsLink = personal.getByRole("link", { name: "My cards" });
+            expect(myCardsLink).toBeVisible();
+            if (member) {
+                await user.click(myCardsLink);
+                const table = within(await screen.findByRole("table", { name: "My cards" }));
+                expect(await table.findByText("•••• 4242")).toBeVisible();
+                expect(
+                    screen.queryByRole("link", { name: "Card ending in 4242" }),
+                ).not.toBeInTheDocument();
+                expect(screen.queryByRole("link", { name: "Cards" })).not.toBeInTheDocument();
+            }
+            const open = await screen.findByRole("button", {
+                name: member ? "View card details for card ending in 4242" : "View card details",
+            });
+            expect(calls).toEqual([]);
+            await user.click(open);
+            const confirmation = screen.getByRole("dialog", { name: "View card details" });
+            expect(calls).toEqual([]);
+            expect(loadStripe).not.toHaveBeenCalled();
+            expect(screen.queryByTitle("issuingCardNumberDisplay")).not.toBeInTheDocument();
+            await user.click(within(confirmation).getByRole("button", { name: "Cancel" }));
+            expect(calls).toEqual([]);
+            expect(open).toHaveFocus();
+
+            await user.click(open);
+            await user.click(screen.getByRole("button", { name: "Show details" }));
+            await waitFor(() => expect(create).toHaveBeenCalledTimes(3));
+            expect(calls).toEqual(["session", "nonce", "key", "retrieve"]);
+            expect(loadStripe).toHaveBeenCalledWith("pk_test_example", {
+                stripeAccount: "acct_acme",
+                betas: ["issuing_elements_2"],
+            });
+            expect(retrieveIssuingCard).toHaveBeenCalledWith("ic_example", {
+                nonce: "nonce-example",
+                ephemeralKeySecret: "ek_transient_example",
+            });
+            expect(JSON.stringify(store.getState())).not.toContain("ek_transient_example");
+            for (const name of [
+                "issuingCardNumberDisplay",
+                "issuingCardExpiryDisplay",
+                "issuingCardCvcDisplay",
+            ]) {
+                expect(screen.getByTitle(name)).toBeInTheDocument();
+            }
+
+            await user.click(screen.getByRole("button", { name: "Hide details" }));
+            expect(destroy).toHaveBeenCalledTimes(3);
+            expect(screen.queryByTitle("issuingCardNumberDisplay")).not.toBeInTheDocument();
+            await user.click(open);
+            expect(screen.getByRole("button", { name: "Show details" })).toBeVisible();
+            expect(calls).toEqual(["session", "nonce", "key", "retrieve"]);
+
+            if (member) {
+                await user.click(screen.getByRole("button", { name: "Show details" }));
+                await waitFor(() => expect(create).toHaveBeenCalledTimes(6));
+                await act(() => router.navigate("/app/accounts/other/my-cards"));
+                expect(destroy).toHaveBeenCalledTimes(6);
+                expect(screen.queryByTitle("issuingCardNumberDisplay")).not.toBeInTheDocument();
+                expect(
+                    await screen.findByText(
+                        "You don’t have any cards assigned to you in this account.",
+                    ),
+                ).toBeVisible();
+            }
+        },
+    );
 });

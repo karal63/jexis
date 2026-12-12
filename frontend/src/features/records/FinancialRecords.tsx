@@ -122,14 +122,27 @@ export function AuthorizationRecords<Scope>({
     scope,
     useQuery,
     empty,
+    showCard,
 }: {
     scope: Scope;
     useQuery: RecordsQuery<Authorization, Scope>;
     empty?: string;
+    showCard?: boolean;
 }) {
     const { t, date, value, amount } = useRecordFormat();
     const columns = [
         column<Authorization>(t, "merchantname", "team.merchant", (row) => row.merchantName),
+        ...(showCard
+            ? [
+                  column<Authorization>(
+                      t,
+                      "card",
+                      "team.last4",
+                      (row) => row.cardLast4 && `•••• ${row.cardLast4}`,
+                      false,
+                  ),
+              ]
+            : []),
         column<Authorization>(t, "amount", "team.amount", amount),
         column<Authorization>(t, "status", "team.status", (row) => value(row.status)),
         column<Authorization>(

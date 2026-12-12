@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.card.presentation;
 
+import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import com.jexis.jexis_backend.authorization.application.dto.AuthorizationPageResponseDto;
 import com.jexis.jexis_backend.authorization.application.useCases.GetCardAuthorizationsUseCase;
 import com.jexis.jexis_backend.authorization.domain.enums.AuthorizationStatus;
@@ -16,6 +17,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,7 +28,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestController
-@RequestMapping("/accounts/{accountId}/cards")
+@RequestMapping("/accounts/{accountId}")
 @PreAuthorize("@accountAuthorization.canEdit(authentication.principal.id(), #accountId)")
 @RequiredArgsConstructor
 public class AccountCardController {
@@ -35,7 +37,7 @@ public class AccountCardController {
     private final GetCardAuthorizationsUseCase getCardAuthorizations;
     private final DtoHelper dtoHelper;
 
-    @GetMapping
+    @GetMapping("/cards")
     public CardPageResponseDto list(
             @PathVariable UUID accountId,
             @RequestParam(required = false) UUID walletId,
@@ -54,12 +56,28 @@ public class AccountCardController {
                 page, pageSize, result.getTotalElements(), result.getTotalPages());
     }
 
-    @GetMapping("/{cardId}")
+    @GetMapping("/my-cards")
+    @PreAuthorize("@accountAuthorization.canView(authentication.principal.id(), #accountId)")
+    public CardPageResponseDto listMine(
+            @PathVariable UUID accountId,
+            @AuthenticationPrincipal AuthUser user,
+            @RequestParam(defaultValue = "1") @Min(1) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int pageSize,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDirection) {
+        var result = getAccountCards.executeForUser(accountId, user.id(), page, pageSize, search,
+                sortBy, sortDirection);
+        return new CardPageResponseDto(result.getContent().stream().map(dtoHelper::toCardDto).toList(),
+                page, pageSize, result.getTotalElements(), result.getTotalPages());
+    }
+
+    @GetMapping("/cards/{cardId}")
     public CardResponseDto find(@PathVariable UUID accountId, @PathVariable UUID cardId) {
         return dtoHelper.toCardDto(getCard.execute(accountId, cardId));
     }
 
-    @GetMapping("/{cardId}/authorizations")
+    @GetMapping("/cards/{cardId}/authorizations")
     public AuthorizationPageResponseDto listAuthorizations(
             @PathVariable UUID accountId,
             @PathVariable UUID cardId,

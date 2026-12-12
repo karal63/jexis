@@ -18,8 +18,8 @@ export interface FinancialRecord {
     createdAt: string;
 }
 
-interface Payment extends FinancialRecord {
-    amount: number;
+interface Payment<Amount extends number | string = number> extends FinancialRecord {
+    amount: Amount;
     currency: string;
 }
 
@@ -36,7 +36,8 @@ export interface Transaction extends Payment {
     type: string;
     direction: string;
 }
-export interface Authorization extends Payment {
+export interface Authorization extends Payment<number | string> {
+    cardLast4?: string;
     approved: boolean | null;
     merchantName: string | null;
     merchantCategory: string | null;
