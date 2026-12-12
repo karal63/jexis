@@ -48,6 +48,7 @@ public class CreateAuthorizationUseCase {
         authorization.setMerchantCategory(dto.merchantCategory());
         authorization.setMerchantCity(dto.merchantCity());
         authorization.setMerchantCountry(dto.merchantCountry());
+        authorization.setDeclineReason(dto.declineReason());
 
         authorizationRepository.save(authorization);
     }

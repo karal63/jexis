@@ -5,6 +5,7 @@ export type AccountPermission =
     | "account.members.manage"
     | "account.members.roles.edit"
     | "account.wallets.view"
+    | "account.authorizations.view"
     | "account.wallets.manage"
     | "account.cardholders.manage"
     | "account.cards.manage";

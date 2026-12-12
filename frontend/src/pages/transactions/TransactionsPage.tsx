@@ -1,28 +1,38 @@
 import { Link, useLocation, useParams } from "react-router-dom";
+import { useAccountPermissions } from "@/features/accounts";
 import { AuthorizationRecords } from "@/features/records/FinancialRecords";
 import {
     myTransactionsDirectory,
     transactionsDirectory,
 } from "@/features/transactions/transactionLabels";
 import { TransactionsTable } from "@/features/transactions/TransactionsTable";
-import { useMyAuthorizationsQuery } from "@/features/transactions/transactionsApi";
+import {
+    useAccountAuthorizationsQuery,
+    useMyAuthorizationsQuery,
+} from "@/features/transactions/transactionsApi";
 import { useAccountWalletQuery } from "@/features/wallets/walletsApi";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { RecordTabs } from "@/shared/ui/record-tabs";
 
 export default function TransactionsPage({
-    personal,
+    personal = false,
+    tab = "transactions",
 }: {
-    personal?: "transactions" | "authorizations";
+    personal?: boolean;
+    tab?: "transactions" | "authorizations";
 }) {
     const { accountId = "" } = useParams();
     const { search } = useLocation();
-    const walletId = personal
-        ? undefined
-        : new URLSearchParams(search).get("walletId") || undefined;
+    const walletId =
+        !personal && tab === "transactions"
+            ? new URLSearchParams(search).get("walletId") || undefined
+            : undefined;
     const { t } = useI18n();
-    const directory = transactionsDirectory(accountId);
-    const personalDirectory = myTransactionsDirectory(accountId);
+    const { can } = useAccountPermissions(accountId);
+    const directory = personal
+        ? myTransactionsDirectory(accountId)
+        : transactionsDirectory(accountId);
+    const title = t(personal ? "accounts.navMyTransactions" : "accounts.navTransactions");
     const { currentData: wallet } = useAccountWalletQuery(
         { accountId, walletId: walletId ?? "" },
         { skip: !walletId },
@@ -30,28 +40,26 @@ export default function TransactionsPage({
 
     return (
         <section className="space-y-5">
-            <h1 className="font-display text-2xl font-bold tracking-tight">
-                {t(personal ? "accounts.navMyTransactions" : "accounts.navTransactions")}
-            </h1>
-            {personal && (
+            <h1 className="font-display text-2xl font-bold tracking-tight">{title}</h1>
+            {(personal || can("account.authorizations.view")) && (
                 <RecordTabs
-                    label={t("accounts.navMyTransactions")}
-                    active={personal}
+                    label={title}
+                    active={tab}
                     tabs={[
                         {
                             id: "transactions",
                             label: t("accounts.navTransactions"),
                             to: {
-                                pathname: personalDirectory,
-                                search: personal === "transactions" ? search : "",
+                                pathname: directory,
+                                search: tab === "transactions" ? search : "",
                             },
                         },
                         {
                             id: "authorizations",
                             label: t("team.records.authorizations"),
                             to: {
-                                pathname: `${personalDirectory}/authorizations`,
-                                search: personal === "authorizations" ? search : "",
+                                pathname: `${directory}/authorizations`,
+                                search: tab === "authorizations" ? search : "",
                             },
                         },
                     ]}
@@ -77,19 +85,21 @@ export default function TransactionsPage({
                     </Link>
                 </div>
             )}
-            {personal === "authorizations" ? (
+            {tab === "authorizations" ? (
                 <AuthorizationRecords
+                    key={directory}
                     scope={{ accountId }}
-                    useQuery={useMyAuthorizationsQuery}
-                    empty={t("transactions.myAuthorizationsEmpty")}
+                    useQuery={personal ? useMyAuthorizationsQuery : useAccountAuthorizationsQuery}
+                    empty={t(
+                        personal
+                            ? "transactions.myAuthorizationsEmpty"
+                            : "transactions.authorizationsEmpty",
+                    )}
                     showCard
+                    showAccountDetails={!personal}
                 />
             ) : (
-                <TransactionsTable
-                    accountId={accountId}
-                    walletId={walletId}
-                    personal={!!personal}
-                />
+                <TransactionsTable accountId={accountId} walletId={walletId} personal={personal} />
             )}
         </section>
     );

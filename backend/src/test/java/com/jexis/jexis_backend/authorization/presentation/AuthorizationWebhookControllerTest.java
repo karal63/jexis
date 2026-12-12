@@ -2,6 +2,7 @@ package com.jexis.jexis_backend.authorization.presentation;
 
 import com.jexis.jexis_backend.account.application.useCases.*;
 import com.jexis.jexis_backend.account.domain.entities.Account;
+import com.jexis.jexis_backend.authorization.application.dto.CreateAuthorizationDto;
 import com.jexis.jexis_backend.authorization.application.dto.UpdateAuthorizationDto;
 import com.jexis.jexis_backend.authorization.application.useCases.*;
 import com.jexis.jexis_backend.authorization.domain.enums.AuthorizationStatus;
@@ -162,7 +163,31 @@ class AuthorizationWebhookControllerTest {
                 """.formatted(Stripe.API_VERSION);
         assertThat(controller.handleWebhook(payload, signature(payload)).getStatusCode().value()).isEqualTo(200);
         verify(updateAuthorization).execute(new UpdateAuthorizationDto("iauth_test", true, 3000L,
-                AuthorizationStatus.CLOSED, null, null, null, null));
+                AuthorizationStatus.CLOSED, null, null, null, null, null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"created", "updated"})
+    void readsTheMostRecentDeclineReasonFromAuthorizationEvents(String eventType) throws Exception {
+        String payload = """
+                {"object":"event","api_version":"%s","type":"issuing_authorization.%s",
+                 "data":{"object":{"id":"iauth_test","object":"issuing.authorization","approved":false,
+                   "amount":3000,"status":"closed","currency":"usd","merchant_data":{},
+                   "card":{"id":"ic_test","financial_account":"fa_test"},
+                   "request_history":[
+                     {"approved":false,"created":10,"reason":"verification_failed"},
+                     {"approved":false,"created":5,"reason":"insufficient_funds"},
+                     {"approved":true,"created":7,"reason":"webhook_approved"}
+                   ]}}}
+                """.formatted(Stripe.API_VERSION, eventType);
+        assertThat(controller.handleWebhook(payload, signature(payload)).getStatusCode().value()).isEqualTo(200);
+        if (eventType.equals("created")) {
+            verify(createAuthorization).execute(new CreateAuthorizationDto("fa_test", "iauth_test", "ic_test", false,
+                    3000L, "usd", AuthorizationStatus.CLOSED, null, null, null, null, null, "verification_failed"));
+        } else {
+            verify(updateAuthorization).execute(new UpdateAuthorizationDto("iauth_test", false, 3000L,
+                    AuthorizationStatus.CLOSED, null, null, null, null, "verification_failed"));
+        }
     }
 
     private String request(String cardJson) {

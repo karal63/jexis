@@ -5,6 +5,7 @@ import com.jexis.jexis_backend.account.application.dto.AccountOverviewResponse;
 import com.jexis.jexis_backend.account.application.dto.AccountOverviewResponse.PendingTransferGroup;
 import com.jexis.jexis_backend.account.application.useCases.*;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
+import com.jexis.jexis_backend.authorization.application.useCases.GetAccountAuthorizationsUseCase;
 import com.jexis.jexis_backend.authorization.application.useCases.GetCardAuthorizationsUseCase;
 import com.jexis.jexis_backend.authorization.application.useCases.GetMemberAuthorizationsUseCase;
 import com.jexis.jexis_backend.authorization.domain.entities.Authorization;
@@ -16,6 +17,7 @@ import com.jexis.jexis_backend.card.domain.entities.Card;
 import com.jexis.jexis_backend.card.presentation.AccountCardController;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
 import com.jexis.jexis_backend.cardholder.application.security.CardHolderAuthorization;
+import com.jexis.jexis_backend.cardholder.domain.entities.CardHolder;
 import com.jexis.jexis_backend.common.web.error.GlobalExceptionHandler;
 import com.jexis.jexis_backend.member.application.useCases.*;
 import com.jexis.jexis_backend.member.application.security.MemberAuthorization;
@@ -28,6 +30,8 @@ import com.jexis.jexis_backend.wallet.application.security.WalletAuthorization;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.context.annotation.*;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -73,13 +77,17 @@ class AccountPermissionsControllerTest {
         @Bean GetMemberAuthorizationsUseCase getMemberAuthorizations() {
             return mock(GetMemberAuthorizationsUseCase.class);
         }
+        @Bean GetAccountAuthorizationsUseCase getAccountAuthorizations() {
+            return mock(GetAccountAuthorizationsUseCase.class);
+        }
         @Bean GetAccountOverviewUseCase getOverview() { return mock(GetAccountOverviewUseCase.class); }
         @Bean AccountOverviewController overview(GetAccountOverviewUseCase getOverview) {
             return new AccountOverviewController(getOverview);
         }
         @Bean AccountTransactionController transactions(GetTransactionsUseCase getTransactions,
-                GetMemberAuthorizationsUseCase getMemberAuthorizations) {
-            return new AccountTransactionController(getTransactions, mock(GetTransactionUseCase.class), getMemberAuthorizations);
+                GetMemberAuthorizationsUseCase getMemberAuthorizations, GetAccountAuthorizationsUseCase getAccountAuthorizations) {
+            return new AccountTransactionController(getTransactions, mock(GetTransactionUseCase.class),
+                    getMemberAuthorizations, getAccountAuthorizations);
         }
         @Bean AccountController accounts(AccountAuthorization authorization, DeleteAccountUseCase deletion) {
             return new AccountController(null, deletion, null, null, null, null, null,
@@ -111,12 +119,12 @@ class AccountPermissionsControllerTest {
     @Test void ownerHasAllPermissions() throws Exception {
         membership(Role.OWNER);
         mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isOk())
-                .andExpect(content().json("[\"account.settings.manage\",\"account.onboarding.manage\",\"account.cards.manage\",\"account.delete\",\"account.members.manage\",\"account.members.roles.edit\",\"account.wallets.view\",\"account.wallets.manage\",\"account.cardholders.manage\"]"));
+                .andExpect(content().json("[\"account.settings.manage\",\"account.onboarding.manage\",\"account.cards.manage\",\"account.delete\",\"account.members.manage\",\"account.members.roles.edit\",\"account.wallets.view\",\"account.authorizations.view\",\"account.wallets.manage\",\"account.cardholders.manage\"]"));
     }
     @Test void adminCanManageButCannotDelete() throws Exception {
         membership(Role.ADMIN);
         mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isOk())
-                .andExpect(content().json("[\"account.settings.manage\",\"account.onboarding.manage\",\"account.cards.manage\",\"account.members.manage\",\"account.wallets.view\",\"account.cardholders.manage\"]"));
+                .andExpect(content().json("[\"account.settings.manage\",\"account.onboarding.manage\",\"account.cards.manage\",\"account.members.manage\",\"account.wallets.view\",\"account.authorizations.view\",\"account.cardholders.manage\"]"));
         mvc.perform(post("/accounts/{id}/delete", accountId)).andExpect(status().isForbidden());
         verifyNoInteractions(context.getBean(DeleteAccountUseCase.class));
     }
@@ -133,11 +141,13 @@ class AccountPermissionsControllerTest {
         mvc.perform(get("/accounts/{id}/cards/{cardId}/spending-limit-usage", accountId, UUID.randomUUID()))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/accounts/{id}/transactions", accountId)).andExpect(status().isForbidden());
+        mvc.perform(get("/accounts/{id}/transactions/authorizations", accountId)).andExpect(status().isForbidden());
         mvc.perform(get("/accounts/{id}/overview", accountId)).andExpect(status().isForbidden());
         mvc.perform(get("/accounts/{id}/transactions/{transactionId}", accountId, UUID.randomUUID()))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(context.getBean(GetAccountCardsUseCase.class));
         verifyNoInteractions(context.getBean(GetCardAuthorizationsUseCase.class));
+        verifyNoInteractions(context.getBean(GetAccountAuthorizationsUseCase.class));
         verifyNoInteractions(context.getBean(GetCardSpendingLimitUsageUseCase.class));
         verifyNoInteractions(context.getBean(GetAccountOverviewUseCase.class));
     }
@@ -270,6 +280,38 @@ class AccountPermissionsControllerTest {
                 .andExpect(jsonPath("$.items[0].walletId").doesNotExist());
         mvc.perform(get(path, UUID.randomUUID())).andExpect(status().isForbidden());
         verify(authorizations).executeForUser(accountId, userId, 1, 20, null, false, null, null, null);
+        verifyNoMoreInteractions(authorizations);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"OWNER", "ADMIN"})
+    void managersCanListOnlyTheirAccountAuthorizations(Role role) throws Exception {
+        membership(role);
+        var authorizations = context.getBean(GetAccountAuthorizationsUseCase.class);
+        var card = new Card();
+        var cardHolder = new CardHolder();
+        cardHolder.setName("Alex Taylor");
+        card.setCardHolder(cardHolder);
+        card.setLast4("4242");
+        var decline = new Authorization("ia_test", null, card, false, 9007199254740993L, "usd",
+                AuthorizationStatus.CLOSED);
+        decline.setId(UUID.randomUUID());
+        decline.setDeclineReason("verification_failed");
+        when(authorizations.execute(accountId, 2, 20, "shop", false, AuthorizationStatus.CLOSED, null, null))
+                .thenReturn(new PageImpl<>(List.of(decline)));
+
+        String path = "/accounts/{id}/transactions/authorizations";
+        mvc.perform(get(path, accountId).param("page", "2").param("search", "shop")
+                        .param("approved", "false").param("status", "CLOSED"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.page").value(2))
+                .andExpect(jsonPath("$.items[0].cardholderName").value("Alex Taylor"))
+                .andExpect(jsonPath("$.items[0].cardLast4").value("4242"))
+                .andExpect(jsonPath("$.items[0].amount").value("9007199254740993"))
+                .andExpect(jsonPath("$.items[0].declineReason").value("verification_failed"))
+                .andExpect(jsonPath("$.items[0].stripeAuthorizationId").doesNotExist());
+        mvc.perform(get(path, accountId).param("pageSize", "101")).andExpect(status().isBadRequest());
+        mvc.perform(get(path, UUID.randomUUID())).andExpect(status().isForbidden());
+        verify(authorizations).execute(accountId, 2, 20, "shop", false, AuthorizationStatus.CLOSED, null, null);
         verifyNoMoreInteractions(authorizations);
     }
 }

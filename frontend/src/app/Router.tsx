@@ -112,12 +112,22 @@ export default function Router() {
                                 <Route path="my-cards" element={<MyCardsPage />} />
                                 <Route
                                     path="my-transactions"
-                                    element={<TransactionsPage personal="transactions" />}
+                                    element={<TransactionsPage personal />}
                                 />
                                 <Route
                                     path="my-transactions/authorizations"
-                                    element={<TransactionsPage personal="authorizations" />}
+                                    element={<TransactionsPage personal tab="authorizations" />}
                                 />
+                                <Route
+                                    element={
+                                        <RequireAccountPermission permission="account.authorizations.view" />
+                                    }
+                                >
+                                    <Route
+                                        path="transactions/authorizations"
+                                        element={<TransactionsPage tab="authorizations" />}
+                                    />
+                                </Route>
                                 <Route
                                     element={
                                         <RequireAccountPermission permission="account.cards.manage" />

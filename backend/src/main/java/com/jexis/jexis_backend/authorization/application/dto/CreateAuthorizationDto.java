@@ -15,6 +15,7 @@ public record CreateAuthorizationDto(
         String merchantName,
         String merchantCategory,
         String merchantCity,
-        String merchantCountry
+        String merchantCountry,
+        String declineReason
 ) {
 }

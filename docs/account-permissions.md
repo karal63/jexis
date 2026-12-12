@@ -8,6 +8,7 @@
 | `account.onboarding.manage` | Yes | Yes | No |
 | `account.delete` | Yes | No | No |
 | `account.wallets.view` | Yes | Yes | No |
+| `account.authorizations.view` | Yes | Yes | No |
 | `account.wallets.manage` | Yes | No | No |
 | `account.cardholders.manage` | Yes | Yes | No |
 | `account.cards.manage` | Yes | Yes | No |

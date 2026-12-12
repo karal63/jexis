@@ -41,6 +41,15 @@ const transactionsApi = baseApi.injectEndpoints({
                 { type: "AccountTransactions", id: accountId },
             ],
         }),
+        accountAuthorizations: builder.query<
+            ListPage<Authorization>,
+            { accountId: string; params: ListQuery }
+        >({
+            query: ({ accountId, params }) => ({
+                url: `${accountTransactions(accountId)}/authorizations`,
+                params,
+            }),
+        }),
         myAuthorizations: builder.query<
             ListPage<Authorization>,
             { accountId: string; params: ListQuery }
@@ -60,5 +69,9 @@ const transactionsApi = baseApi.injectEndpoints({
     }),
 });
 
-export const { useAccountTransactionsQuery, useAccountTransactionQuery, useMyAuthorizationsQuery } =
-    transactionsApi;
+export const {
+    useAccountTransactionsQuery,
+    useAccountTransactionQuery,
+    useAccountAuthorizationsQuery,
+    useMyAuthorizationsQuery,
+} = transactionsApi;

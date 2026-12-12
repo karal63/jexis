@@ -35,6 +35,7 @@ public class AccountPermissionsController {
         if (memberAuthorization.canManage(user.id(), accountId)) permissions.add(AccountPermission.MANAGE_MEMBERS);
         if (memberAuthorization.canEdit(user.id(), accountId)) permissions.add(AccountPermission.EDIT_MEMBER_ROLES);
         if (walletAuthorization.canView(user.id(), accountId)) permissions.add(AccountPermission.VIEW_WALLETS);
+        if (authorization.canViewAuthorizations(user.id(), accountId)) permissions.add(AccountPermission.VIEW_AUTHORIZATIONS);
         if (walletAuthorization.canCreate(user.id(), accountId)) permissions.add(AccountPermission.MANAGE_WALLETS);
         if (cardHolderAuthorization.canView(user.id(), accountId)) permissions.add(AccountPermission.MANAGE_CARDHOLDERS);
         return List.copyOf(permissions);

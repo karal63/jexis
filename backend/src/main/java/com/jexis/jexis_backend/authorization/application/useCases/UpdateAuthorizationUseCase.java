@@ -4,6 +4,7 @@ import com.jexis.jexis_backend.authorization.application.dto.UpdateAuthorization
 import com.jexis.jexis_backend.authorization.domain.entities.Authorization;
 import com.jexis.jexis_backend.authorization.infrastructure.AuthorizationRepository;
 import com.jexis.jexis_backend.wallet.application.useCases.SyncBalanceUseCase;
+import java.util.Objects;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -23,7 +24,7 @@ public class UpdateAuthorizationUseCase {
 
         boolean hasChanges = false;
 
-        if (!authorization.getApproved().equals(dto.approved())) {
+        if (!Objects.equals(authorization.getApproved(), dto.approved())) {
             authorization.setApproved(dto.approved());
             hasChanges = true;
         }
@@ -64,6 +65,20 @@ public class UpdateAuthorizationUseCase {
 
         if (hasChanges) {
             syncBalanceUseCase.execute(authorization.getWallet().getAccount().getConnectAccountId(), authorization.getWallet().getStripeFinancialAccountId());
+        }
+
+        String declineReason = authorization.getDeclineReason();
+        if (Boolean.TRUE.equals(dto.approved())) {
+            declineReason = null;
+        } else if (dto.declineReason() != null) {
+            declineReason = dto.declineReason();
+        }
+        if (!Objects.equals(authorization.getDeclineReason(), declineReason)) {
+            authorization.setDeclineReason(declineReason);
+            hasChanges = true;
+        }
+
+        if (hasChanges) {
             authorizationRepository.save(authorization);
         }
     }

@@ -10,6 +10,7 @@ import type { AccountTransaction } from "@/features/transactions/transactionsApi
 
 const account = "/accounts/acme";
 const transactions = `${account}/transactions`;
+const accountAuthorizations = `${transactions}/authorizations`;
 const directory = `/app${transactions}`;
 const myTransactions = `${account}/my-transactions`;
 const myAuthorizations = `${myTransactions}/authorizations`;
@@ -41,6 +42,7 @@ function mount(
     const listRequests: URL[] = [];
     const personalRequests: URL[] = [];
     const authorizationRequests: URL[] = [];
+    const accountAuthorizationRequests: URL[] = [];
     const cardRequests: URL[] = [];
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const url = new URL((input as Request).url);
@@ -77,8 +79,9 @@ function mount(
                 totalItems: 1,
             });
         }
-        if (url.pathname === myAuthorizations) {
-            authorizationRequests.push(url);
+        if (url.pathname === myAuthorizations || url.pathname === accountAuthorizations) {
+            const accountWide = url.pathname === accountAuthorizations;
+            (accountWide ? accountAuthorizationRequests : authorizationRequests).push(url);
             return Response.json({
                 items: [
                     {
@@ -90,6 +93,10 @@ function mount(
                         status: "CLOSED",
                         approved: false,
                         createdAt: row.createdAt,
+                        ...(accountWide && {
+                            cardholderName: "Alex Taylor",
+                            declineReason: "verification_failed",
+                        }),
                     },
                 ],
                 page: 1,
@@ -122,7 +129,14 @@ function mount(
             </MemoryRouter>
         </Provider>,
     );
-    return { fetch, listRequests, cardRequests, personalRequests, authorizationRequests };
+    return {
+        fetch,
+        listRequests,
+        cardRequests,
+        personalRequests,
+        authorizationRequests,
+        accountAuthorizationRequests,
+    };
 }
 
 describe("my transactions", () => {
@@ -192,6 +206,45 @@ describe("my transactions", () => {
 });
 
 describe("account transactions", () => {
+    it("opens the account Authorizations tab and filters declined attempts", async () => {
+        const user = userEvent.setup();
+        const { accountAuthorizationRequests, authorizationRequests } = mount(directory, [
+            "account.wallets.view",
+            "account.authorizations.view",
+        ]);
+        const tabs = within(await screen.findByRole("navigation", { name: "Transactions" }));
+        expect(accountAuthorizationRequests).toEqual([]);
+        await user.click(tabs.getByRole("link", { name: "Authorizations" }));
+
+        const table = within(await screen.findByRole("table", { name: "Authorizations" }));
+        expect(await table.findByText("Bookshop")).toBeVisible();
+        expect(table.getByText("Alex Taylor")).toBeVisible();
+        expect(table.getByText("•••• 6789")).toBeVisible();
+        expect(table.getByText("Verification failed")).toBeVisible();
+        expect(tabs.getByRole("link", { name: "Authorizations" })).toHaveAttribute(
+            "aria-current",
+            "page",
+        );
+        await user.selectOptions(screen.getByRole("combobox", { name: "Approval" }), "false");
+        await waitFor(() => {
+            expect(accountAuthorizationRequests.at(-1)?.searchParams.get("approved")).toBe("false");
+        });
+        expect(authorizationRequests).toEqual([]);
+    });
+
+    it("hides account authorizations from transaction viewers without that permission", async () => {
+        mount(directory, ["account.wallets.view"]);
+        await screen.findByRole("table", { name: "Transactions" });
+        expect(screen.queryByRole("link", { name: "Authorizations" })).not.toBeInTheDocument();
+    });
+
+    it("denies the direct account authorizations route to members", async () => {
+        const { accountAuthorizationRequests } = mount(`/app${accountAuthorizations}`, []);
+        await screen.findByRole("heading", { name: "Acme" });
+        expect(screen.queryByRole("table", { name: "Authorizations" })).not.toBeInTheDocument();
+        expect(accountAuthorizationRequests).toEqual([]);
+    });
+
     it("scopes both wallet tabs and restores the transaction tab and its filters", async () => {
         const user = userEvent.setup();
         const walletPath = `/app${account}/wallets/${row.wallet.id}`;
