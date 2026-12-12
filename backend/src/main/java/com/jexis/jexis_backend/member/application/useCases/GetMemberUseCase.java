@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.member.application.useCases;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -22,5 +23,9 @@ public class GetMemberUseCase {
     }
     public Member execute(UUID accountId, UUID memberId) {
         return repo.findByIdAndAccountId(memberId, accountId).orElseThrow(MemberNotFoundException::new);
+    }
+
+    public Optional<Member> findByAccountIdAndUserId(UUID accountId, UUID userId) {
+        return repo.findByAccountIdAndUserId(accountId, userId);
     }
 }

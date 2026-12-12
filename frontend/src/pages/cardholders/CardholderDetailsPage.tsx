@@ -20,6 +20,7 @@ import { RecordTabs } from "@/shared/ui/record-tabs";
 function CardholderRecord({
     cardholder,
     accountId,
+    canViewMember,
     walletId,
     resource,
     tabs,
@@ -28,6 +29,7 @@ function CardholderRecord({
 }: {
     cardholder: Cardholder;
     accountId: string;
+    canViewMember: boolean;
     walletId?: string;
     resource?: "cards";
     tabs: { id: string; label: string; to: To }[];
@@ -38,6 +40,9 @@ function CardholderRecord({
     const navigate = useNavigate();
     const { state: detailsState } = useLocation();
     const [action, setAction] = useState<"edit" | "delete" | null>(null);
+    const name = cardholderName(cardholder.user);
+    const { member } = cardholder;
+    const memberName = member?.effectiveDisplayName || name;
     const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
         new Date(cardholder.createdAt),
     );
@@ -57,7 +62,24 @@ function CardholderRecord({
     return (
         <>
             <RecordHeader
-                title={cardholderName(cardholder.user)}
+                title={name}
+                subtitle={
+                    member && (
+                        <>
+                            {t("cardholders.member")} ·{" "}
+                            {canViewMember ? (
+                                <Link
+                                    to={`/app/accounts/${accountId}/members/${member.id}`}
+                                    className="font-medium text-brand-leaf underline-offset-4 hover:underline focus-visible:outline-ring"
+                                >
+                                    {memberName}
+                                </Link>
+                            ) : (
+                                memberName
+                            )}
+                        </>
+                    )
+                }
                 actions={[
                     {
                         label: t("cardholders.action.edit"),
@@ -200,6 +222,7 @@ export default function CardholderDetailsPage() {
                     key={`${accountId}/${cardholderId}`}
                     cardholder={cardholder}
                     accountId={accountId}
+                    canViewMember={can("account.members.manage")}
                     walletId={walletId}
                     resource={resource}
                     tabs={tabs}

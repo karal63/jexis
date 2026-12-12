@@ -87,6 +87,10 @@ public class DtoHelper {
     }
 
     public CardHolderResponseDto toCardHolderDto(CardHolder cardHolder) {
+        return toCardHolderDto(cardHolder, null);
+    }
+
+    public CardHolderResponseDto toCardHolderDto(CardHolder cardHolder, CardHolderResponseDto.MemberReference member) {
         return new CardHolderResponseDto(
                 cardHolder.getId(),
                 toAccountDto(cardHolder.getAccount()),
@@ -101,7 +105,8 @@ public class DtoHelper {
                 cardHolder.getSpendingLimits(),
                 cardHolder.getStatus(),
                 cardHolder.getCreatedAt(),
-                cardHolder.getUpdatedAt());
+                cardHolder.getUpdatedAt(),
+                member);
     }
 
     public WalletResponseDto toWalletDto(Wallet wallet) {

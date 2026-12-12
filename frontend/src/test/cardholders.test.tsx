@@ -47,7 +47,9 @@ function mount(
         const url = new URL(request.url);
         url.pathname = url.pathname.replace(/^\/api(?=\/)/, "");
         if (url.pathname === account + "/permissions")
-            return Response.json(allowed ? ["account.cardholders.manage"] : []);
+            return Response.json(
+                allowed ? ["account.cardholders.manage", "account.members.manage"] : [],
+            );
         if (url.pathname === account + "/onboarding") return Response.json({ status: "COMPLETED" });
         if (url.pathname === account)
             return Response.json({
@@ -104,11 +106,32 @@ describe("account cardholders", () => {
         const tabs = within(await screen.findByRole("navigation", { name: "Cardholders" }));
         expect(tabs.getByRole("link", { name: "Details" })).toHaveAttribute("aria-current", "page");
         expect(tabs.queryByRole("link", { name: "Cards" })).not.toBeInTheDocument();
+        expect(screen.queryByText("Account member", { exact: false })).not.toBeInTheDocument();
         expect(
             fetch.mock.calls.some(([request]) =>
                 new URL((request as Request).url).pathname.endsWith(account + "/cards"),
             ),
         ).toBe(false);
+    });
+
+    it("links to the account member by membership ID and display name", async () => {
+        const user = userEvent.setup();
+        const memberPath = `${account}/members/${member.id}`;
+        mount(directory + "/c1", (_request, url) => {
+            if (url.pathname === apiPath + "/c1") return Response.json({ ...cardholder, member });
+            if (url.pathname === memberPath)
+                return Response.json({
+                    ...member,
+                    account: { owner: { id: "owner" } },
+                    role: "MEMBER",
+                });
+            if (url.pathname === `${memberPath}/cards`) return page([]);
+        });
+
+        const link = await screen.findByRole("link", { name: "Jane at Acme" });
+        expect(link).toHaveAttribute("href", `/app${memberPath}`);
+        await user.click(link);
+        expect(await screen.findByRole("heading", { name: "Jane at Acme" })).toBeInTheDocument();
     });
 
     it("lists account cardholders, filters results, and restores the list when returning", async () => {

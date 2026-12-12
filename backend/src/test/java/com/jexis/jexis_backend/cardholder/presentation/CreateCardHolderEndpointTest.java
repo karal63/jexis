@@ -47,7 +47,7 @@ class CreateCardHolderEndpointTest {
     @BeforeEach
     void setUp() {
         var controller = new CardHolderController(null, null, createCardHolder, null, null,
-                mock(DtoHelper.class), null, authorization);
+                mock(DtoHelper.class), null, authorization, null);
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setControllerAdvice(new GlobalExceptionHandler())
