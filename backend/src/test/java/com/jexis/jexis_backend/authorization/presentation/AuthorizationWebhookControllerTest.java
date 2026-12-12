@@ -2,7 +2,9 @@ package com.jexis.jexis_backend.authorization.presentation;
 
 import com.jexis.jexis_backend.account.application.useCases.*;
 import com.jexis.jexis_backend.account.domain.entities.Account;
+import com.jexis.jexis_backend.authorization.application.dto.UpdateAuthorizationDto;
 import com.jexis.jexis_backend.authorization.application.useCases.*;
+import com.jexis.jexis_backend.authorization.domain.enums.AuthorizationStatus;
 import com.jexis.jexis_backend.card.application.useCases.GetCardByStripeIdUseCase;
 import com.jexis.jexis_backend.card.domain.entities.Card;
 import com.jexis.jexis_backend.card.domain.enums.CardStatus;
@@ -151,18 +153,34 @@ class AuthorizationWebhookControllerTest {
         verifyNoInteractions(cards, subscriptions);
     }
 
+    @Test
+    void expiredAuthorizationsReleaseTheLocalHold() throws Exception {
+        String payload = """
+                {"object":"event","api_version":"%s","type":"issuing_authorization.updated",
+                 "data":{"object":{"id":"iauth_test","object":"issuing.authorization","approved":true,
+                   "amount":3000,"status":"expired","merchant_data":{}}}}
+                """.formatted(Stripe.API_VERSION);
+        assertThat(controller.handleWebhook(payload, signature(payload)).getStatusCode().value()).isEqualTo(200);
+        verify(updateAuthorization).execute(new UpdateAuthorizationDto("iauth_test", true, 3000L,
+                AuthorizationStatus.CLOSED, null, null, null, null));
+    }
+
     private String request(String cardJson) {
         return "{\"id\":\"evt_test\",\"object\":\"event\",\"api_version\":\"" + Stripe.API_VERSION
                 + "\",\"type\":\"issuing_authorization.request\",\"data\":{\"object\":{"
                 + "\"id\":\"iauth_test\",\"object\":\"issuing.authorization\",\"card\":" + cardJson + "}}}";
     }
 
-    private void assertDecision(String payload, boolean approved) throws Exception {
+    private String signature(String payload) throws Exception {
         long timestamp = Instant.now().getEpochSecond();
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
         String signature = HexFormat.of().formatHex(mac.doFinal((timestamp + "." + payload).getBytes(StandardCharsets.UTF_8)));
-        var response = controller.handleWebhook(payload, "t=" + timestamp + ",v1=" + signature);
+        return "t=" + timestamp + ",v1=" + signature;
+    }
+
+    private void assertDecision(String payload, boolean approved) throws Exception {
+        var response = controller.handleWebhook(payload, signature(payload));
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
         assertThat(response.getHeaders().getFirst("Stripe-Version")).isEqualTo("2026-06-24.dahlia");

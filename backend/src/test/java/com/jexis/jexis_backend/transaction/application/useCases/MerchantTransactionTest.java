@@ -21,6 +21,7 @@ import com.stripe.Stripe;
 import com.stripe.model.treasury.ReceivedDebit;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.Optional;
 import javax.crypto.Mac;
@@ -72,6 +73,7 @@ class MerchantTransactionTest {
         Transaction stored = captor.getValue();
         assertThat(stored.getAmount()).isEqualTo(-1000L);
         assertThat(stored.getCurrency()).isEqualTo("usd");
+        assertThat(stored.getStripeCreatedAt()).isEqualTo(LocalDateTime.parse("2026-01-01T00:00:00"));
         assertMerchantValues(stored, merchantAmount, merchantCurrency);
     }
 
@@ -132,7 +134,7 @@ class MerchantTransactionTest {
         return """
                 {"id":"evt_test","object":"event","api_version":"%s","account":"acct_test",
                  "type":"issuing_transaction.%s","data":{"object":{
-                   "id":"ipi_test","object":"issuing.transaction","amount":-1000,"currency":"usd",
+                   "id":"ipi_test","object":"issuing.transaction","created":1767225600,"amount":-1000,"currency":"usd",
                    %s
                    "card":"ic_test","treasury":{"received_debit":"rd_test"},
                    "merchant_data":{"name":"Shop","category":"general_merchandise","city":"Paris","country":"FR"}

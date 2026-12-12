@@ -16,6 +16,13 @@ import com.jexis.jexis_backend.card.domain.enums.CardStatus;
 public interface CardRepository extends JpaRepository<Card, UUID> {
     @Query("select c.cardHolder.account.id from Card c where c.id = :id")
     Optional<UUID> findAccountId(@Param("id") UUID id);
+
+    @Query("""
+            select c.id from Card c where c.replacementCard.id = :cardId
+              and c.treasuryAccount.account.id = :accountId and c.cardHolder.account.id = :accountId
+            """)
+    Optional<UUID> findPredecessorId(@Param("accountId") UUID accountId, @Param("cardId") UUID cardId);
+
     // Pending replacements retain their slot until the replacement is persisted.
     @Query("""
             select count(c) from Card c where c.cardHolder.account.id = :accountId
@@ -31,6 +38,8 @@ public interface CardRepository extends JpaRepository<Card, UUID> {
     Optional<Card> findByIdAndIsDeletedFalse(UUID id);
 
     Optional<Card> findByStripeCardIdAndIsDeletedFalse(String stripeCardId);
+
+    Optional<Card> findByStripeCardId(String stripeCardId);
 
     List<Card> findAllByTreasuryAccountIdAndIsDeletedFalse(UUID treasuryAccountId);
 

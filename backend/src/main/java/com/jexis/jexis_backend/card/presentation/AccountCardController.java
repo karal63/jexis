@@ -4,15 +4,18 @@ import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import com.jexis.jexis_backend.authorization.application.dto.AuthorizationPageResponseDto;
 import com.jexis.jexis_backend.authorization.application.useCases.GetCardAuthorizationsUseCase;
 import com.jexis.jexis_backend.authorization.domain.enums.AuthorizationStatus;
+import com.jexis.jexis_backend.card.application.dto.CardSpendingLimitUsageDto;
 import com.jexis.jexis_backend.card.application.dto.CardPageResponseDto;
 import com.jexis.jexis_backend.card.application.dto.CardResponseDto;
 import com.jexis.jexis_backend.card.application.useCases.GetAccountCardsUseCase;
 import com.jexis.jexis_backend.card.application.useCases.GetCardUseCase;
+import com.jexis.jexis_backend.card.application.useCases.GetCardSpendingLimitUsageUseCase;
 import com.jexis.jexis_backend.card.domain.enums.CardStatus;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
 import com.jexis.jexis_backend.common.web.error.ErrorResponse;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -35,6 +38,7 @@ public class AccountCardController {
     private final GetAccountCardsUseCase getAccountCards;
     private final GetCardUseCase getCard;
     private final GetCardAuthorizationsUseCase getCardAuthorizations;
+    private final GetCardSpendingLimitUsageUseCase getCardSpendingLimitUsage;
     private final DtoHelper dtoHelper;
 
     @GetMapping("/cards")
@@ -75,6 +79,12 @@ public class AccountCardController {
     @GetMapping("/cards/{cardId}")
     public CardResponseDto find(@PathVariable UUID accountId, @PathVariable UUID cardId) {
         return dtoHelper.toCardDto(getCard.execute(accountId, cardId));
+    }
+
+    @GetMapping("/cards/{cardId}/spending-limit-usage")
+    public List<CardSpendingLimitUsageDto> spendingLimitUsage(
+            @PathVariable UUID accountId, @PathVariable UUID cardId) {
+        return getCardSpendingLimitUsage.execute(accountId, cardId);
     }
 
     @GetMapping("/cards/{cardId}/authorizations")

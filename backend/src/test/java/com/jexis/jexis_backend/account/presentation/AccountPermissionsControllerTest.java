@@ -11,6 +11,7 @@ import com.jexis.jexis_backend.authorization.domain.entities.Authorization;
 import com.jexis.jexis_backend.authorization.domain.enums.AuthorizationStatus;
 import com.jexis.jexis_backend.card.application.useCases.GetAccountCardsUseCase;
 import com.jexis.jexis_backend.card.application.useCases.GetCardUseCase;
+import com.jexis.jexis_backend.card.application.useCases.GetCardSpendingLimitUsageUseCase;
 import com.jexis.jexis_backend.card.domain.entities.Card;
 import com.jexis.jexis_backend.card.presentation.AccountCardController;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
@@ -60,8 +61,13 @@ class AccountPermissionsControllerTest {
         @Bean DeleteAccountUseCase deleteAccount() { return mock(DeleteAccountUseCase.class); }
         @Bean GetAccountCardsUseCase getAccountCards() { return mock(GetAccountCardsUseCase.class); }
         @Bean GetCardAuthorizationsUseCase getCardAuthorizations() { return mock(GetCardAuthorizationsUseCase.class); }
-        @Bean AccountCardController cards(GetAccountCardsUseCase getAccountCards, GetCardAuthorizationsUseCase authorizations) {
-            return new AccountCardController(getAccountCards, mock(GetCardUseCase.class), authorizations, mock(DtoHelper.class));
+        @Bean GetCardSpendingLimitUsageUseCase getCardSpendingLimitUsage() {
+            return mock(GetCardSpendingLimitUsageUseCase.class);
+        }
+        @Bean AccountCardController cards(GetAccountCardsUseCase getAccountCards,
+                GetCardAuthorizationsUseCase authorizations, GetCardSpendingLimitUsageUseCase usage) {
+            return new AccountCardController(getAccountCards, mock(GetCardUseCase.class), authorizations, usage,
+                    mock(DtoHelper.class));
         }
         @Bean GetTransactionsUseCase getTransactions() { return mock(GetTransactionsUseCase.class); }
         @Bean GetMemberAuthorizationsUseCase getMemberAuthorizations() {
@@ -124,12 +130,15 @@ class AccountPermissionsControllerTest {
         mvc.perform(get("/accounts/{id}/cards/{cardId}", accountId, UUID.randomUUID())).andExpect(status().isForbidden());
         mvc.perform(get("/accounts/{id}/cards/{cardId}/authorizations", accountId, UUID.randomUUID()))
                 .andExpect(status().isForbidden());
+        mvc.perform(get("/accounts/{id}/cards/{cardId}/spending-limit-usage", accountId, UUID.randomUUID()))
+                .andExpect(status().isForbidden());
         mvc.perform(get("/accounts/{id}/transactions", accountId)).andExpect(status().isForbidden());
         mvc.perform(get("/accounts/{id}/overview", accountId)).andExpect(status().isForbidden());
         mvc.perform(get("/accounts/{id}/transactions/{transactionId}", accountId, UUID.randomUUID()))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(context.getBean(GetAccountCardsUseCase.class));
         verifyNoInteractions(context.getBean(GetCardAuthorizationsUseCase.class));
+        verifyNoInteractions(context.getBean(GetCardSpendingLimitUsageUseCase.class));
         verifyNoInteractions(context.getBean(GetAccountOverviewUseCase.class));
     }
     @Test void adminCanReadOverviewOnlyForTheirAccount() throws Exception {
@@ -167,6 +176,18 @@ class AccountPermissionsControllerTest {
         mvc.perform(get("/accounts/{id}/cards", accountId).param("pageSize", "101"))
                 .andExpect(status().isBadRequest());
         mvc.perform(get("/accounts/{id}/cards", UUID.randomUUID())).andExpect(status().isForbidden());
+    }
+    @Test void adminCanReadSpendingLimitUsageOnlyForTheirAccount() throws Exception {
+        membership(Role.ADMIN);
+        UUID cardId = UUID.randomUUID();
+        var usage = context.getBean(GetCardSpendingLimitUsageUseCase.class);
+        when(usage.execute(accountId, cardId)).thenReturn(List.of());
+        mvc.perform(get("/accounts/{id}/cards/{cardId}/spending-limit-usage", accountId, cardId))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
+        mvc.perform(get("/accounts/{id}/cards/{cardId}/spending-limit-usage", UUID.randomUUID(), cardId))
+                .andExpect(status().isForbidden());
+        verify(usage).execute(accountId, cardId);
+        verifyNoMoreInteractions(usage);
     }
     @Test void memberCanListOnlyTheirAssignedCardsForAnAccessibleAccount() throws Exception {
         membership(Role.MEMBER);

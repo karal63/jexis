@@ -17,6 +17,11 @@ export type CardStatus = (typeof cardStatuses)[number];
 export type ReplacementReason = (typeof replacementReasons)[number];
 export type SpendingInterval = (typeof spendingIntervals)[number];
 export type SpendingLimit = { amount: number; interval: SpendingInterval };
+export type SpendingLimitUsage = SpendingLimit & {
+    postedAmount: number | null;
+    pendingAmount: number | null;
+    resetsAt: string | null;
+};
 
 type AccountList = { accountId: string; params: ListQuery };
 export type CardKey = { accountId: string; cardId: string };
@@ -65,6 +70,11 @@ const cardsApi = baseApi.injectEndpoints({
         accountCard: builder.query<Card, CardKey>({
             query: ({ accountId, cardId }) => `${accountCards(accountId)}/${cardId}`,
             providesTags: (_result, _error, { accountId }) => cardWithRelationsTags(accountId),
+        }),
+        cardSpendingLimitUsage: builder.query<SpendingLimitUsage[], CardKey>({
+            query: ({ accountId, cardId }) =>
+                `${accountCards(accountId)}/${cardId}/spending-limit-usage`,
+            providesTags: (_result, _error, { accountId }) => tags(accountId),
         }),
         cardTransactions: builder.query<ListPage<Transaction>, CardKey & { params: ListQuery }>({
             query: ({ cardId, params }) => ({ url: `${cardPath(cardId)}/transactions`, params }),
@@ -126,6 +136,7 @@ export const {
     useAccountCardsQuery,
     useMyCardsQuery,
     useAccountCardQuery,
+    useCardSpendingLimitUsageQuery,
     useCardTransactionsQuery,
     useCardAuthorizationsQuery,
     useCardDisputesQuery,

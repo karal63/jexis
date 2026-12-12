@@ -6,11 +6,11 @@ import { cardholderDetailsPath } from "@/features/cardholders/cardholderLabels";
 import { CardActionDialog, type CardAction } from "@/features/cards/CardActionDialog";
 import { CardRelationLink } from "@/features/cards/CardRelationLink";
 import { CardSecretsDialog } from "@/features/cards/CardSecretsDialog";
+import { CardSpendingLimits } from "@/features/cards/CardSpendingLimits";
 import {
     cardsDirectory,
     cardStatusLabel,
     cardTypeLabel,
-    formatCardAmount,
     myCardsDirectory,
 } from "@/features/cards/cardLabels";
 import {
@@ -147,26 +147,7 @@ function CardRecord({
                             </div>
                         ))}
                     </dl>
-                    <section className="space-y-3 rounded-lg border bg-card p-5">
-                        <h2 className="font-display text-lg font-semibold">{t("cards.limits")}</h2>
-                        {card.spendingLimits?.length ? (
-                            <dl className="space-y-2">
-                                {card.spendingLimits.map(({ interval, amount }, index) => (
-                                    <div
-                                        key={`${interval}-${index}`}
-                                        className="flex flex-wrap justify-between gap-2 text-sm"
-                                    >
-                                        <dt>{t(`cards.interval.${interval}`)}</dt>
-                                        <dd className="font-medium tabular-nums">
-                                            {formatCardAmount(amount, card.currency, locale)}
-                                        </dd>
-                                    </div>
-                                ))}
-                            </dl>
-                        ) : (
-                            <p className="text-sm text-muted-foreground">{t("cards.noLimits")}</p>
-                        )}
-                    </section>
+                    <CardSpendingLimits card={card} cardKey={cardKey} />
                     {pendingReplacement && (
                         <p role="status" className="text-sm text-muted-foreground">
                             {t("cards.replacementPending")}

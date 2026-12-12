@@ -5,8 +5,6 @@ import com.jexis.jexis_backend.card.domain.exceptions.CardNotFoundException;
 import com.jexis.jexis_backend.card.infrastructure.CardRepository;
 import org.springframework.stereotype.Service;
 
-import java.util.UUID;
-
 /**
  * GetCardUseCase
  * This service class implements the use case for retrieving a single card.
@@ -31,5 +29,10 @@ public class GetCardByStripeIdUseCase {
      */
     public Card execute(String stripeCardId) {
         return repo.findByStripeCardIdAndIsDeletedFalse(stripeCardId).orElseThrow(CardNotFoundException::new);
+    }
+
+    // Issuing webhooks can arrive after a predecessor card has been removed from the account UI.
+    public Card executeForActivity(String stripeCardId) {
+        return repo.findByStripeCardId(stripeCardId).orElseThrow(CardNotFoundException::new);
     }
 }

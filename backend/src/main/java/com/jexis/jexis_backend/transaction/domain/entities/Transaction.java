@@ -153,6 +153,10 @@ public class Transaction {
     @Setter
     private LocalDateTime createdAt;
 
+    @Getter
+    @Setter
+    private LocalDateTime stripeCreatedAt;
+
     @PrePersist
     void timestampCreation() {
         if (createdAt == null) createdAt = LocalDateTime.now(ZoneOffset.UTC);

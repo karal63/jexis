@@ -4,6 +4,8 @@ import com.jexis.jexis_backend.authorization.domain.enums.AuthorizationStatus;
 import com.jexis.jexis_backend.card.domain.entities.Card;
 import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -55,6 +57,10 @@ public class Authorization {
 
     @CreationTimestamp
     private LocalDateTime createdAt;
+
+    @Getter
+    @Setter
+    private LocalDateTime stripeCreatedAt;
 
     @UpdateTimestamp
     private LocalDateTime updatedAt;

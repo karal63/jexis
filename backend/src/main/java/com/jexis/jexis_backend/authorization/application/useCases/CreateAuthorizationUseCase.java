@@ -28,7 +28,8 @@ public class CreateAuthorizationUseCase {
     }
 
     public void execute(CreateAuthorizationDto dto) {
-        Card card = getCardByStripeIdUseCase.execute(dto.cardId());
+        if (authorizationRepository.existsByStripeAuthorizationId(dto.stripeAuthorizationId())) return;
+        Card card = getCardByStripeIdUseCase.executeForActivity(dto.cardId());
         Wallet wallet = getWalletByFAIdUseCase.execute(dto.walletId());
         syncBalanceUseCase.execute(wallet.getAccount().getConnectAccountId(), dto.walletId());
 
@@ -42,6 +43,7 @@ public class CreateAuthorizationUseCase {
                 dto.status()
         );
 
+        authorization.setStripeCreatedAt(dto.stripeCreatedAt());
         authorization.setMerchantName(dto.merchantName());
         authorization.setMerchantCategory(dto.merchantCategory());
         authorization.setMerchantCity(dto.merchantCity());

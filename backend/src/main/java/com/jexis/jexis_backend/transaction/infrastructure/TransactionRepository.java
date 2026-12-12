@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface TransactionRepository extends JpaRepository<Transaction, UUID> {
@@ -78,6 +79,21 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             @Param("accountId") UUID accountId,
             @Param("start") LocalDateTime start,
             @Param("end") LocalDateTime end);
+
+    @Query("""
+            SELECT cast(coalesce(t.stripeCreatedAt, t.createdAt) AS LocalDate) AS day,
+                   sum(abs(cast(t.amount AS BigDecimal))) AS amount
+            FROM Transaction t
+            WHERE t.card.id IN :cardIds AND lower(t.currency) = lower(:currency)
+              AND t.type = CARD_TRANSACTION AND t.status = COMPLETED AND t.direction = DEBIT
+              AND coalesce(t.stripeCreatedAt, t.createdAt) BETWEEN :start AND :now
+            GROUP BY cast(coalesce(t.stripeCreatedAt, t.createdAt) AS LocalDate)
+            """)
+    List<DailyCardPurchases> summarizeCardLimitPurchases(
+            @Param("cardIds") Set<UUID> cardIds,
+            @Param("currency") String currency,
+            @Param("start") LocalDateTime start,
+            @Param("now") LocalDateTime now);
 
     @Query("""
             SELECT t FROM Transaction t

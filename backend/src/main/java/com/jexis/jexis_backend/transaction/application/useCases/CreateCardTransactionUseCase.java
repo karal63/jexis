@@ -2,7 +2,6 @@ package com.jexis.jexis_backend.transaction.application.useCases;
 
 import com.jexis.jexis_backend.authorization.application.useCases.GetAuthorizationByStripeIdUseCase;
 import com.jexis.jexis_backend.authorization.domain.entities.Authorization;
-import com.jexis.jexis_backend.authorization.infrastructure.AuthorizationRepository;
 import com.jexis.jexis_backend.card.application.useCases.GetCardByStripeIdUseCase;
 import com.jexis.jexis_backend.card.domain.entities.Card;
 import com.jexis.jexis_backend.stripe.application.useCases.GetStripeDebitTransactionUseCase;
@@ -36,7 +35,7 @@ public class CreateCardTransactionUseCase {
         syncBalanceUseCase.execute(dto.accountId(), treasuryTransaction.getFinancialAccount());
         
         Wallet wallet = getWalletByFAIdUseCase.execute(treasuryTransaction.getFinancialAccount());
-        Card card = getCardByStripeIdUseCase.execute(dto.cardId());
+        Card card = getCardByStripeIdUseCase.executeForActivity(dto.cardId());
 
         Optional<Authorization> authorization = Optional.empty();
 
@@ -57,6 +56,7 @@ public class CreateCardTransactionUseCase {
 
         transaction.setCard(card);
         transaction.setAuthorization(authorization.orElse(null));
+        transaction.setStripeCreatedAt(dto.stripeCreatedAt());
         transaction.setMerchantAmount(dto.merchantAmount());
         transaction.setMerchantCurrency(dto.merchantCurrency());
         transaction.setMerchantName(dto.merchantName());

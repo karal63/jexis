@@ -8,13 +8,49 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface AuthorizationRepository extends JpaRepository<Authorization, UUID> {
+    interface CardLimitHold {
+        LocalDate getDay();
+        BigDecimal getAmount();
+    }
+
     List<Authorization> findByWalletId(UUID walletId);
-    Optional<Authorization> findByStripeAuthorizationId(String stripeAuthorizationId);
+    Optional<Authorization> findFirstByStripeAuthorizationIdOrderByCreatedAtAscIdAsc(String stripeAuthorizationId);
+    boolean existsByStripeAuthorizationId(String stripeAuthorizationId);
+
+    // Stripe can deliver the creation event more than once. Subsequent updates target the original row.
+    @Query("""
+            SELECT cast(coalesce(a.stripeCreatedAt, a.createdAt) AS LocalDate) AS day,
+                   cast(a.amount AS BigDecimal) - coalesce(sum(abs(cast(t.amount AS BigDecimal))), 0) AS amount
+            FROM Authorization a
+            LEFT JOIN Transaction t ON t.authorization.id = a.id AND t.card.id = a.card.id
+              AND lower(t.currency) = lower(a.currency)
+              AND t.type = CARD_TRANSACTION AND t.status = COMPLETED AND t.direction = DEBIT
+              AND coalesce(t.stripeCreatedAt, t.createdAt) <= :now
+            WHERE a.card.id IN :cardIds AND lower(a.currency) = lower(:currency)
+              AND a.approved = true AND a.status = PENDING
+              AND coalesce(a.stripeCreatedAt, a.createdAt) BETWEEN :start AND :now
+              AND NOT EXISTS (
+                  SELECT 1 FROM Authorization original
+                  WHERE original.stripeAuthorizationId = a.stripeAuthorizationId
+                    AND (original.createdAt < a.createdAt
+                         OR (original.createdAt = a.createdAt AND original.id < a.id))
+              )
+            GROUP BY a.id, a.amount, cast(coalesce(a.stripeCreatedAt, a.createdAt) AS LocalDate)
+            """)
+    List<CardLimitHold> findCardLimitHolds(
+            @Param("cardIds") Set<UUID> cardIds,
+            @Param("currency") String currency,
+            @Param("start") LocalDateTime start,
+            @Param("now") LocalDateTime now);
 
     @Query("""
             SELECT a FROM Authorization a 
