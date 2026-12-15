@@ -64,6 +64,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.*;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.*;
@@ -181,6 +182,26 @@ class ResourceLimitsDatabaseTest {
         assertThat(billingSubscription.execute(accountId))
                 .hasValueSatisfying(subscription -> assertThat(subscription.getId()).isEqualTo(subscriptionId));
         assertThat(checker.execute(accountId, AccountResource.MEMBERS, 1).allowed()).isTrue();
+    }
+
+    @Test void billingHistoryExcludesSubscriptionsTheUserPaidForAsAnAccountAdmin() {
+        tx.executeWithoutResult(status -> {
+            User admin = em.find(User.class, userId);
+            User otherOwner = user();
+            Account otherAccount = new Account("other@example.com", UUID.randomUUID().toString(), otherOwner);
+            em.persist(otherAccount);
+            em.persist(new Member(otherAccount, otherOwner, Role.OWNER));
+            em.persist(new Member(otherAccount, admin, Role.ADMIN));
+            Subscription ownedSubscription = em.find(Subscription.class, subscriptionId);
+            em.persist(new Subscription(admin, otherAccount, ownedSubscription.getPlan(),
+                    ownedSubscription.getPrice(), UUID.randomUUID().toString(), SubscriptionStatus.ACTIVE,
+                    LocalDateTime.now().minusDays(1), LocalDateTime.now().plusDays(1), false));
+        });
+
+        var page = subscriptions.findByBillingUserAndAccountOwner(userId, PageRequest.of(0, 1));
+
+        assertThat(page.getTotalElements()).isEqualTo(1);
+        assertThat(page.getContent()).extracting(Subscription::getId).containsExactly(subscriptionId);
     }
 
     @Test void deletedCardholderCanBeProvisionedAgainForTheSameMember() {

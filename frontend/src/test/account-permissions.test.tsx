@@ -9,12 +9,13 @@ import { sessionReceived } from "@/features/auth/model/sessionSlice";
 import { sessionEnded } from "@/shared/api/sessionEvents";
 import { accountsApi } from "@/features/accounts/api/accountsApi";
 
-const adminPermissions = [
+const adminPermissions = ["account.onboarding.manage", "account.members.manage"];
+const ownerPermissions = [
+    ...adminPermissions,
+    "account.settings.manage",
+    "account.delete",
     "account.subscription.manage",
-    "account.onboarding.manage",
-    "account.members.manage",
 ];
-const ownerPermissions = [...adminPermissions, "account.settings.manage", "account.delete"];
 const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), {
         status,
@@ -138,8 +139,8 @@ describe("account permissions", () => {
         resolve(json([]));
         await screen.findByRole("heading", { name: "Account a" });
     });
-    it.each(["settings", "bank-accounts"])(
-        "redirects account admins away from %s and keeps their subscription access",
+    it.each(["settings", "bank-accounts", "subscription"])(
+        "redirects account admins away from %s and hides subscription navigation",
         async (route) => {
             const fetch = mockRequests(() => json(adminPermissions));
             mount(`/app/accounts/a/${route}`);
@@ -152,20 +153,18 @@ describe("account permissions", () => {
             expect(
                 profile.queryByRole("link", { name: "Account settings" }),
             ).not.toBeInTheDocument();
-            expect(profile.getByRole("link", { name: "Subscription" })).toHaveAttribute(
-                "href",
-                "/app/accounts/a/subscription",
-            );
+            expect(profile.queryByRole("link", { name: "Subscription" })).not.toBeInTheDocument();
+            expect(screen.queryByRole("link", { name: "Upgrade" })).not.toBeInTheDocument();
             expect(
                 fetch.mock.calls.some(([input]) =>
-                    /\/(bank-account-session|linked-bank-accounts|external-accounts)\b/.test(
+                    /\/(bank-account-session|linked-bank-accounts|external-accounts|active-subscription|plans)\b/.test(
                         (input as Request).url,
                     ),
                 ),
             ).toBe(false);
         },
     );
-    it("shows account settings and bank accounts to the owner", async () => {
+    it("shows account settings, bank accounts and subscription navigation to the owner", async () => {
         mockRequests(() => json(ownerPermissions));
         mount("/app/accounts/a/settings");
         await screen.findByRole("heading", { name: "Settings" });
@@ -174,6 +173,10 @@ describe("account permissions", () => {
         await userEvent.click(screen.getByRole("button", { name: "Profile menu" }));
         const profile = within(screen.getByRole("dialog", { name: "Profile menu" }));
         expect(profile.getByRole("link", { name: "Account settings" })).toBeInTheDocument();
+        expect(profile.getByRole("link", { name: "Subscription" })).toHaveAttribute(
+            "href",
+            "/app/accounts/a/subscription",
+        );
         expect(profile.getByText("Owner")).toBeInTheDocument();
     });
     it("does not reuse permissions when switching accounts", async () => {

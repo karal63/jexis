@@ -31,7 +31,7 @@ public class InvoiceController {
     }
 
     @GetMapping("/invoices/subscription/{subscriptionId}")
-    @PreAuthorize("@invoiceAuthorization.canView(authentication.principal.id, #subscriptionId)")
+    @PreAuthorize("@subscriptionAuthorization.isOwner(authentication.principal.id(), #subscriptionId)")
     public InvoicePageResponseDto listBySubscription(
             @PathVariable UUID subscriptionId,
             @RequestParam(defaultValue = "0") int page,
@@ -40,7 +40,7 @@ public class InvoiceController {
     }
 
     @PostMapping("/invoices/pay/{invoiceId}")
-    @PreAuthorize("@invoiceAuthorization.canPay(authentication.principal.id, #invoiceId)")
+    @PreAuthorize("@invoiceAuthorization.canPay(authentication.principal.id(), #invoiceId)")
     public void payInvoice(@PathVariable UUID invoiceId) {
         payInvoiceUseCase.execute(invoiceId);
     }

@@ -15,7 +15,7 @@ public class GetMySubscriptionsUseCase {
     private final SubscriptionRepository subscriptionRepository;
 
     public Page<Subscription> execute(UUID userId, int page, int pageSize) {
-        return subscriptionRepository.findByUserId(
+        return subscriptionRepository.findByBillingUserAndAccountOwner(
                 userId,
                 PageRequest.of(Math.max(0, page - 1), pageSize)
         );
