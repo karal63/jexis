@@ -78,19 +78,19 @@ public class SubscriptionController {
     }
 
     @GetMapping("/subscriptions/{id}")
-    @PreAuthorize("@subscriptionAuthorization.canView(authentication.principal.id(), #id)")
+    @PreAuthorize("@subscriptionAuthorization.isOwner(authentication.principal.id(), #id)")
     public SubscriptionResponseDto get(@PathVariable UUID id) {
         return dtoHelper.toSubscriptionDtoWithOptionalPaymentMethod(getSubscriptionUseCase.execute(id));
     }
 
     @GetMapping("/subscriptions/{id}/entitlements")
-    @PreAuthorize("@subscriptionAuthorization.canView(authentication.principal.id(), #id)")
+    @PreAuthorize("@subscriptionAuthorization.isOwner(authentication.principal.id(), #id)")
     public List<EffectiveSubscriptionEntitlementDto> listEffectiveEntitlements(@PathVariable UUID id) {
         return getEffectiveSubscriptionEntitlementsUseCase.execute(id);
     }
 
     @PostMapping("/subscriptions/checkout")
-    @PreAuthorize("@subscriptionAuthorization.canCheckout(authentication.principal.id(), #dto.accountId)")
+    @PreAuthorize("@accountAuthorization.isOwner(authentication.principal.id(), #dto.accountId)")
     public ResponseEntity<String> createCheckoutSession(@Valid @RequestBody CreateCheckoutDto dto, @AuthenticationPrincipal AuthUser user) {
         CreateCheckoutResult result = createCheckoutUseCase.execute(dto, user.id());
         if (result.directSubscriptionChange()) {
@@ -100,13 +100,13 @@ public class SubscriptionController {
     }
 
     @PostMapping("/subscriptions/create")
-    @PreAuthorize("@subscriptionAuthorization.canCreate(authentication.principal.id(), #dto.accountId)")
+    @PreAuthorize("@accountAuthorization.isOwner(authentication.principal.id(), #dto.accountId)")
     public void create(@Valid @RequestBody CreateSubscriptionDto dto, @AuthenticationPrincipal AuthUser user) {
         createSubscriptionUseCase.execute(dto, user.id());
     }
 
     @GetMapping("/subscriptions/{id}/payment-method")
-    @PreAuthorize("@subscriptionAuthorization.canView(authentication.principal.id(), #id)")
+    @PreAuthorize("@subscriptionAuthorization.isOwner(authentication.principal.id(), #id)")
     public ResponseEntity<PaymentMethodResponseDto> getPaymentMethod(@PathVariable UUID id) {
         var subscription = getSubscriptionUseCase.execute(id);
         var method = getSubscriptionPaymentMethodUseCase.execute(subscription);
@@ -114,25 +114,25 @@ public class SubscriptionController {
     }
 
     @PostMapping("/subscriptions/{id}/payment-method")
-    @PreAuthorize("@subscriptionAuthorization.canUpdate(authentication.principal.id(), #id)")
+    @PreAuthorize("@subscriptionAuthorization.isOwner(authentication.principal.id(), #id)")
     public void changePaymentMethod(@PathVariable UUID id, @Valid @RequestBody SetSubscriptionPaymentMethodDto dto, @AuthenticationPrincipal AuthUser user) {
         setSubscriptionPaymentMethodUseCase.execute(id, dto, user.id());
     }
 
     @PostMapping("/subscriptions/{id}/cancel")
-    @PreAuthorize("@subscriptionAuthorization.canUpdate(authentication.principal.id(), #id)")
+    @PreAuthorize("@subscriptionAuthorization.isOwner(authentication.principal.id(), #id)")
     public void cancel(@PathVariable UUID id) {
         scheduleSubscriptionCancellationUseCase.execute(id);
     }
 
     @PostMapping({"/subscriptions/{id}/cancel-downgrade", "/subscriptions/{id}/cancel-scheduled-downgrade"})
-    @PreAuthorize("@subscriptionAuthorization.canUpdate(authentication.principal.id(), #id)")
+    @PreAuthorize("@subscriptionAuthorization.isOwner(authentication.principal.id(), #id)")
     public void cancelDowngrade(@PathVariable UUID id) {
         cancelScheduledDowngradeUseCase.execute(id);
     }
 
     /**
-     * Get all subscriptions of the authenticated user
+     * Get the authenticated user's subscriptions for accounts they own
      *
      * @param user user dto
      * @return subscription list
@@ -146,7 +146,7 @@ public class SubscriptionController {
     }
 
     @GetMapping("/accounts/{accountId}/active-subscription")
-    @PreAuthorize("@subscriptionAuthorization.canViewActive(authentication.principal.id(), #accountId)")
+    @PreAuthorize("@accountAuthorization.isOwner(authentication.principal.id(), #accountId)")
     public ResponseEntity<AccountSubscriptionPlanResponseDto> getAccountSubscription(
             @PathVariable UUID accountId, @AuthenticationPrincipal AuthUser user) {
         return getAccountBillingSubscriptionUseCase.execute(accountId)

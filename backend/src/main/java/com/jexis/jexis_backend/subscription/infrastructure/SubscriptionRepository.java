@@ -45,7 +45,14 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, UUID
     @Query("update Subscription s set s.stripePaymentMethodId = :paymentMethodId where s.id = :id")
     void updateStripePaymentMethodId(@Param("id") UUID id, @Param("paymentMethodId") String paymentMethodId);
 
-    Page<Subscription> findByUserId(UUID userId, Pageable pageable);
+    @Query("""
+            select s from Subscription s
+            where s.user.id = :userId and exists (
+                select 1 from Member m
+                where m.account = s.account and m.user.id = :userId and m.role = Role.OWNER
+            )
+            """)
+    Page<Subscription> findByBillingUserAndAccountOwner(@Param("userId") UUID userId, Pageable pageable);
 
     @Query("""
                 SELECT s

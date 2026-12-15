@@ -26,13 +26,25 @@ import com.jexis.jexis_backend.externalAccount.application.useCases.GetCurrentEx
 import com.jexis.jexis_backend.externalAccount.application.useCases.GetExternalAccountUseCase;
 import com.jexis.jexis_backend.externalAccount.domain.entities.ExternalAccount;
 import com.jexis.jexis_backend.externalAccount.presentation.ExternalAccountController;
+import com.jexis.jexis_backend.invoice.application.security.InvoiceAuthorization;
+import com.jexis.jexis_backend.invoice.application.useCases.GetInvoiceUseCase;
+import com.jexis.jexis_backend.invoice.application.useCases.GetSubscriptionInvoicesUseCase;
+import com.jexis.jexis_backend.invoice.application.useCases.PayInvoiceUseCase;
+import com.jexis.jexis_backend.invoice.domain.entities.Invoice;
+import com.jexis.jexis_backend.invoice.presentation.InvoiceController;
 import com.jexis.jexis_backend.member.application.useCases.*;
 import com.jexis.jexis_backend.member.application.security.MemberAuthorization;
 import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
+import com.jexis.jexis_backend.subscription.application.dto.CreateCheckoutResult;
+import com.jexis.jexis_backend.subscription.application.security.SubscriptionAuthorization;
+import com.jexis.jexis_backend.subscription.application.useCases.*;
+import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
+import com.jexis.jexis_backend.subscription.presentation.SubscriptionController;
 import com.jexis.jexis_backend.transaction.application.useCases.GetTransactionUseCase;
 import com.jexis.jexis_backend.transaction.application.useCases.GetTransactionsUseCase;
 import com.jexis.jexis_backend.transaction.presentation.AccountTransactionController;
+import com.jexis.jexis_backend.user.domain.enums.UserRole;
 import com.jexis.jexis_backend.wallet.application.security.WalletAuthorization;
 import com.stripe.model.AccountLink;
 import java.util.List;
@@ -40,14 +52,17 @@ import java.util.UUID;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.springframework.context.annotation.*;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.test.json.JsonCompareMode;
 import static org.mockito.Mockito.*;
@@ -123,6 +138,31 @@ class AccountPermissionsControllerTest {
             return new ExternalAccountController(null, storedBanks, currentBanks, getExternalAccount,
                     mock(DtoHelper.class));
         }
+        @Bean GetSubscriptionUseCase getSubscription() { return mock(GetSubscriptionUseCase.class); }
+        @Bean GetInvoiceUseCase getInvoice() { return mock(GetInvoiceUseCase.class); }
+        @Bean SubscriptionAuthorization subscriptionAuthorization(AccountAuthorization authorization,
+                GetSubscriptionUseCase getSubscription) {
+            return new SubscriptionAuthorization(authorization, getSubscription);
+        }
+        @Bean InvoiceAuthorization invoiceAuthorization(AccountAuthorization authorization, GetInvoiceUseCase getInvoice) {
+            return new InvoiceAuthorization(getInvoice, authorization);
+        }
+        @Bean GetSubscriptionInvoicesUseCase getSubscriptionInvoices() {
+            return mock(GetSubscriptionInvoicesUseCase.class);
+        }
+        @Bean InvoiceController invoices(GetSubscriptionInvoicesUseCase subscriptionInvoices) {
+            return new InvoiceController(null, subscriptionInvoices, mock(PayInvoiceUseCase.class));
+        }
+        @Bean SubscriptionController subscriptions(GetSubscriptionUseCase getSubscription,
+                GetSubscriptionInvoicesUseCase subscriptionInvoices) {
+            var checkout = mock(CreateCheckoutUseCase.class);
+            when(checkout.execute(any(), any())).thenReturn(CreateCheckoutResult.changedSubscription());
+            return new SubscriptionController(null, checkout, getSubscription, mock(CreateSubscriptionUseCase.class),
+                    mock(SetSubscriptionPaymentMethodUseCase.class), mock(ScheduleSubscriptionCancellationUseCase.class),
+                    mock(CancelScheduledDowngradeUseCase.class), null, mock(GetEffectiveSubscriptionEntitlementsUseCase.class),
+                    null, mock(DtoHelper.class), null, mock(GetAccountBillingSubscriptionUseCase.class),
+                    null, subscriptionInvoices, mock(GetSubscriptionPaymentMethodUseCase.class));
+        }
     }
     AnnotationConfigApplicationContext context;
     MockMvc mvc;
@@ -135,7 +175,8 @@ class AccountPermissionsControllerTest {
         mvc = MockMvcBuilders.standaloneSetup(context.getBean(AccountPermissionsController.class),
                 context.getBean(AccountController.class), context.getBean(AccountCardController.class),
                 context.getBean(AccountTransactionController.class), context.getBean(AccountOverviewController.class),
-                context.getBean(PayoutBankController.class), context.getBean(ExternalAccountController.class))
+                context.getBean(PayoutBankController.class), context.getBean(ExternalAccountController.class),
+                context.getBean(SubscriptionController.class), context.getBean(InvoiceController.class))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
@@ -157,16 +198,63 @@ class AccountPermissionsControllerTest {
                          "account.wallets.manage","account.cardholders.manage"]
                         """, JsonCompareMode.STRICT));
     }
-    @Test void adminCanManageSubscriptionsButHasNoSettingsOrDeletionPermission() throws Exception {
+    @Test void adminHasNoSubscriptionSettingsOrDeletionPermission() throws Exception {
         membership(Role.ADMIN);
         mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isOk())
                 .andExpect(content().json("""
-                        ["account.subscription.manage","account.onboarding.manage","account.cards.manage",
+                        ["account.onboarding.manage","account.cards.manage",
                          "account.members.manage","account.wallets.view","account.authorizations.view",
                          "account.cardholders.manage"]
                         """, JsonCompareMode.STRICT));
         mvc.perform(post("/accounts/{id}/delete", accountId)).andExpect(status().isForbidden());
         verifyNoInteractions(context.getBean(DeleteAccountUseCase.class));
+    }
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    @NullSource
+    void onlyAccountOwnersCanUseSubscriptionAndInvoiceEndpoints(Role role) throws Exception {
+        if (role == null) {
+            when(repository.existsByUserIdAndAccountIdAndRole(userId, UUID.randomUUID(), Role.OWNER))
+                    .thenReturn(true);
+            SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                    new AuthUser(userId, "Name", "test@example.com", true, List.of(UserRole.ADMIN)), null, List.of()));
+        } else {
+            membership(role);
+        }
+        var account = new Account();
+        account.setId(accountId);
+        var subscription = new Subscription();
+        subscription.setId(UUID.randomUUID());
+        subscription.setAccount(account);
+        when(context.getBean(GetSubscriptionUseCase.class).execute(subscription.getId())).thenReturn(subscription);
+        var invoice = new Invoice();
+        invoice.setId(UUID.randomUUID());
+        invoice.setSubscription(subscription);
+        when(context.getBean(GetInvoiceUseCase.class).execute(invoice.getId())).thenReturn(invoice);
+        when(context.getBean(GetSubscriptionInvoicesUseCase.class).execute(subscription.getId(), 0, 20))
+                .thenReturn(Page.empty());
+        String purchase = """
+                {"accountId":"%s","planId":"%s","paymentMethodId":"pm_test"}
+                """.formatted(accountId, UUID.randomUUID());
+        UUID subscriptionId = subscription.getId();
+        ResultMatcher expected = role == Role.OWNER ? status().is2xxSuccessful() : status().isForbidden();
+
+        mvc.perform(get("/accounts/{id}/active-subscription", accountId)).andExpect(expected);
+        mvc.perform(get("/subscriptions/{id}", subscriptionId)).andExpect(expected);
+        mvc.perform(get("/subscriptions/{id}/entitlements", subscriptionId)).andExpect(expected);
+        mvc.perform(get("/subscriptions/{id}/payment-method", subscriptionId)).andExpect(expected);
+        mvc.perform(post("/subscriptions/{id}/payment-method", subscriptionId)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"paymentMethodId\":\"pm_test\"}"))
+                .andExpect(expected);
+        mvc.perform(post("/subscriptions/checkout").contentType(MediaType.APPLICATION_JSON).content(purchase))
+                .andExpect(expected);
+        mvc.perform(post("/subscriptions/create").contentType(MediaType.APPLICATION_JSON).content(purchase))
+                .andExpect(expected);
+        mvc.perform(post("/subscriptions/{id}/cancel", subscriptionId)).andExpect(expected);
+        mvc.perform(post("/subscriptions/{id}/cancel-downgrade", subscriptionId)).andExpect(expected);
+        mvc.perform(post("/subscriptions/{id}/cancel-scheduled-downgrade", subscriptionId)).andExpect(expected);
+        mvc.perform(get("/invoices/subscription/{id}", subscriptionId)).andExpect(expected);
+        mvc.perform(post("/invoices/pay/{id}", invoice.getId())).andExpect(expected);
     }
     @ParameterizedTest
     @EnumSource(value = Role.class, names = {"ADMIN", "MEMBER"})
