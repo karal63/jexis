@@ -128,8 +128,8 @@ export const pl: Record<
     "accounts.bankAccountUnavailable": "Konfiguracja konta bankowego jest obecnie niedostępna.",
     "accounts.bankAccountLoadError":
         "Nie udało się wczytać konfiguracji konta bankowego. Spróbuj ponownie.",
-    "accounts.externalAccountContactAdmin":
-        "Poproś administratora o dodanie konta bankowego do wypłat.",
+    "accounts.externalAccountContactOwner":
+        "Poproś właściciela konta o dodanie konta bankowego do wypłat.",
     "accounts.onboardingRestricted":
         "Stripe nałożył ograniczenia na to konto. Skontaktuj się z pomocą techniczną.",
     "accounts.openNamed": "Otwórz {{name}}",
@@ -176,7 +176,6 @@ export const pl: Record<
     "accounts.navCards": "Karty",
     "accounts.navMyCards": "Moje karty",
     "accounts.navMyTransactions": "Moje transakcje",
-    "accounts.navPayouts": "Wypłaty",
     "accounts.navBankAccounts": "Konta bankowe",
     "bankAccounts.bank": "Konto bankowe",
     "bankAccounts.manage": "Zarządzaj kontami bankowymi",
@@ -186,7 +185,6 @@ export const pl: Record<
     "bankAccounts.payout": "Konta bankowe do wypłat",
     "bankAccounts.payoutEmpty": "Brak przypisanych kont bankowych do wypłat.",
     "bankAccounts.defaultPayout": "Domyślne konto do wypłat",
-    "accounts.navReports": "Raporty",
     "accounts.navManagement": "Zarządzanie",
     "accounts.navTeam": "Zespół",
     "list.search": "Szukaj",

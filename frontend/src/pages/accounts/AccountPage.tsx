@@ -76,6 +76,7 @@ function AccountOverview({
 
     const status = onboarding.currentData?.status;
     const canOnboard = can("account.onboarding.manage");
+    const canManageSettings = can("account.settings.manage");
     const canDelete = can("account.delete");
     const notStarted = status === "NOT_STARTED";
     const accountError = error ?? onboarding.error;
@@ -111,7 +112,7 @@ function AccountOverview({
 
     if (!accountError && account) {
         if (bankAccountSetup) {
-            return needsExternalAccount && canOnboard ? (
+            return needsExternalAccount && canManageSettings ? (
                 <ExternalAccountSetup
                     accountId={accountId}
                     canDelete={canDelete}
@@ -121,7 +122,7 @@ function AccountOverview({
                 <Navigate to={accountPath} replace />
             );
         }
-        if (needsExternalAccount && canOnboard) {
+        if (needsExternalAccount && canManageSettings) {
             return <Navigate to={`${accountPath}/external-account`} replace />;
         }
     }
@@ -199,9 +200,9 @@ function AccountOverview({
                             </p>
                         )}
                     </div>
-                    {needsExternalAccount && !canOnboard && (
+                    {needsExternalAccount && !canManageSettings && (
                         <p className="mt-4 text-sm text-muted-foreground">
-                            {t("accounts.externalAccountContactAdmin")}
+                            {t("accounts.externalAccountContactOwner")}
                         </p>
                     )}
                     {status === "COMPLETED" && can("account.wallets.view") && (

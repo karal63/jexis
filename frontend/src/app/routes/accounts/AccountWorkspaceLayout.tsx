@@ -3,7 +3,6 @@ import * as Dialog from "@radix-ui/react-dialog";
 import {
     ArrowLeft,
     ArrowLeftRight,
-    ChartNoAxesColumn,
     Check,
     ChevronLeft,
     ContactRound,
@@ -17,7 +16,6 @@ import {
     SunMoon,
     UserRound,
     Users,
-    Wallet,
     WalletCards,
 } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -82,7 +80,8 @@ export default function AccountWorkspaceLayout() {
     const walletsOpen = useMatch(`${walletsPath}/*`);
     const subscriptionPath = `${accountPath}/subscription`;
     const subscriptionOpen = useMatch(subscriptionPath);
-    const canManageSubscription = can("account.settings.manage");
+    const canManageSubscription = can("account.subscription.manage");
+    const canManageSettings = can("account.settings.manage");
     const bankAccountsPath = `${accountPath}/bank-accounts`;
     const bankAccountsOpen = useMatch(bankAccountsPath);
     const teamOpen = useMatch(`${accountPath}/members/*`);
@@ -96,7 +95,7 @@ export default function AccountWorkspaceLayout() {
         transactionsOpen ||
         walletsOpen ||
         cardholdersOpen ||
-        (bankAccountsOpen && canManageSubscription) ||
+        (bankAccountsOpen && canManageSettings) ||
         subscriptionOpen;
     const subscriptionQuery = useAccountSubscriptionPlanQuery(accountId, {
         skip: !accountId || !showWorkspace || !canManageSubscription,
@@ -109,12 +108,11 @@ export default function AccountWorkspaceLayout() {
     const planName =
         subscription?.currentPlanName ??
         (subscription?.status === "INCOMPLETE" ? undefined : subscription?.name);
-    // Account deletion is owner-only. Account settings are available to owners and admins.
     const accountRole = !permissionsReady
         ? undefined
         : can("account.delete")
           ? "OWNER"
-          : canManageSubscription
+          : canManageMembers
             ? "ADMIN"
             : "MEMBER";
     const firstName = user?.firstName?.trim();
@@ -428,8 +426,7 @@ export default function AccountWorkspaceLayout() {
                                           },
                                       ]
                                     : []),
-                                { label: t("accounts.navPayouts"), icon: Wallet },
-                                ...(canManageSubscription
+                                ...(canManageSettings
                                     ? [
                                           {
                                               to: bankAccountsPath,
@@ -438,7 +435,6 @@ export default function AccountWorkspaceLayout() {
                                           },
                                       ]
                                     : []),
-                                { label: t("accounts.navReports"), icon: ChartNoAxesColumn },
                             ],
                         },
                         {

@@ -168,7 +168,7 @@ public class AccountController {
     }
 
     @GetMapping("/accounts/{accountId}/get-update-link")
-    @PreAuthorize("@accountAuthorization.canEdit(authentication.principal.id(), #accountId)")
+    @PreAuthorize("@accountAuthorization.isOwner(authentication.principal.id(), #accountId)")
     public GetUpdateLinkDto getUpdateLink(@PathVariable UUID accountId) {
         AccountLink link = getUpdateLinkUseCase.execute(accountId);
         return new GetUpdateLinkDto(link.getUrl());

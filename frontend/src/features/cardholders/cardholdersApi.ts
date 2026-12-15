@@ -7,6 +7,7 @@ export type CardholderStatus = (typeof cardholderStatuses)[number];
 export interface Cardholder {
     id: string;
     user: { id: string; firstName: string; lastName: string; email: string };
+    member?: { id: string; effectiveDisplayName: string };
     status: CardholderStatus;
     billingAddressLine1: string;
     billingAddressLine2: string | null;

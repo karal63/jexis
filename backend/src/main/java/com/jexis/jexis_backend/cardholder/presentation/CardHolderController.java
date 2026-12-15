@@ -33,6 +33,7 @@ import com.jexis.jexis_backend.cardholder.application.useCases.GetCardHolderUseC
 import com.jexis.jexis_backend.cardholder.domain.entities.CardHolder;
 import com.jexis.jexis_backend.cardholder.domain.enums.CardHolderStatus;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
+import com.jexis.jexis_backend.member.application.useCases.GetMemberUseCase;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -49,12 +50,13 @@ public class CardHolderController {
     private final DtoHelper dtoHelper;
     private final GetAccountCardHoldersUseCase getAccountCardHoldersUseCase;
     private final CardHolderCreationAuthorization creationAuthorization;
+    private final GetMemberUseCase getMemberUseCase;
 
     public CardHolderController(GetAllCardHoldersUseCase getAllCardHoldersUseCase,
             GetCardHolderUseCase getCardHolderUseCase, CreateCardHolderUseCase createCardHolderUseCase,
             EditCardHolderUseCase editCardHolderUseCase, DeleteCardHolderUseCase deleteCardHolderUseCase,
             DtoHelper dtoHelper, GetAccountCardHoldersUseCase getAccountCardHoldersUseCase,
-            CardHolderCreationAuthorization creationAuthorization) {
+            CardHolderCreationAuthorization creationAuthorization, GetMemberUseCase getMemberUseCase) {
         this.getAllCardHoldersUseCase = getAllCardHoldersUseCase;
         this.getCardHolderUseCase = getCardHolderUseCase;
         this.createCardHolderUseCase = createCardHolderUseCase;
@@ -63,6 +65,7 @@ public class CardHolderController {
         this.dtoHelper = dtoHelper;
         this.getAccountCardHoldersUseCase = getAccountCardHoldersUseCase;
         this.creationAuthorization = creationAuthorization;
+        this.getMemberUseCase = getMemberUseCase;
     }
 
     @GetMapping("/admin/card-holders")
@@ -113,10 +116,12 @@ public class CardHolderController {
 
     @GetMapping("/accounts/{id}/card-holders/{cardHolderId}")
     @PreAuthorize("@cardHolderAuthorization.canView(authentication.principal.id(), #id, #cardHolderId)")
-    @SuppressWarnings("unused")
     public CardHolderResponseDto find(@PathVariable UUID id, @PathVariable UUID cardHolderId) {
         CardHolder cardHolder = getCardHolderUseCase.execute(cardHolderId);
-        return dtoHelper.toCardHolderDto(cardHolder);
+        var member = getMemberUseCase.findByAccountIdAndUserId(id, cardHolder.getUser().getId())
+                .map(found -> new CardHolderResponseDto.MemberReference(found.getId(), found.getEffectiveDisplayName()))
+                .orElse(null);
+        return dtoHelper.toCardHolderDto(cardHolder, member);
     }
 
     @PatchMapping("/accounts/{id}/card-holders/{cardHolderId}/edit")

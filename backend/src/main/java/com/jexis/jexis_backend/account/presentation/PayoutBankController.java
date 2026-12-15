@@ -29,7 +29,7 @@ public class PayoutBankController {
     private final LinkPayoutBankUseCase linkPayoutBankUseCase;
 
     @GetMapping("/accounts/{accountId}/linked-bank-accounts")
-    @PreAuthorize("@accountAuthorization.canEdit(authentication.principal.id(), #accountId)")
+    @PreAuthorize("@accountAuthorization.isOwner(authentication.principal.id(), #accountId)")
     public ResponseEntity<List<GetLinkedBankAccountsUseCase.LinkedBankAccount>> getLinkedBankAccounts(
             @PathVariable UUID accountId) throws StripeException {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -37,7 +37,7 @@ public class PayoutBankController {
     }
 
     @PostMapping("/accounts/{accountId}/bank-account-session")
-    @PreAuthorize("@accountAuthorization.canEdit(authentication.principal.id(), #accountId)")
+    @PreAuthorize("@accountAuthorization.isOwner(authentication.principal.id(), #accountId)")
     public ResponseEntity<BankAccountSession> createBankAccountSession(
             @PathVariable UUID accountId, @RequestParam(defaultValue = "false") boolean manage) {
         return ResponseEntity.ok()
@@ -46,7 +46,7 @@ public class PayoutBankController {
     }
 
     @PostMapping("/accounts/{accountId}/payout-bank-setup")
-    @PreAuthorize("@accountAuthorization.canEdit(authentication.principal.id(), #accountId)")
+    @PreAuthorize("@accountAuthorization.isOwner(authentication.principal.id(), #accountId)")
     public ResponseEntity<LinkPayoutBankUseCase.Setup> startPayoutBankSetup(@PathVariable UUID accountId)
             throws StripeException {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -54,7 +54,7 @@ public class PayoutBankController {
     }
 
     @PostMapping("/accounts/{accountId}/payout-bank-setup/{setupIntentId}/complete")
-    @PreAuthorize("@accountAuthorization.canEdit(authentication.principal.id(), #accountId)")
+    @PreAuthorize("@accountAuthorization.isOwner(authentication.principal.id(), #accountId)")
     public void completePayoutBankSetup(@PathVariable UUID accountId, @PathVariable String setupIntentId)
             throws StripeException {
         linkPayoutBankUseCase.finish(accountId, setupIntentId);

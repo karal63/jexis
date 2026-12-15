@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.jexis.jexis_backend.account.application.dto.AccountResponseDto;
 import com.jexis.jexis_backend.cardholder.domain.enums.CardHolderStatus;
 import com.jexis.jexis_backend.common.dto.SpendingLimit;
@@ -23,6 +24,9 @@ public record CardHolderResponseDto(
         List<SpendingLimit> spendingLimits,
         CardHolderStatus status,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt) {
+        LocalDateTime updatedAt,
+        @JsonInclude(JsonInclude.Include.NON_NULL) MemberReference member) {
 
+    public record MemberReference(UUID id, String effectiveDisplayName) {
+    }
 }

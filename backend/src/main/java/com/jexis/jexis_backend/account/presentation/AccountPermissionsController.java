@@ -26,12 +26,15 @@ public class AccountPermissionsController {
     @PreAuthorize("@accountAuthorization.canView(authentication.principal.id(), #accountId)")
     public List<AccountPermission> permissions(@PathVariable UUID accountId, @AuthenticationPrincipal AuthUser user) {
         List<AccountPermission> permissions = new ArrayList<>();
-        if (authorization.canEdit(user.id(), accountId)) {
+        if (authorization.isOwner(user.id(), accountId)) {
             permissions.add(AccountPermission.MANAGE_SETTINGS);
+            permissions.add(AccountPermission.DELETE_ACCOUNT);
+        }
+        if (authorization.canEdit(user.id(), accountId)) {
+            permissions.add(AccountPermission.MANAGE_SUBSCRIPTION);
             permissions.add(AccountPermission.MANAGE_ONBOARDING);
             permissions.add(AccountPermission.MANAGE_CARDS);
         }
-        if (authorization.canDelete(user.id(), accountId)) permissions.add(AccountPermission.DELETE_ACCOUNT);
         if (memberAuthorization.canManage(user.id(), accountId)) permissions.add(AccountPermission.MANAGE_MEMBERS);
         if (memberAuthorization.canEdit(user.id(), accountId)) permissions.add(AccountPermission.EDIT_MEMBER_ROLES);
         if (walletAuthorization.canView(user.id(), accountId)) permissions.add(AccountPermission.VIEW_WALLETS);
