@@ -3,7 +3,6 @@ import * as Dialog from "@radix-ui/react-dialog";
 import {
     ArrowLeft,
     ArrowLeftRight,
-    ChartNoAxesColumn,
     Check,
     ChevronLeft,
     ContactRound,
@@ -17,7 +16,6 @@ import {
     SunMoon,
     UserRound,
     Users,
-    Wallet,
     WalletCards,
 } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -428,7 +426,6 @@ export default function AccountWorkspaceLayout() {
                                           },
                                       ]
                                     : []),
-                                { label: t("accounts.navPayouts"), icon: Wallet },
                                 ...(canManageSettings
                                     ? [
                                           {
@@ -438,7 +435,6 @@ export default function AccountWorkspaceLayout() {
                                           },
                                       ]
                                     : []),
-                                { label: t("accounts.navReports"), icon: ChartNoAxesColumn },
                             ],
                         },
                         {
