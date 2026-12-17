@@ -12,7 +12,9 @@ public enum DisputeStatus {
 
     WON(40),
 
-    LOST(40);
+    LOST(40),
+
+    EXPIRED(40);
 
     private final int priority;
 
@@ -21,7 +23,7 @@ public enum DisputeStatus {
     }
 
     public boolean isTerminal() {
-        return this == WON || this == LOST;
+        return this == WON || this == LOST || this == EXPIRED;
     }
 
     public static DisputeStatus fromStripeStatus(String stripeStatus) {
@@ -35,6 +37,7 @@ public enum DisputeStatus {
             case "submitted", "under_review" -> UNDER_REVIEW;
             case "won" -> WON;
             case "lost" -> LOST;
+            case "expired" -> EXPIRED;
             default -> NEEDS_RESPONSE;
         };
     }

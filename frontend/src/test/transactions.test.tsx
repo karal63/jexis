@@ -6,7 +6,10 @@ import { describe, expect, it, vi } from "vitest";
 import App from "@/app/App";
 import { createAppStore } from "@/app/store";
 import { sessionReceived } from "@/features/auth/model/sessionSlice";
-import type { AccountTransaction } from "@/features/transactions/transactionsApi";
+import type {
+    AccountTransaction,
+    TransactionDispute,
+} from "@/features/transactions/transactionsApi";
 
 const account = "/accounts/acme";
 const transactions = `${account}/transactions`;
@@ -38,12 +41,17 @@ const row: AccountTransaction = {
 function mount(
     path: string,
     permissions = ["account.wallets.view", "account.cards.manage", "account.cardholders.manage"],
+    options: { pendingAuthorization?: boolean } = {},
 ) {
     const listRequests: URL[] = [];
     const personalRequests: URL[] = [];
     const authorizationRequests: URL[] = [];
     const accountAuthorizationRequests: URL[] = [];
     const cardRequests: URL[] = [];
+    const submissions: unknown[] = [];
+    const freezes: string[] = [];
+    let dispute: TransactionDispute | undefined;
+    let cardFrozen = false;
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const url = new URL((input as Request).url);
         url.pathname = url.pathname.replace(/^\/api(?=\/)/, "");
@@ -90,8 +98,9 @@ function mount(
                         cardLast4: "6789",
                         amount: "2500",
                         currency: "usd",
-                        status: "CLOSED",
-                        approved: false,
+                        status: options.pendingAuthorization ? "PENDING" : "CLOSED",
+                        approved: !!options.pendingAuthorization,
+                        canFreezeCard: !!options.pendingAuthorization && !cardFrozen,
                         createdAt: row.createdAt,
                         ...(accountWide && {
                             cardholderName: "Alex Taylor",
@@ -105,7 +114,40 @@ function mount(
                 totalItems: 1,
             });
         }
-        if (url.pathname === `${transactions}/${row.id}`) return Response.json(row);
+        if (
+            url.pathname === `${transactions}/${row.id}` ||
+            url.pathname === `${myTransactions}/${row.id}`
+        ) {
+            return Response.json({ ...row, dispute });
+        }
+        if (url.pathname === `${transactions}/${row.id}/dispute/quote`) {
+            return Response.json({ amount: "2500", currency: "usd" });
+        }
+        if (
+            url.pathname === `${transactions}/${row.id}/dispute` &&
+            (input as Request).method === "POST"
+        ) {
+            submissions.push(await (input as Request).json());
+            dispute = {
+                id: null,
+                status: "SUBMISSION_PENDING",
+                reason: "fraudulent",
+                amount: "2500",
+                currency: "usd",
+                errorCode: null,
+                fundsStatus: null,
+                resolvedAt: null,
+            };
+            return Response.json(dispute, { status: 202 });
+        }
+        if (
+            url.pathname === `${account}/authorizations/authorization-1/freeze-card` &&
+            (input as Request).method === "POST"
+        ) {
+            freezes.push(url.pathname);
+            cardFrozen = true;
+            return Response.json({ id: "card-1", status: "inactive" });
+        }
         return Response.json({}, { status: 404 });
     });
     const store = createAppStore();
@@ -136,6 +178,8 @@ function mount(
         personalRequests,
         authorizationRequests,
         accountAuthorizationRequests,
+        submissions,
+        freezes,
     };
 }
 
@@ -148,7 +192,10 @@ describe("my transactions", () => {
         const table = within(await screen.findByRole("table", { name: "My transactions" }));
         expect(await table.findByText("•••• 4242")).toBeVisible();
         expect(table.getByText(row.merchantName!)).toBeVisible();
-        expect(table.queryByRole("link", { name: row.merchantName! })).not.toBeInTheDocument();
+        expect(table.getByRole("link", { name: row.merchantName! })).toHaveAttribute(
+            "href",
+            `/app${myTransactions}/${row.id}`,
+        );
         const typeFilter = within(screen.getByRole("combobox", { name: "Type" }));
         expect(typeFilter.queryByRole("option", { name: /transfer/i })).not.toBeInTheDocument();
 
@@ -168,6 +215,43 @@ describe("my transactions", () => {
         await user.click(screen.getByRole("link", { name: "Back to My transactions" }));
         expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue("COMPLETED");
         expect(personalRequests.at(-1)?.searchParams.get("status")).toBe("COMPLETED");
+    });
+
+    it("submits a fraud report from personal details and shows pending submission", async () => {
+        const user = userEvent.setup();
+        const { submissions } = mount(`/app${myTransactions}/${row.id}`, []);
+        await user.click(
+            await screen.findByRole("button", { name: "Report unauthorized purchase" }),
+        );
+        const dialog = within(screen.getByRole("dialog"));
+        expect(await dialog.findByDisplayValue("25.00")).toBeVisible();
+        const submit = dialog.getByRole("button", { name: "Submit dispute" });
+        expect(submit).toBeDisabled();
+        await user.click(dialog.getByRole("checkbox"));
+        await user.click(submit);
+        expect(await screen.findByText("Submission pending")).toBeVisible();
+        expect(submissions).toEqual([
+            expect.objectContaining({
+                amount: "2500",
+                confirmedUnauthorized: true,
+                disputeEvidence: expect.objectContaining({ reason: "fraudulent" }),
+            }),
+        ]);
+    });
+
+    it("freezes the member's card from a pending authorization after confirmation", async () => {
+        const user = userEvent.setup();
+        const { freezes } = mount(`/app${myAuthorizations}`, [], { pendingAuthorization: true });
+        await user.click(await screen.findByRole("button", { name: "Freeze card" }));
+        expect(freezes).toEqual([]);
+        const dialog = within(screen.getByRole("dialog"));
+        expect(dialog.getByText(/charge may still settle/)).toBeVisible();
+        await user.click(dialog.getByRole("button", { name: "Freeze card" }));
+        expect(await screen.findByText("Card frozen")).toBeVisible();
+        await waitFor(() =>
+            expect(screen.queryByRole("button", { name: "Freeze card" })).not.toBeInTheDocument(),
+        );
+        expect(freezes).toEqual([`${account}/authorizations/authorization-1/freeze-card`]);
     });
 
     it("opens the Authorizations tab as a member and filters by approval", async () => {

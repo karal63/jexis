@@ -3,6 +3,7 @@ package com.jexis.jexis_backend.card.application.useCases;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
 import com.jexis.jexis_backend.account.domain.exception.ResourceLimitException;
 import com.jexis.jexis_backend.card.domain.enums.CardStatus;
@@ -49,6 +50,22 @@ public class EditCardUseCase {
     public Card execute(UUID id, EditCardDto dto) {
         Card card = getLockedCard.execute(id);
 
+        return editLockedCard(card, dto);
+    }
+
+    @Transactional
+    public Card freezeForCardholder(UUID cardId, UUID accountId, UUID userId) {
+        Card card = getLockedCard.execute(cardId);
+        if (!userId.equals(card.getUser().getId())
+                || !accountId.equals(card.getCardHolder().getAccount().getId())
+                || !accountId.equals(card.getTreasuryAccount().getAccount().getId())) {
+            throw new AccessDeniedException("Only the cardholder can freeze this card from an authorization");
+        }
+        if (card.getStatus() != CardStatus.active) return card;
+        return editLockedCard(card, new EditCardDto(CardStatus.inactive, null));
+    }
+
+    private Card editLockedCard(Card card, EditCardDto dto) {
         if (card.getIsDeleted() || card.isReplacementPending()
                 || (card.getStatus() == CardStatus.canceled
                     && dto.status() != null && dto.status() != card.getStatus())) {

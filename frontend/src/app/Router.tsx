@@ -121,6 +121,10 @@ export default function Router() {
                                     element={<TransactionsPage personal />}
                                 />
                                 <Route
+                                    path="my-transactions/:transactionId"
+                                    element={<TransactionDetailsPage personal />}
+                                />
+                                <Route
                                     path="my-transactions/authorizations"
                                     element={<TransactionsPage personal tab="authorizations" />}
                                 />

@@ -2,8 +2,10 @@ package com.jexis.jexis_backend.dispute.application.security;
 
 import com.jexis.jexis_backend.card.application.useCases.GetCardUseCase;
 import com.jexis.jexis_backend.card.domain.entities.Card;
+import com.jexis.jexis_backend.dispute.application.dto.DisputeReason;
 import com.jexis.jexis_backend.dispute.application.useCases.GetDisputeUseCase;
 import com.jexis.jexis_backend.dispute.domain.entities.Dispute;
+import com.jexis.jexis_backend.member.application.useCases.CanAccessUseCase;
 import com.jexis.jexis_backend.member.application.useCases.HasRoleUseCase;
 import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.transaction.application.useCases.GetTransactionUseCase;
@@ -11,10 +13,9 @@ import com.jexis.jexis_backend.transaction.domain.entities.Transaction;
 import com.jexis.jexis_backend.user.application.security.UserAuthorization;
 import com.jexis.jexis_backend.user.application.useCases.GetUserUseCase;
 import com.jexis.jexis_backend.user.domain.entities.User;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-
-import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
@@ -25,22 +26,27 @@ public class DisputeAuthorization {
     private final GetUserUseCase getUserUseCase;
     private final UserAuthorization userAuthorization;
     private final GetTransactionUseCase getTransactionUseCase;
+    private final CanAccessUseCase canAccess;
 
     public boolean canViewAll(UUID userId) {
         return isAdmin(userId);
     }
 
-    public boolean canCreateDispute(UUID userId, UUID transactionId) {
-        if (isAdmin(userId)) {
-            return true;
-        }
-
-        Transaction transaction = getTransactionUseCase.execute(transactionId);
-        UUID accountId = transaction.getWallet().getAccount().getId();
-
-        return hasRoleUseCase.execute(userId, accountId, Role.OWNER)
+    public boolean canCreateDispute(UUID userId, UUID accountId, UUID transactionId) {
+        Transaction transaction = getTransactionUseCase.execute(accountId, transactionId);
+        return isAdmin(userId) || hasRoleUseCase.execute(userId, accountId, Role.OWNER)
                 || hasRoleUseCase.execute(userId, accountId, Role.ADMIN)
-                || isCardOwner(transaction, userId);
+                || (canAccess.execute(userId, accountId) && isCardOwner(transaction, userId));
+    }
+
+    public boolean canSubmit(UUID userId, UUID accountId, UUID transactionId, DisputeReason reason) {
+        return (reason == DisputeReason.fraudulent || isAdmin(userId))
+                && canCreateDispute(userId, accountId, transactionId);
+    }
+
+    public boolean canViewPersonalTransaction(UUID userId, UUID accountId, UUID transactionId) {
+        return canAccess.execute(userId, accountId)
+                && isCardOwner(getTransactionUseCase.execute(accountId, transactionId), userId);
     }
 
     public boolean canView(UUID userId, UUID disputeId) {

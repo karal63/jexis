@@ -111,7 +111,8 @@ class AccountPermissionsControllerTest {
         @Bean AccountTransactionController transactions(GetTransactionsUseCase getTransactions,
                 GetMemberAuthorizationsUseCase getMemberAuthorizations, GetAccountAuthorizationsUseCase getAccountAuthorizations) {
             return new AccountTransactionController(getTransactions, mock(GetTransactionUseCase.class),
-                    getMemberAuthorizations, getAccountAuthorizations);
+                    getMemberAuthorizations, getAccountAuthorizations,
+                    mock(com.jexis.jexis_backend.dispute.application.useCases.CreateDisputeUseCase.class));
         }
         @Bean GetUpdateLinkUseCase getUpdateLink() { return mock(GetUpdateLinkUseCase.class); }
         @Bean AccountController accounts(AccountAuthorization authorization, DeleteAccountUseCase deletion,

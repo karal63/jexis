@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.transaction.application.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.jexis.jexis_backend.dispute.application.dto.DisputeSummary;
 import com.jexis.jexis_backend.transaction.domain.entities.Transaction;
 import com.jexis.jexis_backend.transaction.domain.enums.PaymentMethod;
 import com.jexis.jexis_backend.transaction.domain.enums.TransactionDirection;
@@ -28,13 +30,18 @@ public record AccountTransactionResponseDto(
         WalletSummary wallet,
         CardSummary card,
         LocalDateTime createdAt,
-        LocalDate expectedArrivalDate) {
+        LocalDate expectedArrivalDate,
+        @JsonInclude(JsonInclude.Include.NON_NULL) DisputeSummary dispute) {
 
     public record WalletSummary(UUID id, String name, boolean deleted) {}
 
     public record CardSummary(UUID id, String last4, boolean deleted) {}
 
     public static AccountTransactionResponseDto from(Transaction transaction) {
+        return from(transaction, null);
+    }
+
+    public static AccountTransactionResponseDto from(Transaction transaction, DisputeSummary dispute) {
         var wallet = transaction.getWallet();
         var card = transaction.getCard();
         var merchantAmount = transaction.getMerchantAmount();
@@ -47,6 +54,6 @@ public record AccountTransactionResponseDto(
                 transaction.getMerchantCategory(), transaction.getMerchantCity(), transaction.getMerchantCountry(),
                 new WalletSummary(wallet.getId(), wallet.getName(), Boolean.TRUE.equals(wallet.getIsDeleted())),
                 card == null ? null : new CardSummary(card.getId(), card.getLast4(), Boolean.TRUE.equals(card.getIsDeleted())),
-                transaction.getCreatedAt(), transaction.expectedArrivalDay());
+                transaction.getCreatedAt(), transaction.expectedArrivalDay(), dispute);
     }
 }
