@@ -2,11 +2,13 @@ import { useState } from "react";
 import { minorUnitDigits } from "@/features/cards/cardLabels";
 import { useRecordFormat } from "@/features/records/recordFormat";
 import { getApiError } from "@/shared/api/apiError";
+import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
 import { listFieldClass } from "@/shared/ui/server-list";
 import {
     type AccountTransaction,
+    type TransactionDispute,
     useDisputeQuoteQuery,
     useReportUnauthorizedPurchaseMutation,
 } from "./transactionsApi";
@@ -21,34 +23,128 @@ const errors = {
     DISPUTE_QUOTE_UNAVAILABLE: "disputes.quoteUnavailable",
 } as const;
 
+type Milestone = {
+    label: string;
+    at?: string | null;
+    detail?: string;
+    tone?: "success" | "attention";
+};
+
+function DisputeTimeline({ dispute }: { dispute: TransactionDispute }) {
+    const { t, date, value } = useRecordFormat();
+    const { status, reportedAt, openedAt, resolvedAt, fundsStatus, fundsChangedAt } = dispute;
+    const milestones: Milestone[] = [];
+
+    if (reportedAt) {
+        milestones.push({ label: t("disputes.reportReceived"), at: reportedAt });
+    } else if (openedAt) {
+        milestones.push({ label: t("disputes.opened"), at: openedAt });
+    }
+
+    if (status === "UNDER_REVIEW" || status === "WON" || status === "LOST") {
+        milestones.push({
+            label: t("disputes.submittedToStripe"),
+            detail: status === "UNDER_REVIEW" ? value(status) : undefined,
+        });
+    }
+
+    if (status !== "UNDER_REVIEW") {
+        const errorKey = dispute.errorCode && errors[dispute.errorCode as keyof typeof errors];
+        milestones.push({
+            label:
+                status === "WON"
+                    ? t("disputes.won")
+                    : status === "LOST"
+                      ? t("disputes.lost")
+                      : status === "EXPIRED"
+                        ? t("disputes.expired")
+                        : value(status),
+            at: resolvedAt,
+            detail: errorKey ? t(errorKey) : undefined,
+            tone:
+                status === "WON"
+                    ? "success"
+                    : errorKey || status === "LOST"
+                      ? "attention"
+                      : undefined,
+        });
+    }
+
+    if (fundsStatus) {
+        const funds: Milestone = {
+            label: value(fundsStatus),
+            at: fundsChangedAt,
+            tone: fundsStatus === "REINSTATED" ? "success" : undefined,
+        };
+        // A provisional credit can arrive before Stripe closes the dispute.
+        if (fundsChangedAt && resolvedAt && Date.parse(fundsChangedAt) < Date.parse(resolvedAt)) {
+            milestones.splice(-1, 0, funds);
+        } else {
+            milestones.push(funds);
+        }
+    }
+
+    return (
+        <ol aria-label={t("disputes.timeline")} aria-live="polite">
+            {milestones.map(({ label, at, detail, tone }, index) => {
+                const latest = index === milestones.length - 1;
+                return (
+                    <li
+                        key={label}
+                        className="relative grid grid-cols-[0.75rem_minmax(0,1fr)] gap-3 pb-5 before:absolute before:top-2.5 before:-bottom-2.5 before:left-[5.5px] before:w-px before:bg-border last:pb-0 last:before:hidden"
+                    >
+                        <span
+                            aria-hidden="true"
+                            className={cn(
+                                "relative mt-1 size-3 rounded-full border-2 border-card",
+                                tone === "success" || latest
+                                    ? "bg-brand-leaf"
+                                    : "bg-muted-foreground",
+                                tone === "attention" && "bg-danger",
+                                latest && "ring-3 ring-foreground/10",
+                            )}
+                        />
+                        <div className="min-w-0 space-y-0.5">
+                            <p className="text-sm leading-5 font-medium">{label}</p>
+                            {at && (
+                                <time dateTime={at} className="block text-xs text-muted-foreground">
+                                    {date(at)}
+                                </time>
+                            )}
+                            {detail && <p className="text-sm text-muted-foreground">{detail}</p>}
+                        </div>
+                    </li>
+                );
+            })}
+        </ol>
+    );
+}
+
 export function TransactionDisputeStatus({ row }: { row: AccountTransaction }) {
-    const { t, amount, date, value } = useRecordFormat();
+    const { t, amount } = useRecordFormat();
     const dispute = row.dispute;
     const purchase = row.card && row.type === "CARD_TRANSACTION" && row.direction === "DEBIT";
     if (!dispute && !purchase) return null;
-    const errorKey = dispute?.errorCode && errors[dispute.errorCode as keyof typeof errors];
     return (
         <section
-            className="space-y-2 rounded-lg border bg-card p-5"
+            className="space-y-5 rounded-lg border bg-card p-5"
             aria-label={t("disputes.heading")}
         >
-            <h2 className="font-semibold">{t("disputes.heading")}</h2>
-            {dispute && (
-                <div role="status" className="space-y-1 text-sm">
-                    <p className="font-medium">{value(dispute.status)}</p>
-                    <p>{amount(dispute)}</p>
-                    {dispute.resolvedAt && (
-                        <p>
-                            {t("team.resolvedAt")} · {date(dispute.resolvedAt)}
-                        </p>
-                    )}
-                    {dispute.fundsStatus && <p>{value(dispute.fundsStatus)}</p>}
-                    {errorKey && <p>{t(errorKey)}</p>}
-                </div>
-            )}
+            <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                <h2 className="font-semibold">{t("disputes.heading")}</h2>
+                {dispute && (
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="text-xs text-muted-foreground">
+                            {t("disputes.disputedAmount")}
+                        </span>
+                        <span className="font-semibold tabular-nums">{amount(dispute)}</span>
+                    </div>
+                )}
+            </header>
+            {dispute && <DisputeTimeline dispute={dispute} />}
             {purchase && (
                 <a
-                    className="text-sm font-medium text-brand-leaf underline"
+                    className="inline-block text-sm font-medium text-brand-leaf underline underline-offset-2"
                     href="mailto:hello@jexis.com"
                 >
                     {t("disputes.contact")}

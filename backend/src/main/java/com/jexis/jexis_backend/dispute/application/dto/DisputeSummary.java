@@ -3,11 +3,14 @@ package com.jexis.jexis_backend.dispute.application.dto;
 import com.jexis.jexis_backend.dispute.domain.entities.Dispute;
 import com.jexis.jexis_backend.dispute.domain.entities.DisputeSubmission;
 import com.jexis.jexis_backend.dispute.domain.enums.DisputeStatus;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 public record DisputeSummary(UUID id, String status, DisputeReason reason, String amount, String currency,
-                             String fundsStatus, String errorCode, LocalDateTime resolvedAt) {
+                             String fundsStatus, String errorCode, Instant resolvedAt,
+                             Instant reportedAt, LocalDateTime openedAt, Instant fundsChangedAt) {
 
     public static DisputeSummary from(Dispute dispute, DisputeSubmission submission, String currency) {
         if (dispute == null && submission == null) return null;
@@ -24,10 +27,15 @@ public record DisputeSummary(UUID id, String status, DisputeReason reason, Strin
                 status = "NEEDS_RESPONSE";
             }
         }
+        var resolvedAt = dispute == null ? null : dispute.getResolvedAt();
+        var fundsChangedAt = dispute == null ? null : dispute.getFundsEventCreated();
         return new DisputeSummary(dispute == null ? null : dispute.getId(), status,
                 dispute == null ? DisputeReason.valueOf(submission.getReason()) : dispute.getReason(),
                 dispute == null ? Long.toString(submission.getAmount()) : dispute.getAmount().toString(),
                 dispute == null ? currency : dispute.getCurrency(), dispute == null ? null : dispute.getFundsStatus(),
-                error, dispute == null ? null : dispute.getResolvedAt());
+                error, resolvedAt == null ? null : resolvedAt.toInstant(ZoneOffset.UTC),
+                submission == null ? null : submission.getConfirmedAt(),
+                dispute == null ? null : dispute.getCreatedAt(),
+                fundsChangedAt == null ? null : Instant.ofEpochSecond(fundsChangedAt));
     }
 }

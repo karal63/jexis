@@ -41,7 +41,7 @@ const row: AccountTransaction = {
 function mount(
     path: string,
     permissions = ["account.wallets.view", "account.cards.manage", "account.cardholders.manage"],
-    options: { pendingAuthorization?: boolean } = {},
+    options: { pendingAuthorization?: boolean; dispute?: TransactionDispute } = {},
 ) {
     const listRequests: URL[] = [];
     const personalRequests: URL[] = [];
@@ -50,7 +50,7 @@ function mount(
     const cardRequests: URL[] = [];
     const submissions: unknown[] = [];
     const freezes: string[] = [];
-    let dispute: TransactionDispute | undefined;
+    let dispute = options.dispute;
     let cardFrozen = false;
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const url = new URL((input as Request).url);
@@ -237,6 +237,60 @@ describe("my transactions", () => {
                 disputeEvidence: expect.objectContaining({ reason: "fraudulent" }),
             }),
         ]);
+    });
+
+    it("shows dispute milestones in order and dates only recorded events", async () => {
+        mount(`/app${myTransactions}/${row.id}`, [], {
+            dispute: {
+                id: "dispute-1",
+                status: "WON",
+                reason: "fraudulent",
+                amount: "1000",
+                currency: "usd",
+                errorCode: null,
+                fundsStatus: "REINSTATED",
+                reportedAt: "2026-01-02T10:00:00Z",
+                fundsChangedAt: "2026-01-03T11:00:00Z",
+                resolvedAt: "2026-01-04T12:00:00Z",
+            },
+        });
+
+        const panel = within(await screen.findByRole("region", { name: "Card dispute" }));
+        const timeline = within(panel.getByRole("list", { name: "Dispute timeline" }));
+        const milestones = timeline.getAllByRole("listitem");
+        expect(milestones.map((item) => item.querySelector("p")?.textContent)).toEqual([
+            "Report received",
+            "Submitted to Stripe",
+            "Disputed funds reinstated",
+            "Dispute won",
+        ]);
+        expect(milestones.map((item) => item.querySelector("time")?.dateTime)).toEqual([
+            "2026-01-02T10:00:00Z",
+            undefined,
+            "2026-01-03T11:00:00Z",
+            "2026-01-04T12:00:00Z",
+        ]);
+    });
+
+    it("shows an expired legacy dispute without assuming it was submitted", async () => {
+        mount(`/app${myTransactions}/${row.id}`, [], {
+            dispute: {
+                id: "dispute-2",
+                status: "EXPIRED",
+                reason: "fraudulent",
+                amount: "1000",
+                currency: "usd",
+                errorCode: null,
+                fundsStatus: null,
+                openedAt: "2026-01-02T10:00:00",
+                resolvedAt: "2026-01-04T12:00:00Z",
+            },
+        });
+
+        const timeline = within(await screen.findByRole("list", { name: "Dispute timeline" }));
+        expect(timeline.getByText("Dispute opened")).toBeVisible();
+        expect(timeline.getByText("Dispute expired")).toBeVisible();
+        expect(timeline.queryByText("Submitted to Stripe")).not.toBeInTheDocument();
     });
 
     it("freezes the member's card from a pending authorization after confirmation", async () => {

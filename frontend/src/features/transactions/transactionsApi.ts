@@ -11,6 +11,9 @@ export interface TransactionDispute {
     fundsStatus: "REINSTATED" | "RESCINDED" | null;
     errorCode: string | null;
     resolvedAt: string | null;
+    reportedAt?: string | null;
+    openedAt?: string | null;
+    fundsChangedAt?: string | null;
 }
 
 type TransactionKey = { accountId: string; transactionId: string };

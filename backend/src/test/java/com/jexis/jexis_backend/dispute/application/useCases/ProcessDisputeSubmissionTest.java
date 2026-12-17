@@ -82,7 +82,9 @@ class ProcessDisputeSubmissionTest {
 
     @Test
     void recordsOneCommandAndCommitsDraftBeforeSeparateSubmitStep() throws Exception {
-        assertThat(queue("800").status()).isEqualTo("SUBMISSION_PENDING");
+        var queued = queue("800");
+        assertThat(queued.status()).isEqualTo("SUBMISSION_PENDING");
+        assertThat(queued.reportedAt()).isEqualTo(command.get().getConfirmedAt()).isNotNull();
         var operation = command.get().getOperationId().toString();
         assertThat(queue("800").status()).isEqualTo("SUBMISSION_PENDING");
         assertThat(command.get().getOperationId()).hasToString(operation);
@@ -141,6 +143,7 @@ class ProcessDisputeSubmissionTest {
         assertThat(stored.get().getStatus()).isEqualTo(DisputeStatus.WON);
         assertThat(stored.get().getFundsStatus()).isEqualTo("REINSTATED");
         assertThat(stored.get().getResolvedAt()).isNotNull();
+        assertThat(create.summary(purchase).fundsChangedAt()).isEqualTo(Instant.ofEpochSecond(10));
     }
 
     @Test

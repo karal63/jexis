@@ -491,6 +491,14 @@ export const pl: Record<
     "transactions.myAuthorizationsEmpty":
         "Nie ma jeszcze autoryzacji na Twoich kartach na tym koncie.",
     "disputes.heading": "Reklamacja transakcji kartą",
+    "disputes.timeline": "Przebieg reklamacji",
+    "disputes.disputedAmount": "Kwota reklamacji",
+    "disputes.reportReceived": "Przyjęto zgłoszenie",
+    "disputes.opened": "Utworzono reklamację",
+    "disputes.submittedToStripe": "Przekazano do Stripe",
+    "disputes.won": "Reklamacja uznana",
+    "disputes.lost": "Reklamacja odrzucona",
+    "disputes.expired": "Reklamacja wygasła",
     "disputes.report": "Zgłoś nieautoryzowaną transakcję",
     "disputes.reportDescription":
         "Zgłoś tę transakcję, jeśli posiadacz karty nie brał w niej udziału.",
