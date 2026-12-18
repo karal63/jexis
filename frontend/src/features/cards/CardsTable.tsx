@@ -3,6 +3,8 @@ import { useI18n } from "@/shared/i18n/useI18n";
 import { useServerList, type ListColumn } from "@/shared/lib/useServerList";
 import { ServerList } from "@/shared/ui/server-list";
 import { cardsDirectory, cardStatusLabel, cardTypeLabel } from "./cardLabels";
+import { CardThumbnail } from "./CardThumbnail";
+import { CardStatusBadge } from "./CardStatusBadge";
 import { CardRelationLink } from "./CardRelationLink";
 import { cardStatuses, useAccountCardsQuery, type Card } from "./cardsApi";
 
@@ -39,6 +41,12 @@ export function CardsTable({
                     aria-label={t("cards.endingIn", { last4: card.last4 })}
                     className="font-semibold text-brand-leaf underline-offset-4 hover:underline focus-visible:outline-ring"
                 >
+                    {fromWallet && (
+                        <CardThumbnail
+                            status={card.status}
+                            className="mr-3 h-7 w-11 align-middle @max-4xl/list:hidden"
+                        />
+                    )}
                     •••• {card.last4}
                 </Link>
             ),
@@ -47,11 +55,14 @@ export function CardsTable({
             id: "status",
             label: t("team.status"),
             sortBy: "status",
-            render: (card) => (
-                <span className="inline-flex rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
-                    {cardStatusLabel(t, card.status)}
-                </span>
-            ),
+            render: (card) =>
+                fromWallet ? (
+                    <CardStatusBadge status={card.status} />
+                ) : (
+                    <span className="inline-flex rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
+                        {cardStatusLabel(t, card.status)}
+                    </span>
+                ),
         },
         { id: "brand", label: t("team.brand"), sortBy: "brand", render: (card) => card.brand },
         {
@@ -117,10 +128,15 @@ export function CardsTable({
         <ServerList
             label={t("accounts.navCards")}
             columns={visibleColumns}
+            stackedOrder={
+                fromWallet
+                    ? ["last4", "status", "cardholder", "type", "createdAt", "brand"]
+                    : undefined
+            }
             filters={filters}
             state={state}
             result={result}
-            searchPlaceholder={t("cards.search")}
+            searchPlaceholder={t(fromWallet ? "wallets.searchCards" : "cards.search")}
             empty={t("team.empty.cards")}
         />
     );

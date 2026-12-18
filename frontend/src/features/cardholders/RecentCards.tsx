@@ -5,7 +5,7 @@ import { cardsDirectory, cardTypeLabel } from "@/features/cards/cardLabels";
 import { useAccountCardsQuery } from "@/features/cards/cardsApi";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
-import { cn } from "@/shared/lib/utils";
+import { CardThumbnail } from "@/features/cards/CardThumbnail";
 import { Button } from "@/shared/ui/button";
 
 export function RecentCards({
@@ -74,16 +74,10 @@ export function RecentCards({
                                 state={{ cardholderReturn: { fromOverview: true, search, state } }}
                                 className="group flex items-center gap-3 py-5 focus-visible:outline-ring @max-xs:gap-2"
                             >
-                                <span
-                                    aria-hidden="true"
-                                    className={cn(
-                                        "relative h-9 w-14 shrink-0 @max-xs:h-7 @max-xs:w-11 overflow-hidden rounded-md bg-linear-to-br from-[#477b58] to-[#142c20] shadow-sm",
-                                        card.status !== "active" && "grayscale-80",
-                                    )}
-                                >
-                                    <span className="absolute -top-3 -right-6 size-14 rounded-full border border-white/25 ring-4 ring-white/10" />
-                                    <span className="absolute top-2 left-2 h-1.5 w-2 rounded-[2px] bg-[#ebd8a4]" />
-                                </span>
+                                <CardThumbnail
+                                    status={card.status}
+                                    className="@max-xs:h-7 @max-xs:w-11"
+                                />
                                 <span className="min-w-0 flex-1 wrap-anywhere">
                                     <span className="block font-semibold group-hover:text-brand-leaf">
                                         <span className="capitalize">{card.brand}</span>{" "}

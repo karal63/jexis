@@ -11,7 +11,8 @@ import {
     Undo2,
 } from "lucide-react";
 import type { ComponentProps } from "react";
-import { useRecordFormat } from "@/features/records/recordFormat";
+import { useI18n } from "@/shared/i18n/useI18n";
+import { useRecordFormat, valueLabel } from "@/features/records/recordFormat";
 import { PaymentBadge, PaymentReceipt } from "@/features/records/PaymentReceipt";
 import { transactionTitle } from "./transactionLabels";
 import type { AccountTransaction } from "./transactionsApi";
@@ -23,6 +24,12 @@ const statusBadges: Record<string, Pick<ComponentProps<typeof PaymentBadge>, "ic
     RETURNED: { icon: Undo2, tone: "neutral" },
     CANCELED: { icon: CircleMinus, tone: "neutral" },
 };
+
+export function TransactionStatusBadge({ status }: { status: string }) {
+    const { t } = useI18n();
+    const badge = statusBadges[status] ?? { icon: CircleMinus, tone: "neutral" };
+    return <PaymentBadge {...badge}>{valueLabel(t, status)}</PaymentBadge>;
+}
 
 export function TransactionReceipt({ row }: { row: AccountTransaction }) {
     const { t, calendarDate, value, amount } = useRecordFormat();
@@ -43,7 +50,6 @@ export function TransactionReceipt({ row }: { row: AccountTransaction }) {
             ? amount({ amount: merchantAmount, currency: merchantCurrency })
             : null;
 
-    const badge = statusBadges[status] ?? { icon: CircleMinus, tone: "neutral" };
     return (
         <PaymentReceipt
             kind="transactions"
@@ -71,7 +77,7 @@ export function TransactionReceipt({ row }: { row: AccountTransaction }) {
                     )}
                 </div>
             }
-            badge={<PaymentBadge {...badge}>{value(status)}</PaymentBadge>}
+            badge={<TransactionStatusBadge status={status} />}
         >
             {original && (
                 <p className="mt-2 flex flex-wrap justify-center gap-x-1.5 text-sm text-muted-foreground">
