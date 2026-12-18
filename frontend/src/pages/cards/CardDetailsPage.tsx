@@ -28,6 +28,7 @@ import {
     TransactionRecords,
 } from "@/features/records/FinancialRecords";
 import { transactionsDirectory } from "@/features/transactions/transactionLabels";
+import { useMemberReturn } from "@/features/members/useMemberReturn";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
@@ -208,6 +209,7 @@ function CardRecord({
 }
 
 export default function CardDetailsPage() {
+    const memberReturn = useMemberReturn();
     const { accountId = "", cardId = "", resource } = useParams();
     const activity = activityTabs.find((tab) => tab === resource);
     const { t } = useI18n();
@@ -243,8 +245,8 @@ export default function CardDetailsPage() {
                 pathname: `${cardholderDetailsPath(accountId, card.cardHolder.id)}/cards`,
                 search: cardholderReturn.search,
             }
-          : returnDirectory + directorySearch;
-    const backState = walletReturn?.state ?? cardholderReturn?.state;
+          : (memberReturn?.to ?? returnDirectory + directorySearch);
+    const backState = memberReturn?.state ?? walletReturn?.state ?? cardholderReturn?.state;
     const backLabel = walletReturn
         ? "wallets.backToWallet"
         : cardholderReturn
@@ -265,7 +267,7 @@ export default function CardDetailsPage() {
                 className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
             >
                 <ArrowLeft size={16} aria-hidden="true" />
-                {t(backLabel)}
+                {memberReturn?.label ?? t(backLabel)}
             </Link>
             {error ? (
                 <div className="flex flex-wrap items-center gap-3">

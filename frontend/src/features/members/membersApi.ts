@@ -1,3 +1,4 @@
+import type { Card } from "@/features/cards/cardsApi";
 import { baseApi } from "@/shared/api/baseApi";
 import type { ListPage, ListQuery } from "@/shared/lib/useServerList";
 
@@ -23,13 +24,6 @@ interface Payment<Amount extends number | string = number> extends FinancialReco
     currency: string;
 }
 
-export interface Card extends FinancialRecord {
-    last4: string;
-    brand: string;
-    type: string;
-    cardHolder: { name: string } | null;
-    treasuryAccount: { name: string } | null;
-}
 export interface Transaction extends Payment {
     merchantName: string | null;
     bankName: string | null;
@@ -50,7 +44,8 @@ export interface Authorization extends Payment<number | string> {
 export interface Dispute extends Payment {
     reason: string | null;
     resolvedAt: string | null;
-    wallet: { name: string } | null;
+    transaction: { id: string; cardId: { walletDeleted?: boolean } | null } | null;
+    wallet: { id: string; name: string } | null;
 }
 
 export type MemberKey = { accountId: string; memberId: string };

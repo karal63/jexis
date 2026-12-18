@@ -155,6 +155,160 @@ describe("account Team", () => {
         expect(screen.getByRole("searchbox")).toHaveValue("Jane");
     });
 
+    const recordGrants = [
+        ...teamGrant,
+        "account.cards.manage",
+        "account.wallets.view",
+        "account.cardholders.manage",
+        "account.authorizations.view",
+    ];
+    const createdAt = "2026-01-01T10:00:00";
+    const wallet = {
+        id: "w1",
+        name: "Operations",
+        currency: "usd",
+        createdAt,
+        updatedAt: createdAt,
+    };
+    const holder = {
+        id: "h1",
+        name: "Jane Doe",
+        user: member.user,
+        status: "active",
+        billingCountry: "US",
+        createdAt,
+    };
+    const card = {
+        id: "c1",
+        last4: "4242",
+        brand: "visa",
+        type: "virtual",
+        status: "active",
+        user: member.user,
+        cardHolder: holder,
+        treasuryAccount: wallet,
+        createdAt,
+        currency: "usd",
+    };
+    const payment = { amount: 1250, currency: "usd", createdAt, merchantName: "Bookshop" };
+    const transaction = {
+        ...payment,
+        id: "tx1",
+        status: "COMPLETED",
+        type: "CARD_TRANSACTION",
+        direction: "DEBIT",
+    };
+    const authorization = { ...payment, id: "au1", status: "CLOSED", approved: true };
+    const dispute = {
+        ...payment,
+        id: "d1",
+        reason: "fraudulent",
+        status: "WON",
+        wallet,
+        transaction,
+    };
+
+    function recordResponse(_request: Request, url: URL) {
+        switch (url.pathname) {
+            case "/accounts/acme/members":
+                return page([member]);
+            case memberPath:
+                return json(member);
+            case memberPath + "/cards":
+                return page([card]);
+            case memberPath + "/transactions":
+                return page([transaction]);
+            case memberPath + "/authorizations":
+                return page([authorization]);
+            case memberPath + "/disputes":
+                return page([dispute]);
+            case "/accounts/acme/cards/c1":
+                return json(card);
+            case "/accounts/acme/card-holders/h1":
+                return json(holder);
+            case "/accounts/acme/wallets/w1":
+                return json(wallet);
+            case "/accounts/acme/transactions":
+                return page([]);
+            case "/accounts/acme/transactions/tx1":
+                return json({ ...transaction, wallet, card, dispute });
+            case "/authorizations/au1":
+                return json({
+                    ...authorization,
+                    cardId: card,
+                    walletId: { ...wallet, account: member.account },
+                });
+        }
+    }
+
+    it.each([
+        ["Cards", "Card ending in 4242", "/cards/c1", "Card ending in 4242"],
+        ["Cards", "Jane Doe", "/cardholders/h1", "Jane Doe"],
+        ["Cards", "Operations", "/wallets/w1", "Operations"],
+        ["Transactions", "Bookshop", "/transactions/tx1", "Bookshop"],
+        ["Authorizations", "Bookshop", "/transactions/authorizations/au1", "Card authorization"],
+        ["Disputes", "Fraudulent", "/transactions/tx1", "Bookshop"],
+        ["Disputes", "Operations", "/wallets/w1", "Operations"],
+    ])(
+        "opens %s → %s and restores the member tab and Team filters",
+        async (tab, name, path, title) => {
+            const user = userEvent.setup();
+            mount(appPath + "/members?role=MEMBER", recordGrants, recordResponse);
+            await user.click(
+                await screen.findByRole("link", { name: member.effectiveDisplayName }),
+            );
+            const tabs = within(await screen.findByRole("navigation", { name: "Member records" }));
+            await user.click(tabs.getByRole("link", { name: tab }));
+            await user.selectOptions(
+                await screen.findByRole("combobox", { name: "Rows per page" }),
+                "50",
+            );
+            const table = within(await screen.findByRole("table", { name: tab }));
+            const link = await table.findByRole("link", { name });
+            expect(link).toHaveAttribute("href", appPath + path);
+            await user.click(link);
+            expect(await screen.findByRole("heading", { name: title })).toBeVisible();
+            if (name === "Fraudulent")
+                expect(screen.getByRole("list", { name: "Dispute timeline" })).toBeVisible();
+            await user.click(screen.getByRole("link", { name: "Back to member" }));
+            expect(await screen.findByRole("table", { name: tab })).toBeVisible();
+            expect(await screen.findByRole("combobox", { name: "Rows per page" })).toHaveValue(
+                "50",
+            );
+            expect(screen.getByRole("link", { name: "Back to members" })).toHaveAttribute(
+                "href",
+                appPath + "/members?role=MEMBER",
+            );
+        },
+    );
+
+    it.each(["cards", "transactions", "authorizations", "disputes"])(
+        "shows member %s without links when only Team access is granted",
+        async (tab) => {
+            mount("/app" + memberPath + "/" + tab, teamGrant, recordResponse);
+            const table = within(await screen.findByRole("table"));
+            await table.findByRole("cell", {
+                name:
+                    tab === "cards" ? "•••• 4242" : tab === "disputes" ? "Fraudulent" : "Bookshop",
+            });
+            expect(table.queryByRole("link")).not.toBeInTheDocument();
+        },
+    );
+
+    it("keeps deleted cardholders and wallets as text", async () => {
+        mount("/app" + memberPath, recordGrants, (request, url) =>
+            url.pathname === memberPath + "/cards"
+                ? page([{ ...card, cardholderDeleted: true, walletDeleted: true }])
+                : recordResponse(request, url),
+        );
+        const table = within(await screen.findByRole("table"));
+        expect(await table.findByText("Jane Doe")).toBeVisible();
+        expect(table.getByText("Operations")).toBeVisible();
+        expect(table.getAllByRole("link")).toEqual([
+            table.getByRole("link", { name: "Card ending in 4242" }),
+        ]);
+    });
+
     it("resets pagination when a text filter changes and clears it without submitting", async () => {
         const user = userEvent.setup();
         const queries: URLSearchParams[] = [];

@@ -11,6 +11,7 @@ import {
     cardholdersDirectory,
 } from "@/features/cardholders/cardholderLabels";
 import { useAccountCardholderQuery, type Cardholder } from "@/features/cardholders/cardholdersApi";
+import { useMemberReturn } from "@/features/members/useMemberReturn";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
@@ -158,6 +159,7 @@ function CardholderRecord({
 }
 
 export default function CardholderDetailsPage() {
+    const memberReturn = useMemberReturn();
     const { accountId = "", cardholderId = "", resource } = useParams();
     const { t } = useI18n();
     const location = useLocation();
@@ -180,11 +182,12 @@ export default function CardholderDetailsPage() {
               pathname: `/app/accounts/${accountId}/wallets/${walletId}`,
               search: walletReturn.search,
           }
-        : cardholdersDirectory(
+        : (memberReturn?.to ??
+          cardholdersDirectory(
               accountId,
               location.state?.directorySearch ??
                   (walletId ? `?${new URLSearchParams({ walletId })}` : ""),
-          );
+          ));
     const {
         currentData: cardholder,
         error,
@@ -200,11 +203,12 @@ export default function CardholderDetailsPage() {
         <section className="space-y-5">
             <Link
                 to={backTo}
-                state={walletReturn?.state}
+                state={memberReturn?.state ?? walletReturn?.state}
                 className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
             >
                 <ArrowLeft size={16} aria-hidden="true" />
-                {t(walletReturn ? "wallets.backToWallet" : "cardholders.back")}
+                {memberReturn?.label ??
+                    t(walletReturn ? "wallets.backToWallet" : "cardholders.back")}
             </Link>
             {apiError ? (
                 <div className="flex flex-wrap items-center gap-3">
@@ -227,7 +231,7 @@ export default function CardholderDetailsPage() {
                     resource={resource}
                     tabs={tabs}
                     backTo={backTo}
-                    backState={walletReturn?.state}
+                    backState={memberReturn?.state ?? walletReturn?.state}
                 />
             ) : (
                 <p role="status" className="text-sm text-muted-foreground">

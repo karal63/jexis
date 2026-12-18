@@ -1,6 +1,6 @@
 import { ServerList } from "@/shared/ui/server-list";
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import type { TranslationKey, Translator } from "@/shared/i18n/en";
 import { useI18n } from "@/shared/i18n/useI18n";
 import {
@@ -16,12 +16,19 @@ import {
     useMemberDisputesQuery,
     useMemberTransactionsQuery,
     type Authorization,
-    type Card,
     type Dispute,
     type MemberKey,
     type Transaction,
 } from "@/features/members/membersApi";
-import { transactionFilters, transactionTitle } from "@/features/transactions/transactionLabels";
+import { useAccountPermissions } from "@/features/accounts";
+import { cardsDirectory } from "@/features/cards/cardLabels";
+import { CardRelationLink } from "@/features/cards/CardRelationLink";
+import type { Card } from "@/features/cards/cardsApi";
+import {
+    transactionFilters,
+    transactionsDirectory,
+    transactionTitle,
+} from "@/features/transactions/transactionLabels";
 import { emptyValue, filterOptions, useRecordFormat } from "./recordFormat";
 
 const cardStatuses = ["active", "inactive", "canceled"];
@@ -69,17 +76,57 @@ function column<Row>(
     };
 }
 
-function Cards({ member }: { member: MemberKey }) {
+const recordLink =
+    "font-semibold text-brand-leaf underline-offset-4 hover:underline focus-visible:outline-ring";
+
+function Cards({ member, state }: { member: MemberKey; state: unknown }) {
+    const { accountId } = member;
+    const { can } = useAccountPermissions(accountId);
     const { t, date, value } = useRecordFormat();
     const columns = [
-        column<Card>(t, "last4", "team.last4", (row) =>
-            row.last4 ? `•••• ${row.last4}` : emptyValue,
-        ),
+        column<Card>(t, "last4", "team.last4", (row) => {
+            if (!row.last4) return emptyValue;
+            const label = `•••• ${row.last4}`;
+            return can("account.cards.manage") ? (
+                <Link
+                    to={`${cardsDirectory(accountId)}/${row.id}`}
+                    state={state}
+                    aria-label={t("cards.endingIn", { last4: row.last4 })}
+                    className={recordLink}
+                >
+                    {label}
+                </Link>
+            ) : (
+                label
+            );
+        }),
         column<Card>(t, "status", "team.status", (row) => value(row.status)),
         column<Card>(t, "brand", "team.brand", (row) => row.brand),
         column<Card>(t, "type", "team.type", (row) => value(row.type)),
-        column<Card>(t, "cardholder", "team.cardholder", (row) => row.cardHolder?.name),
-        column<Card>(t, "wallet", "team.wallet", (row) => row.treasuryAccount?.name),
+        column<Card>(t, "cardholder", "team.cardholder", (row) =>
+            row.cardHolder?.id && can("account.cardholders.manage") ? (
+                <CardRelationLink
+                    accountId={accountId}
+                    card={row}
+                    relation="cardholder"
+                    state={state}
+                />
+            ) : (
+                row.cardHolder?.name
+            ),
+        ),
+        column<Card>(t, "wallet", "team.wallet", (row) =>
+            row.treasuryAccount?.id && can("account.wallets.view") ? (
+                <CardRelationLink
+                    accountId={accountId}
+                    card={row}
+                    relation="wallet"
+                    state={state}
+                />
+            ) : (
+                row.treasuryAccount?.name
+            ),
+        ),
         column<Card>(t, "createdAt", "team.createdAt", (row) => date(row.createdAt)),
     ];
     const filters = [
@@ -111,7 +158,7 @@ function activityNameColumn<Row extends Transaction | Authorization>(
             <Link
                 to={`${details.directory}/${row.id}`}
                 state={details.state}
-                className="font-semibold text-brand-leaf underline-offset-4 hover:underline"
+                className={recordLink}
             >
                 {name(row)}
             </Link>
@@ -257,32 +304,49 @@ export function AuthorizationRecords<Scope>({
     );
 }
 
-export function DisputeRecords<Scope>({
+export function DisputeRecords<Scope extends { accountId: string }>({
     scope,
     useQuery,
-    showId = false,
+    details,
 }: {
     scope: Scope;
     useQuery: RecordsQuery<Dispute, Scope>;
-    showId?: boolean;
+    details?: RecordDetails;
 }) {
     const { t, date, value, amount } = useRecordFormat();
     const columns = [
-        column<Dispute>(t, "reason", "team.reason", (row) => value(row.reason)),
+        column<Dispute>(t, "reason", "team.reason", (row) =>
+            details && row.transaction?.id ? (
+                <Link
+                    to={`${details.directory}/${row.transaction.id}`}
+                    state={details.state}
+                    className={recordLink}
+                >
+                    {row.reason ? value(row.reason) : t("disputes.heading")}
+                </Link>
+            ) : (
+                value(row.reason)
+            ),
+        ),
         column<Dispute>(t, "amount", "team.amount", amount),
         column<Dispute>(t, "currency", "team.currency", (row) => row.currency?.toUpperCase()),
         column<Dispute>(t, "status", "team.status", (row) => value(row.status)),
-        column<Dispute>(t, "wallet", "team.wallet", (row) => row.wallet?.name),
+        column<Dispute>(t, "wallet", "team.wallet", (row) =>
+            details && row.wallet?.id && !row.transaction?.cardId?.walletDeleted ? (
+                <Link
+                    to={`/app/accounts/${scope.accountId}/wallets/${row.wallet.id}`}
+                    state={details.state}
+                    className={recordLink}
+                >
+                    {row.wallet.name}
+                </Link>
+            ) : (
+                row.wallet?.name
+            ),
+        ),
         column<Dispute>(t, "createdAt", "team.createdAt", (row) => date(row.createdAt)),
         column<Dispute>(t, "resolvedat", "team.resolvedAt", (row) => date(row.resolvedAt)),
     ];
-    if (showId) {
-        columns.push(
-            column<Dispute>(t, "id", "team.recordId", (row) => (
-                <span className="font-mono text-xs">{row.id}</span>
-            )),
-        );
-    }
     const filters = [
         { name: "status", label: t("team.status"), options: filterOptions(t, disputeStatuses) },
         { name: "reason", label: t("team.reason"), options: filterOptions(t, disputeReasons) },
@@ -333,20 +397,43 @@ function Records<Row extends { id: string }, Scope>({
     );
 }
 
-const memberRecords = {
-    cards: Cards,
-    transactions: ({ member }: { member: MemberKey }) => (
-        <TransactionRecords scope={member} useQuery={useMemberTransactionsQuery} />
-    ),
-    authorizations: ({ member }: { member: MemberKey }) => (
-        <AuthorizationRecords scope={member} useQuery={useMemberAuthorizationsQuery} />
-    ),
-    disputes: ({ member }: { member: MemberKey }) => (
-        <DisputeRecords scope={member} useQuery={useMemberDisputesQuery} showId />
-    ),
-};
-
 export function MemberRecords({ member, resource }: { member: MemberKey; resource: Resource }) {
-    const RecordList = memberRecords[resource];
-    return <RecordList member={member} />;
+    const { pathname, search, state: parentState } = useLocation();
+    const { can } = useAccountPermissions(member.accountId);
+    const state = { memberReturn: { to: pathname + search, state: parentState } };
+    const directory = transactionsDirectory(member.accountId);
+    const transactionDetails = can("account.wallets.view") ? { directory, state } : undefined;
+
+    switch (resource) {
+        case "cards":
+            return <Cards member={member} state={state} />;
+        case "transactions":
+            return (
+                <TransactionRecords
+                    scope={member}
+                    useQuery={useMemberTransactionsQuery}
+                    details={transactionDetails}
+                />
+            );
+        case "authorizations":
+            return (
+                <AuthorizationRecords
+                    scope={member}
+                    useQuery={useMemberAuthorizationsQuery}
+                    details={
+                        can("account.authorizations.view")
+                            ? { directory: `${directory}/authorizations`, state }
+                            : undefined
+                    }
+                />
+            );
+        case "disputes":
+            return (
+                <DisputeRecords
+                    scope={member}
+                    useQuery={useMemberDisputesQuery}
+                    details={transactionDetails}
+                />
+            );
+    }
 }

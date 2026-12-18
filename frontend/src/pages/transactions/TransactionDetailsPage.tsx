@@ -17,6 +17,7 @@ import {
     ReportUnauthorizedDialog,
     TransactionDisputeStatus,
 } from "@/features/transactions/TransactionDispute";
+import { useMemberReturn } from "@/features/members/useMemberReturn";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
@@ -114,6 +115,7 @@ function TransactionDetails({ accountId, row }: { accountId: string; row: Accoun
 }
 
 export default function TransactionDetailsPage({ personal = false }: { personal?: boolean }) {
+    const memberReturn = useMemberReturn();
     const { accountId = "", transactionId = "" } = useParams();
     const { t } = useI18n();
     const { state } = useLocation();
@@ -128,7 +130,7 @@ export default function TransactionDetailsPage({ personal = false }: { personal?
         typeof state?.directorySearch === "string" && state.directorySearch.startsWith("?")
             ? state.directorySearch
             : "";
-    const back = cardReturn
+    const defaultBack = cardReturn
         ? {
               to: {
                   pathname: `${cardsDirectory(accountId)}/${encodeURIComponent(cardReturn.cardId)}/transactions`,
@@ -153,6 +155,7 @@ export default function TransactionDetailsPage({ personal = false }: { personal?
                     fromMyTransactions ? "transactions.backToMyTransactions" : "transactions.back",
                 ),
             };
+    const back = memberReturn ?? defaultBack;
     const {
         currentData: transaction,
         error,

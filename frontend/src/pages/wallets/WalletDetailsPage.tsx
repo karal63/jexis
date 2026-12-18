@@ -8,6 +8,7 @@ import { WalletActionDialog } from "@/features/wallets/WalletActionDialog";
 import { WalletWithdrawalDialog } from "@/features/wallets/WalletWithdrawalDialog";
 import { formatWalletBalance } from "@/features/wallets/walletBalance";
 import { useAccountWalletQuery, type Wallet, type WalletKey } from "@/features/wallets/walletsApi";
+import { useMemberReturn } from "@/features/members/useMemberReturn";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
@@ -18,10 +19,12 @@ function WalletDetails({
     wallet,
     accountId,
     directory,
+    backState,
 }: {
     wallet: Wallet;
     accountId: string;
     directory: string;
+    backState?: unknown;
 }) {
     const { t, locale } = useI18n();
     const { can } = useAccountPermissions(accountId);
@@ -126,7 +129,8 @@ function WalletDetails({
                     onClose={() => setAction(null)}
                     onSuccess={() => {
                         setAction(null);
-                        if (action === "close") navigate(directory, { replace: true });
+                        if (action === "close")
+                            navigate(directory, { replace: true, state: backState });
                     }}
                 />
             )}
@@ -135,6 +139,7 @@ function WalletDetails({
 }
 
 export default function WalletDetailsPage() {
+    const memberReturn = useMemberReturn();
     const { accountId = "", walletId = "" } = useParams();
     const { t } = useI18n();
     const location = useLocation();
@@ -143,7 +148,7 @@ export default function WalletDetailsPage() {
         location.state.directorySearch.startsWith("?")
             ? location.state.directorySearch
             : "";
-    const directory = `/app/accounts/${accountId}/wallets${directorySearch}`;
+    const directory = memberReturn?.to ?? `/app/accounts/${accountId}/wallets${directorySearch}`;
     const key: WalletKey = { accountId, walletId };
     const {
         currentData: wallet,
@@ -161,10 +166,11 @@ export default function WalletDetailsPage() {
         <section className="space-y-5">
             <Link
                 to={directory}
+                state={memberReturn?.state}
                 className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
             >
                 <ArrowLeft size={16} aria-hidden="true" />
-                {t("wallets.back")}
+                {memberReturn?.label ?? t("wallets.back")}
             </Link>
             {wallet && !walletUnavailable ? (
                 <WalletDetails
@@ -172,6 +178,7 @@ export default function WalletDetailsPage() {
                     wallet={wallet}
                     accountId={accountId}
                     directory={directory}
+                    backState={memberReturn?.state}
                 />
             ) : apiError ? (
                 <div className="flex flex-wrap items-center gap-3">

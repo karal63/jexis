@@ -382,6 +382,7 @@ export const pl: Record<
     "team.publicId": "Identyfikator publiczny",
     "team.search": "Szukaj według nazwy lub adresu e-mail",
     "team.empty": "Na tym koncie nie ma członków.",
+    "team.backToMember": "Wróć do członka zespołu",
     "team.back": "Wróć do listy członków",
     "team.cancel": "Anuluj",
     "team.action.add": "Dodaj członka",

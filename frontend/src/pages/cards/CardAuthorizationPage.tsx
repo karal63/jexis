@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
 import { useCardAuthorizationQuery, type CardAuthorization } from "@/features/cards/cardsApi";
 import { useRecordFormat } from "@/features/records/recordFormat";
+import { useMemberReturn } from "@/features/members/useMemberReturn";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
@@ -34,6 +35,7 @@ function AuthorizationDetails({ row }: { row: CardAuthorization }) {
 }
 
 export default function CardAuthorizationPage({ personal = false }: { personal?: boolean }) {
+    const memberReturn = useMemberReturn();
     const { accountId, cardId, authorizationId = "" } = useParams();
     const userId = useAppSelector((state) => state.session.user?.id);
     const { t } = useI18n();
@@ -59,12 +61,18 @@ export default function CardAuthorizationPage({ personal = false }: { personal?:
         <section className="space-y-5">
             <Link
                 relative="path"
-                to={{ pathname: "..", search: cardReturn?.search ?? state?.directorySearch }}
-                state={cardReturn?.state}
+                to={
+                    memberReturn?.to ?? {
+                        pathname: "..",
+                        search: cardReturn?.search ?? state?.directorySearch,
+                    }
+                }
+                state={memberReturn?.state ?? cardReturn?.state}
                 className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
             >
                 <ArrowLeft size={16} aria-hidden="true" />
-                {t(cardId ? "cards.backToCard" : "transactions.backToAuthorizations")}
+                {memberReturn?.label ??
+                    t(cardId ? "cards.backToCard" : "transactions.backToAuthorizations")}
             </Link>
             {mismatch || apiError?.status === 404 ? (
                 <p role="alert" className="text-sm text-danger">

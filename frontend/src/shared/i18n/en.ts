@@ -371,6 +371,7 @@ export const en = {
     "team.publicId": "Public ID",
     "team.search": "Search by name or email",
     "team.empty": "There are no members in this account.",
+    "team.backToMember": "Back to member",
     "team.back": "Back to members",
     "team.cancel": "Cancel",
     "team.action.add": "Add member",

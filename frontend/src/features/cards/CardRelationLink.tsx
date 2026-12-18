@@ -6,10 +6,12 @@ export function CardRelationLink({
     accountId,
     card,
     relation,
+    state,
 }: {
     accountId: string;
     card: Card;
     relation: "cardholder" | "wallet";
+    state?: unknown;
 }) {
     const { cardHolder, treasuryAccount } = card;
     const cardholder = relation === "cardholder";
@@ -24,6 +26,7 @@ export function CardRelationLink({
     ) : (
         <Link
             to={path}
+            state={state}
             className="font-medium text-brand-leaf underline-offset-4 hover:underline focus-visible:outline-ring"
         >
             {name}
