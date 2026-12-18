@@ -25,6 +25,10 @@ export type SpendingLimitUsage = SpendingLimit & {
 
 type AccountList = { accountId: string; params: ListQuery };
 export type CardKey = { accountId: string; cardId: string };
+export interface CardAuthorization extends Authorization {
+    cardId: { id: string; last4: string };
+    walletId: { name: string; account: { id: string } };
+}
 export type CardOption = { id: string; name: string };
 export interface Card {
     id: string;
@@ -89,6 +93,9 @@ const cardsApi = baseApi.injectEndpoints({
                 providesTags: (_result, _error, { accountId }) => tags(accountId),
             },
         ),
+        cardAuthorization: builder.query<CardAuthorization, string>({
+            query: (authorizationId) => `/authorizations/${encodeURIComponent(authorizationId)}`,
+        }),
         cardDisputes: builder.query<ListPage<Dispute>, CardKey & { params: ListQuery }>({
             query: ({ cardId, params }) => ({ url: `${cardPath(cardId)}/disputes`, params }),
         }),
@@ -139,6 +146,7 @@ export const {
     useCardSpendingLimitUsageQuery,
     useCardTransactionsQuery,
     useCardAuthorizationsQuery,
+    useCardAuthorizationQuery,
     useCardDisputesQuery,
     useCreateCardMutation,
     useEditCardMutation,

@@ -303,6 +303,8 @@ export const pl: Record<
     "cards.back": "Wróć do kart",
     "cards.backToMyCards": "Wróć do moich kart",
     "cards.backToCardholder": "Wróć do posiadacza karty",
+    "cards.backToCard": "Wróć do karty",
+    "cards.reference": "Numer referencyjny",
     "cards.relatedRecords": "Powiązane dane",
     "cards.showAll": "Pokaż wszystkie karty",
     "cards.notFound": "Nie znaleziono tej karty na tym koncie.",

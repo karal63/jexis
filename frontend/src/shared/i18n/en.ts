@@ -291,6 +291,8 @@ export const en = {
     "cards.back": "Back to cards",
     "cards.backToMyCards": "Back to My cards",
     "cards.backToCardholder": "Back to cardholder",
+    "cards.backToCard": "Back to card",
+    "cards.reference": "Reference",
     "cards.relatedRecords": "Related records",
     "cards.showAll": "Show all cards",
     "cards.notFound": "This card could not be found in this account.",

@@ -1,5 +1,6 @@
 import { ServerList } from "@/shared/ui/server-list";
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import type { TranslationKey, Translator } from "@/shared/i18n/en";
 import { useI18n } from "@/shared/i18n/useI18n";
 import {
@@ -20,7 +21,7 @@ import {
     type MemberKey,
     type Transaction,
 } from "@/features/members/membersApi";
-import { transactionFilters } from "@/features/transactions/transactionLabels";
+import { transactionFilters, transactionTitle } from "@/features/transactions/transactionLabels";
 import { emptyValue, filterOptions, useRecordFormat } from "./recordFormat";
 
 const cardStatuses = ["active", "inactive", "canceled"];
@@ -97,16 +98,43 @@ function Cards({ member }: { member: MemberKey }) {
     );
 }
 
+type RecordDetails = { directory: string; state: unknown };
+
+function activityNameColumn<Row extends Transaction | Authorization>(
+    t: Translator,
+    details: RecordDetails | undefined,
+    label: TranslationKey,
+    name: (row: Row) => string,
+) {
+    return column<Row>(t, "merchantname", details ? label : "team.merchant", (row) =>
+        details ? (
+            <Link
+                to={`${details.directory}/${row.id}`}
+                state={details.state}
+                className="font-semibold text-brand-leaf underline-offset-4 hover:underline"
+            >
+                {name(row)}
+            </Link>
+        ) : (
+            row.merchantName
+        ),
+    );
+}
+
 export function TransactionRecords<Scope>({
     scope,
     useQuery,
+    details,
 }: {
     scope: Scope;
     useQuery: RecordsQuery<Transaction, Scope>;
+    details?: RecordDetails;
 }) {
     const { t, date, value, amount } = useRecordFormat();
     const columns = [
-        column<Transaction>(t, "merchantname", "team.merchant", (row) => row.merchantName),
+        activityNameColumn<Transaction>(t, details, "transactions.transaction", (row) =>
+            transactionTitle(t, row),
+        ),
         column<Transaction>(t, "amount", "team.amount", amount),
         column<Transaction>(t, "status", "team.status", (row) => value(row.status)),
         column<Transaction>(t, "type", "team.type", (row) => value(row.type)),
@@ -128,6 +156,7 @@ export function TransactionRecords<Scope>({
 export function AuthorizationRecords<Scope>({
     scope,
     useQuery,
+    details,
     empty,
     showCard,
     showAccountDetails,
@@ -135,6 +164,7 @@ export function AuthorizationRecords<Scope>({
 }: {
     scope: Scope;
     useQuery: RecordsQuery<Authorization, Scope>;
+    details?: RecordDetails;
     empty?: string;
     showCard?: boolean;
     showAccountDetails?: boolean;
@@ -142,7 +172,12 @@ export function AuthorizationRecords<Scope>({
 }) {
     const { t, date, value, amount } = useRecordFormat();
     const columns = [
-        column<Authorization>(t, "merchantname", "team.merchant", (row) => row.merchantName),
+        activityNameColumn<Authorization>(
+            t,
+            details,
+            "team.value.card_authorization",
+            (row) => row.merchantName?.trim() || t("team.value.card_authorization"),
+        ),
         ...(showAccountDetails
             ? [
                   column<Authorization>(
@@ -243,9 +278,11 @@ export function AuthorizationRecords<Scope>({
 export function DisputeRecords<Scope>({
     scope,
     useQuery,
+    showId = false,
 }: {
     scope: Scope;
     useQuery: RecordsQuery<Dispute, Scope>;
+    showId?: boolean;
 }) {
     const { t, date, value, amount } = useRecordFormat();
     const columns = [
@@ -256,10 +293,14 @@ export function DisputeRecords<Scope>({
         column<Dispute>(t, "wallet", "team.wallet", (row) => row.wallet?.name),
         column<Dispute>(t, "createdAt", "team.createdAt", (row) => date(row.createdAt)),
         column<Dispute>(t, "resolvedat", "team.resolvedAt", (row) => date(row.resolvedAt)),
-        column<Dispute>(t, "id", "team.recordId", (row) => (
-            <span className="font-mono text-xs">{row.id}</span>
-        )),
     ];
+    if (showId) {
+        columns.push(
+            column<Dispute>(t, "id", "team.recordId", (row) => (
+                <span className="font-mono text-xs">{row.id}</span>
+            )),
+        );
+    }
     const filters = [
         { name: "status", label: t("team.status"), options: filterOptions(t, disputeStatuses) },
         { name: "reason", label: t("team.reason"), options: filterOptions(t, disputeReasons) },
@@ -319,7 +360,7 @@ const memberRecords = {
         <AuthorizationRecords scope={member} useQuery={useMemberAuthorizationsQuery} />
     ),
     disputes: ({ member }: { member: MemberKey }) => (
-        <DisputeRecords scope={member} useQuery={useMemberDisputesQuery} />
+        <DisputeRecords scope={member} useQuery={useMemberDisputesQuery} showId />
     ),
 };
 

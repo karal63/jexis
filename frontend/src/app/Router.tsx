@@ -20,6 +20,7 @@ const MembersPage = lazy(() => import("@/pages/members/MembersPage"));
 const MemberDetailsPage = lazy(() => import("@/pages/members/MemberDetailsPage"));
 const CardsPage = lazy(() => import("@/pages/cards/CardsPage"));
 const CardDetailsPage = lazy(() => import("@/pages/cards/CardDetailsPage"));
+const CardAuthorizationPage = lazy(() => import("@/pages/cards/CardAuthorizationPage"));
 const MyCardsPage = lazy(() => import("@/pages/cards/MyCardsPage"));
 const TransactionsPage = lazy(() => import("@/pages/transactions/TransactionsPage"));
 const TransactionDetailsPage = lazy(() => import("@/pages/transactions/TransactionDetailsPage"));
@@ -147,6 +148,10 @@ export default function Router() {
                                     <Route
                                         path="cards/:cardId/:resource?"
                                         element={<CardDetailsPage />}
+                                    />
+                                    <Route
+                                        path="cards/:cardId/authorizations/:authorizationId"
+                                        element={<CardAuthorizationPage />}
                                     />
                                 </Route>
                                 <Route

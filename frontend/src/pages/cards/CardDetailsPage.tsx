@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowLeftRight, Eye, FlaskConical, Pencil, Trash2 } from "lu
 import { useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, type To } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
+import { useAccountPermissions } from "@/features/accounts";
 import { cardholderDetailsPath } from "@/features/cardholders/cardholderLabels";
 import { CardActionDialog, type CardAction } from "@/features/cards/CardActionDialog";
 import { CardRelationLink } from "@/features/cards/CardRelationLink";
@@ -26,6 +27,7 @@ import {
     DisputeRecords,
     TransactionRecords,
 } from "@/features/records/FinancialRecords";
+import { transactionsDirectory } from "@/features/transactions/transactionLabels";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
@@ -51,7 +53,9 @@ function CardRecord({
 }) {
     const { t, locale } = useI18n();
     const navigate = useNavigate();
-    const { state: detailsState } = useLocation();
+    const { search, state: detailsState } = useLocation();
+    const { can } = useAccountPermissions(cardKey.accountId);
+    const activityState = { cardReturn: { cardId: cardKey.cardId, search, state: detailsState } };
     const detailsPath = `${directory}/${cardKey.cardId}`;
     const userId = useAppSelector((state) => state.session.user?.id);
     const [action, setAction] = useState<CardAction | null>(null);
@@ -126,11 +130,23 @@ function CardRecord({
                 state={detailsState}
             />
             {resource === "transactions" ? (
-                <TransactionRecords scope={cardKey} useQuery={useCardTransactionsQuery} />
+                <TransactionRecords
+                    scope={cardKey}
+                    useQuery={useCardTransactionsQuery}
+                    details={
+                        can("account.wallets.view")
+                            ? {
+                                  directory: transactionsDirectory(cardKey.accountId),
+                                  state: activityState,
+                              }
+                            : undefined
+                    }
+                />
             ) : resource === "authorizations" ? (
                 <AuthorizationRecords
                     scope={cardKey}
                     useQuery={useCardAuthorizationsQuery}
+                    details={{ directory: `${detailsPath}/authorizations`, state: activityState }}
                     empty={t("cards.noAuthorizations")}
                 />
             ) : resource === "disputes" ? (

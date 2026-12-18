@@ -267,6 +267,120 @@ describe("account cards", () => {
         expect(await screen.findByRole("link", { name: "Sam Smith" })).toBeInTheDocument();
     });
 
+    it.each([
+        ["Bookshop", "Bookshop"],
+        [null, "Card transaction"],
+    ] as const)(
+        "links the transaction name once and restores both lists (merchant %s)",
+        async (merchantName, title) => {
+            const user = userEvent.setup();
+            const transaction = {
+                id: "tx-1",
+                merchantName,
+                type: "CARD_TRANSACTION",
+                direction: "DEBIT",
+                status: "COMPLETED",
+                amount: 1250,
+                currency: "usd",
+                createdAt: card.createdAt,
+            };
+            mount(directory + "?status=active", (_request, url) => {
+                if (url.pathname === cards) return page([card]);
+                if (url.pathname === cards + "/c1") return json(card);
+                if (url.pathname === "/cards/c1/transactions") return page([transaction]);
+                if (url.pathname === account + "/transactions/tx-1")
+                    return json({
+                        ...transaction,
+                        amount: "1250",
+                        wallet: card.treasuryAccount,
+                        card,
+                    });
+            });
+
+            await user.click(await screen.findByRole("link", { name: "Card ending in 4242" }));
+            const tabs = within(await screen.findByRole("navigation", { name: "Cards" }));
+            await user.click(tabs.getByRole("link", { name: "Transactions" }));
+            await user.selectOptions(
+                await screen.findByRole("combobox", { name: "Status" }),
+                "COMPLETED",
+            );
+            const table = within(await screen.findByRole("table", { name: "Transactions" }));
+            const link = await table.findByRole("link", { name: title });
+            expect(table.getAllByRole("link")).toHaveLength(1);
+            expect(table.queryByText("Reference")).not.toBeInTheDocument();
+            expect(link).toHaveAttribute("href", "/app" + account + "/transactions/tx-1");
+            await user.click(link);
+            expect(await screen.findByRole("heading", { name: title })).toBeVisible();
+            expect(screen.getByText("tx-1")).toBeVisible();
+            await user.click(screen.getByRole("link", { name: "Back to card" }));
+            expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue(
+                "COMPLETED",
+            );
+            await user.click(screen.getByRole("link", { name: "Back to cards" }));
+            expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue("active");
+        },
+    );
+
+    it.each([
+        ["Bookshop", "Bookshop"],
+        [null, "Card authorization"],
+    ] as const)(
+        "links the authorization name once and restores filters (merchant %s)",
+        async (merchantName, title) => {
+            const user = userEvent.setup();
+            const authorization = {
+                id: "auth-1",
+                merchantName,
+                amount: 1250,
+                currency: "usd",
+                status: "PENDING",
+                approved: true,
+                createdAt: card.createdAt,
+                cardId: card,
+                walletId: { ...card.treasuryAccount, account: { id: "acme" } },
+            };
+            mount(directory + "/c1/authorizations?approved=true", (_request, url) => {
+                if (url.pathname === cards + "/c1") return json(card);
+                if (url.pathname === cards + "/c1/authorizations") return page([authorization]);
+                if (url.pathname === "/authorizations/auth-1") return json(authorization);
+            });
+
+            const table = within(await screen.findByRole("table", { name: "Authorizations" }));
+            const link = await table.findByRole("link", { name: title });
+            expect(table.getAllByRole("link")).toHaveLength(1);
+            expect(table.queryByText("Reference")).not.toBeInTheDocument();
+            expect(link).toHaveAttribute("href", directory + "/c1/authorizations/auth-1");
+            await user.click(link);
+            expect(
+                await screen.findByRole("heading", { name: "Card authorization" }),
+            ).toBeVisible();
+            expect(screen.getByText("auth-1")).toBeVisible();
+            expect(screen.getByText("Approved")).toBeVisible();
+            await user.click(screen.getByRole("link", { name: "Back to card" }));
+            expect(await screen.findByRole("combobox", { name: "Approval" })).toHaveValue("true");
+        },
+    );
+
+    it.each([
+        ["c2", "acme"],
+        ["c1", "other"],
+    ])(
+        "rejects a direct authorization link for a different card or account (%s, %s)",
+        async (cardId, accountId) => {
+            mount(directory + "/c1/authorizations/auth-1", (_request, url) => {
+                if (url.pathname === "/authorizations/auth-1")
+                    return json({
+                        id: "auth-1",
+                        merchantName: "Bookshop",
+                        cardId: { id: cardId },
+                        walletId: { account: { id: accountId } },
+                    });
+            });
+            expect(await screen.findByText("Authorization not found.")).toBeVisible();
+            expect(screen.queryByText("Bookshop")).not.toBeInTheDocument();
+        },
+    );
+
     it("lists all account cards, loads individual card activity, and restores filters", async () => {
         const user = userEvent.setup();
         const queries: URL[] = [];
@@ -307,7 +421,8 @@ describe("account cards", () => {
         for (const resource of ["Transactions", "Disputes"]) {
             const tabs = within(screen.getByRole("navigation", { name: "Cards" }));
             await user.click(tabs.getByRole("link", { name: resource }));
-            await screen.findByRole("table", { name: resource });
+            const table = within(await screen.findByRole("table", { name: resource }));
+            expect(table.queryByRole("columnheader", { name: "ID" })).not.toBeInTheDocument();
             expect(
                 screen.getByRole("heading", { name: "Card ending in 4242" }).closest("header"),
             ).toContainElement(screen.getByRole("button", { name: "Edit card" }));

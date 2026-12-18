@@ -20,6 +20,7 @@ import {
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
+import { RecordFields } from "@/shared/ui/record-fields";
 import { RecordHeader } from "@/shared/ui/record-header";
 
 const relationLink = "font-medium text-brand-leaf underline-offset-4 hover:underline";
@@ -99,16 +100,7 @@ function TransactionDetails({ accountId, row }: { accountId: string; row: Accoun
                         : []
                 }
             />
-            <dl className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-2 lg:grid-cols-3">
-                {Object.entries(fieldValues)
-                    .filter(([, field]) => field != null && field !== "")
-                    .map(([label, field]) => (
-                        <div className="min-w-0" key={label}>
-                            <dt className="text-sm text-muted-foreground">{label}</dt>
-                            <dd className="mt-1 text-sm font-medium wrap-anywhere">{field}</dd>
-                        </div>
-                    ))}
-            </dl>
+            <RecordFields fields={fieldValues} />
             <TransactionDisputeStatus row={row} />
             {reporting && (
                 <ReportUnauthorizedDialog
@@ -131,10 +123,36 @@ export default function TransactionDetailsPage({ personal = false }: { personal?
         : transactionsDirectory(accountId);
     const walletReturn =
         typeof state?.walletReturn?.walletId === "string" ? state.walletReturn : undefined;
+    const cardReturn = typeof state?.cardReturn?.cardId === "string" ? state.cardReturn : undefined;
     const directorySearch =
         typeof state?.directorySearch === "string" && state.directorySearch.startsWith("?")
             ? state.directorySearch
             : "";
+    const back = cardReturn
+        ? {
+              to: {
+                  pathname: `${cardsDirectory(accountId)}/${encodeURIComponent(cardReturn.cardId)}/transactions`,
+                  search: cardReturn.search,
+              },
+              state: cardReturn.state,
+              label: t("cards.backToCard"),
+          }
+        : walletReturn
+          ? {
+                to: {
+                    pathname: `/app/accounts/${accountId}/wallets/${encodeURIComponent(walletReturn.walletId)}`,
+                    search: walletReturn.search,
+                },
+                state: walletReturn.state,
+                label: t("wallets.backToWallet"),
+            }
+          : {
+                to: `${directory}${directorySearch}`,
+                state: undefined,
+                label: t(
+                    fromMyTransactions ? "transactions.backToMyTransactions" : "transactions.back",
+                ),
+            };
     const {
         currentData: transaction,
         error,
@@ -159,25 +177,12 @@ export default function TransactionDetailsPage({ personal = false }: { personal?
     return (
         <section className="space-y-5">
             <Link
-                to={
-                    walletReturn
-                        ? {
-                              pathname: `/app/accounts/${accountId}/wallets/${encodeURIComponent(walletReturn.walletId)}`,
-                              search: walletReturn.search,
-                          }
-                        : `${directory}${directorySearch}`
-                }
-                state={walletReturn?.state}
+                to={back.to}
+                state={back.state}
                 className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
             >
                 <ArrowLeft size={16} aria-hidden="true" />
-                {t(
-                    walletReturn
-                        ? "wallets.backToWallet"
-                        : fromMyTransactions
-                          ? "transactions.backToMyTransactions"
-                          : "transactions.back",
-                )}
+                {back.label}
             </Link>
             {apiError ? (
                 <div className="flex flex-wrap items-center gap-3">
