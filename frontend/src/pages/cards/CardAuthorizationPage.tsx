@@ -1,6 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { cardsDirectory } from "@/features/cards/cardLabels";
+import { useAppSelector } from "@/app/hooks";
 import { useCardAuthorizationQuery, type CardAuthorization } from "@/features/cards/cardsApi";
 import { useRecordFormat } from "@/features/records/recordFormat";
 import { getApiError } from "@/shared/api/apiError";
@@ -33,11 +33,12 @@ function AuthorizationDetails({ row }: { row: CardAuthorization }) {
     );
 }
 
-export default function CardAuthorizationPage() {
-    const { accountId = "", cardId = "", authorizationId = "" } = useParams();
+export default function CardAuthorizationPage({ personal = false }: { personal?: boolean }) {
+    const { accountId, cardId, authorizationId = "" } = useParams();
+    const userId = useAppSelector((state) => state.session.user?.id);
     const { t } = useI18n();
     const { state } = useLocation();
-    const cardReturn = state?.cardReturn;
+    const cardReturn = cardId ? state?.cardReturn : undefined;
     const {
         currentData: row,
         error,
@@ -47,21 +48,23 @@ export default function CardAuthorizationPage() {
         refetchOnFocus: true,
     });
     const apiError = error && getApiError(error, t);
-    // Single-authorization reads are global, so verify both parts of the card route.
-    const mismatch = row && (row.cardId.id !== cardId || row.walletId.account.id !== accountId);
+    // The single-record endpoint is global. Check the scope of the current route.
+    const mismatch =
+        row &&
+        (row.walletId.account.id !== accountId ||
+            (cardId && row.cardId.id !== cardId) ||
+            (personal && row.cardId.user.id !== userId));
 
     return (
         <section className="space-y-5">
             <Link
-                to={{
-                    pathname: `${cardsDirectory(accountId)}/${encodeURIComponent(cardId)}/authorizations`,
-                    search: cardReturn?.search,
-                }}
+                relative="path"
+                to={{ pathname: "..", search: cardReturn?.search ?? state?.directorySearch }}
                 state={cardReturn?.state}
                 className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
             >
                 <ArrowLeft size={16} aria-hidden="true" />
-                {t("cards.backToCard")}
+                {t(cardId ? "cards.backToCard" : "transactions.backToAuthorizations")}
             </Link>
             {mismatch || apiError?.status === 404 ? (
                 <p role="alert" className="text-sm text-danger">

@@ -130,6 +130,10 @@ export default function Router() {
                                     element={<TransactionsPage personal tab="authorizations" />}
                                 />
                                 <Route
+                                    path="my-transactions/authorizations/:authorizationId"
+                                    element={<CardAuthorizationPage personal />}
+                                />
+                                <Route
                                     element={
                                         <RequireAccountPermission permission="account.authorizations.view" />
                                     }
@@ -137,6 +141,10 @@ export default function Router() {
                                     <Route
                                         path="transactions/authorizations"
                                         element={<TransactionsPage tab="authorizations" />}
+                                    />
+                                    <Route
+                                        path="transactions/authorizations/:authorizationId"
+                                        element={<CardAuthorizationPage />}
                                     />
                                 </Route>
                                 <Route

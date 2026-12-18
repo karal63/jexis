@@ -482,6 +482,7 @@ export const pl: Record<
     "team.value.service_not_as_described": "Usługa niezgodna z opisem",
     "transactions.transaction": "Transakcja",
     "transactions.back": "Wróć do transakcji",
+    "transactions.backToAuthorizations": "Wróć do autoryzacji",
     "transactions.backToMyTransactions": "Wróć do moich transakcji",
     "transactions.showAll": "Pokaż wszystkie transakcje",
     "transactions.search": "Szukaj według sprzedawcy, banku lub identyfikatora transakcji",

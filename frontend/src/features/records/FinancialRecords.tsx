@@ -223,30 +223,12 @@ export function AuthorizationRecords<Scope>({
                 ),
             false,
         ),
-        ...(showAccountDetails
-            ? [
-                  column<Authorization>(
-                      t,
-                      "declineReason",
-                      "transactions.declineReason",
-                      (row) => {
-                          if (!row.declineReason) return null;
-                          const reason = value(row.declineReason);
-                          return reason === row.declineReason
-                              ? reason.replaceAll("_", " ")
-                              : reason;
-                      },
-                      false,
-                  ),
-              ]
-            : []),
         column<Authorization>(
             t,
             "merchantcategory",
             "team.category",
             (row) => row.merchantCategory,
         ),
-        column<Authorization>(t, "merchantcity", "team.city", (row) => row.merchantCity),
         column<Authorization>(t, "merchantcountry", "team.country", (row) => row.merchantCountry),
         column<Authorization>(t, "createdAt", "team.createdAt", (row) => date(row.createdAt)),
         ...(action ? [column<Authorization>(t, "action", "common.actions", action, false)] : []),

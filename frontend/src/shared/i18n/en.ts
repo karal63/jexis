@@ -470,6 +470,7 @@ export const en = {
     "team.value.service_not_as_described": "Service not as described",
     "transactions.transaction": "Transaction",
     "transactions.back": "Back to transactions",
+    "transactions.backToAuthorizations": "Back to authorizations",
     "transactions.backToMyTransactions": "Back to My transactions",
     "transactions.showAll": "Show all transactions",
     "transactions.search": "Search by merchant, bank or transaction ID",

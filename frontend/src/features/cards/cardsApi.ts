@@ -26,7 +26,7 @@ export type SpendingLimitUsage = SpendingLimit & {
 type AccountList = { accountId: string; params: ListQuery };
 export type CardKey = { accountId: string; cardId: string };
 export interface CardAuthorization extends Authorization {
-    cardId: { id: string; last4: string };
+    cardId: { id: string; last4: string; user: { id: string } };
     walletId: { name: string; account: { id: string } };
 }
 export type CardOption = { id: string; name: string };
