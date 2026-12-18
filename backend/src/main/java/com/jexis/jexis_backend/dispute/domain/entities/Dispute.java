@@ -69,6 +69,14 @@ public class Dispute {
     @Setter
     private LocalDateTime resolvedAt;
 
+    @Getter
+    @Setter
+    private String fundsStatus;
+
+    @Getter
+    @Setter
+    private Long fundsEventCreated;
+
     public Dispute() {
     }
 

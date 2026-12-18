@@ -14,6 +14,7 @@ import java.util.UUID;
 
 public interface DisputeRepository extends JpaRepository<Dispute, UUID> {
     Optional<Dispute> findByStripeDisputeId(String stripeDisputeId);
+    Optional<Dispute> findByTransactionId(UUID transactionId);
 
     @Query("""
             SELECT d FROM Dispute d

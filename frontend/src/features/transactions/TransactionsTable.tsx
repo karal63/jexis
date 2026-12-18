@@ -1,7 +1,11 @@
 import { Link, useLocation } from "react-router-dom";
-import { useAccountPermissions } from "@/features/accounts";
 import { useRecordFormat } from "@/features/records/recordFormat";
-import { transactionFilters, transactionsDirectory, transactionTitle } from "./transactionLabels";
+import {
+    myTransactionsDirectory,
+    transactionFilters,
+    transactionsDirectory,
+    transactionTitle,
+} from "./transactionLabels";
 import { useAccountTransactionsQuery, type AccountTransaction } from "./transactionsApi";
 import { useServerList, type ListColumn } from "@/shared/lib/useServerList";
 import { ServerList } from "@/shared/ui/server-list";
@@ -22,25 +26,22 @@ export function TransactionsTable({
         ? { walletReturn: { walletId, search, state: parentState } }
         : { directorySearch: search, fromMyTransactions: personal };
     const { t, date, value, amount } = useRecordFormat();
-    const { can } = useAccountPermissions(accountId);
-    const canOpenDetails = !personal || can("account.wallets.view");
-    const directory = transactionsDirectory(accountId);
+    const directory = personal
+        ? myTransactionsDirectory(accountId)
+        : transactionsDirectory(accountId);
     const columns: ListColumn<AccountTransaction>[] = [
         {
             id: "transaction",
             label: t("transactions.transaction"),
-            render: (row) =>
-                canOpenDetails ? (
-                    <Link
-                        to={`${directory}/${row.id}`}
-                        state={detailsState}
-                        className="font-semibold text-brand-leaf underline-offset-4 hover:underline focus-visible:outline-ring"
-                    >
-                        {transactionTitle(t, row)}
-                    </Link>
-                ) : (
-                    <span className="font-semibold">{transactionTitle(t, row)}</span>
-                ),
+            render: (row) => (
+                <Link
+                    to={`${directory}/${row.id}`}
+                    state={detailsState}
+                    className="font-semibold text-brand-leaf underline-offset-4 hover:underline focus-visible:outline-ring"
+                >
+                    {transactionTitle(t, row)}
+                </Link>
+            ),
         },
         {
             id: "amount",

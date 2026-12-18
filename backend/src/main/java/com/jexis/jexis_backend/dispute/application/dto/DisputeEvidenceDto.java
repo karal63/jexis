@@ -41,4 +41,20 @@ public record DisputeEvidenceDto(
 
 ) {
 
+    public boolean hasMatchingEvidence() {
+        var sections = java.util.Arrays.asList(canceled, duplicate, fraudulent, merchandiseNotAsDescribed,
+                noValidAuthorization, notReceived, other, serviceNotAsDescribed);
+        if (reason == null || sections.stream().filter(java.util.Objects::nonNull).count() != 1) return false;
+        return switch (reason) {
+            case canceled -> canceled != null;
+            case duplicate -> duplicate != null;
+            case fraudulent -> fraudulent != null && fraudulent.explanation() != null
+                    && !fraudulent.explanation().isBlank();
+            case merchandise_not_as_described -> merchandiseNotAsDescribed != null;
+            case no_valid_authorization -> noValidAuthorization != null;
+            case not_received -> notReceived != null;
+            case other -> other != null;
+            case service_not_as_described -> serviceNotAsDescribed != null;
+        };
+    }
 }

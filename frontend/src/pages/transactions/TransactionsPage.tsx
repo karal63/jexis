@@ -1,5 +1,8 @@
+import { useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useAccountPermissions } from "@/features/accounts";
+import type { Authorization } from "@/features/members/membersApi";
+import { FreezeAuthorizationDialog } from "@/features/transactions/FreezeAuthorizationDialog";
 import { AuthorizationRecords } from "@/features/records/FinancialRecords";
 import {
     myTransactionsDirectory,
@@ -12,6 +15,7 @@ import {
 } from "@/features/transactions/transactionsApi";
 import { useAccountWalletQuery } from "@/features/wallets/walletsApi";
 import { useI18n } from "@/shared/i18n/useI18n";
+import { Button } from "@/shared/ui/button";
 import { RecordTabs } from "@/shared/ui/record-tabs";
 
 export default function TransactionsPage({
@@ -23,6 +27,7 @@ export default function TransactionsPage({
 }) {
     const { accountId = "" } = useParams();
     const { search } = useLocation();
+    const [freeze, setFreeze] = useState<Authorization>();
     const walletId =
         !personal && tab === "transactions"
             ? new URLSearchParams(search).get("walletId") || undefined
@@ -97,9 +102,30 @@ export default function TransactionsPage({
                     )}
                     showCard
                     showAccountDetails={!personal}
+                    action={
+                        personal
+                            ? (row) =>
+                                  row.canFreezeCard && (
+                                      <Button
+                                          size="small"
+                                          variant="secondary"
+                                          onClick={() => setFreeze(row)}
+                                      >
+                                          {t("disputes.freeze")}
+                                      </Button>
+                                  )
+                            : undefined
+                    }
                 />
             ) : (
                 <TransactionsTable accountId={accountId} walletId={walletId} personal={personal} />
+            )}
+            {freeze && (
+                <FreezeAuthorizationDialog
+                    accountId={accountId}
+                    authorization={freeze}
+                    onClose={() => setFreeze(undefined)}
+                />
             )}
         </section>
     );

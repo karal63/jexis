@@ -1,6 +1,7 @@
 package com.jexis.jexis_backend.transaction.presentation;
 
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
+import com.jexis.jexis_backend.dispute.application.useCases.CreateDisputeUseCase;
 import com.jexis.jexis_backend.authorization.application.dto.AccountAuthorizationResponseDto;
 import com.jexis.jexis_backend.authorization.application.dto.PersonalAuthorizationResponseDto;
 import com.jexis.jexis_backend.authorization.application.useCases.GetAccountAuthorizationsUseCase;
@@ -41,6 +42,7 @@ public class AccountTransactionController {
     private final GetTransactionUseCase getTransaction;
     private final GetMemberAuthorizationsUseCase getMemberAuthorizations;
     private final GetAccountAuthorizationsUseCase getAccountAuthorizations;
+    private final CreateDisputeUseCase disputes;
 
     public record TransactionPage(List<AccountTransactionResponseDto> items, int page, int pageSize,
                                   long totalItems, int totalPages) {}
@@ -123,7 +125,14 @@ public class AccountTransactionController {
 
     @GetMapping("/transactions/{transactionId}")
     public AccountTransactionResponseDto find(@PathVariable UUID accountId, @PathVariable UUID transactionId) {
-        return AccountTransactionResponseDto.from(getTransaction.execute(accountId, transactionId));
+        var transaction = getTransaction.execute(accountId, transactionId);
+        return AccountTransactionResponseDto.from(transaction, disputes.summary(transaction));
+    }
+
+    @GetMapping("/my-transactions/{transactionId}")
+    @PreAuthorize("@disputeAuthorization.canViewPersonalTransaction(authentication.principal.id(), #accountId, #transactionId)")
+    public AccountTransactionResponseDto findMine(@PathVariable UUID accountId, @PathVariable UUID transactionId) {
+        return find(accountId, transactionId);
     }
 
     private TransactionPage toPage(Page<Transaction> result, int page, int pageSize) {

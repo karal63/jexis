@@ -52,6 +52,7 @@ API reference at `http://localhost:3000/api/swagger-ui/index.html`.
 - [Wallet currency](docs/wallet-currency.md) and
   [transaction currency](docs/transaction-currency.md) — amount and currency
   contracts for clients.
+- [Card disputes](docs/card-disputes.md) — cardholder reporting, staff filing, and webhook setup.
 - [Outbound transfer retries](docs/outbound-transfer-retries.md) — safe use of
   idempotency keys and reconciliation requirements.
 - [Email delivery](docs/email-delivery.md) — activation and recovery messages.

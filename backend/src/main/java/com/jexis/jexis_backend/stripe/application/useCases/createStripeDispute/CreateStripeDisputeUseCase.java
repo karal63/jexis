@@ -23,38 +23,37 @@ public class CreateStripeDisputeUseCase {
     private final CreateStripeDisputeOtherUseCase createStripeDisputeOtherUseCase;
     private final CreateStripeDisputeServiceNotAsDescribedUseCase createStripeDisputeServiceNotAsDescribedUseCase;
 
-    public Dispute execute(CreateDisputeDto body, String connectAccountId, String transactionId) {
-        try {
-            RequestOptions requestOptions =
-                    RequestOptions.builder().setStripeAccount(connectAccountId).build();
-
-            DisputeCreateParams.Builder params =
-                    DisputeCreateParams.builder();
-
-            params.setAmount(body.amount());
+    public Dispute execute(CreateDisputeDto body, String connectAccountId, String transactionId,
+                           String receivedDebitId, String operationId) throws StripeException {
+        var params = DisputeCreateParams.builder()
+                .setAmount(body.amount())
+                .setEvidence(evidence(body))
+                .putMetadata("jexis_dispute_operation", operationId)
+                .putMetadata("jexis_transaction_id", body.transactionId().toString());
+        if (receivedDebitId == null) {
             params.setTransaction(transactionId);
-
-            DisputeCreateParams.Evidence.Builder builder = DisputeCreateParams.Evidence.builder();
-
-            builder.setReason(mapReason(body.disputeEvidence().reason()));
-
-            switch (body.disputeEvidence().reason()) {
-                case canceled -> createStripeDisputeCanceledUseCase.execute(body, builder);
-                case duplicate -> createStripeDisputeDuplicateUseCase.execute(body, builder);
-                case fraudulent -> createStripeDisputeFraudulentUseCase.execute(body, builder);
-                case merchandise_not_as_described -> createStripeDisputeMerchandiseNotAsDescribedUseCase.execute(body, builder);
-                case no_valid_authorization -> createStripeDisputeNoValidAuthorizationUseCase.execute(body, builder);
-                case not_received -> createStripeDisputeNotReceivedUseCase.execute(body, builder);
-                case other -> createStripeDisputeOtherUseCase.execute(body, builder);
-                case service_not_as_described -> createStripeDisputeServiceNotAsDescribedUseCase.execute(body, builder);
-            }
-
-            params.setEvidence(builder.build());
-
-            return client.v1().issuing().disputes().create(params.build(), requestOptions);
-        } catch (StripeException e) {
-            throw new RuntimeException("Stripe error when creating dispute: ", e);
+        } else {
+            params.setTreasury(DisputeCreateParams.Treasury.builder().setReceivedDebit(receivedDebitId).build());
         }
+        var options = RequestOptions.builder().setStripeAccount(connectAccountId)
+                .setIdempotencyKey(operationId + ":create").build();
+        return client.v1().issuing().disputes().create(params.build(), options);
+    }
+
+    public DisputeCreateParams.Evidence evidence(CreateDisputeDto body) {
+        var builder = DisputeCreateParams.Evidence.builder()
+                .setReason(mapReason(body.disputeEvidence().reason()));
+        switch (body.disputeEvidence().reason()) {
+            case canceled -> createStripeDisputeCanceledUseCase.execute(body, builder);
+            case duplicate -> createStripeDisputeDuplicateUseCase.execute(body, builder);
+            case fraudulent -> createStripeDisputeFraudulentUseCase.execute(body, builder);
+            case merchandise_not_as_described -> createStripeDisputeMerchandiseNotAsDescribedUseCase.execute(body, builder);
+            case no_valid_authorization -> createStripeDisputeNoValidAuthorizationUseCase.execute(body, builder);
+            case not_received -> createStripeDisputeNotReceivedUseCase.execute(body, builder);
+            case other -> createStripeDisputeOtherUseCase.execute(body, builder);
+            case service_not_as_described -> createStripeDisputeServiceNotAsDescribedUseCase.execute(body, builder);
+        }
+        return builder.build();
     }
 
     private DisputeCreateParams.Evidence.Reason mapReason(DisputeReason reason) {

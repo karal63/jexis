@@ -25,7 +25,14 @@ import { emptyValue, filterOptions, useRecordFormat } from "./recordFormat";
 
 const cardStatuses = ["active", "inactive", "canceled"];
 const authorizationStatuses = ["PENDING", "CLOSED", "REVERSED"];
-const disputeStatuses = ["NEEDS_RESPONSE", "WARNING_NEEDS_RESPONSE", "UNDER_REVIEW", "WON", "LOST"];
+const disputeStatuses = [
+    "NEEDS_RESPONSE",
+    "WARNING_NEEDS_RESPONSE",
+    "UNDER_REVIEW",
+    "WON",
+    "LOST",
+    "EXPIRED",
+];
 const disputeReasons = [
     "canceled",
     "duplicate",
@@ -124,12 +131,14 @@ export function AuthorizationRecords<Scope>({
     empty,
     showCard,
     showAccountDetails,
+    action,
 }: {
     scope: Scope;
     useQuery: RecordsQuery<Authorization, Scope>;
     empty?: string;
     showCard?: boolean;
     showAccountDetails?: boolean;
+    action?: (row: Authorization) => ReactNode;
 }) {
     const { t, date, value, amount } = useRecordFormat();
     const columns = [
@@ -205,6 +214,7 @@ export function AuthorizationRecords<Scope>({
         column<Authorization>(t, "merchantcity", "team.city", (row) => row.merchantCity),
         column<Authorization>(t, "merchantcountry", "team.country", (row) => row.merchantCountry),
         column<Authorization>(t, "createdAt", "team.createdAt", (row) => date(row.createdAt)),
+        ...(action ? [column<Authorization>(t, "action", "common.actions", action, false)] : []),
     ];
     const filters = [
         {

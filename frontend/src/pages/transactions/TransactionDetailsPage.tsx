@@ -1,5 +1,5 @@
-import { ArrowLeft } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowLeft, ShieldAlert } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useAccountPermissions } from "@/features/accounts";
 import { cardsDirectory } from "@/features/cards/cardLabels";
@@ -13,6 +13,10 @@ import {
     useAccountTransactionQuery,
     type AccountTransaction,
 } from "@/features/transactions/transactionsApi";
+import {
+    ReportUnauthorizedDialog,
+    TransactionDisputeStatus,
+} from "@/features/transactions/TransactionDispute";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
@@ -24,6 +28,17 @@ function TransactionDetails({ accountId, row }: { accountId: string; row: Accoun
     const { t, date, calendarDate, value, amount } = useRecordFormat();
     const { can } = useAccountPermissions(accountId);
     const { wallet, card } = row;
+    const [reporting, setReporting] = useState(false);
+    const canReport =
+        card &&
+        row.type === "CARD_TRANSACTION" &&
+        row.direction === "DEBIT" &&
+        row.status === "COMPLETED" &&
+        (!row.dispute ||
+            (row.dispute.reason === "fraudulent" &&
+                ["NEEDS_RESPONSE", "WARNING_NEEDS_RESPONSE", "SUBMISSION_FAILED"].includes(
+                    row.dispute.status,
+                )));
     const fieldValues: Record<string, ReactNode> = {
         [t("team.amount")]: <span className="tabular-nums">{amount(row)}</span>,
         [t("transactions.merchantAmount")]:
@@ -38,13 +53,17 @@ function TransactionDetails({ accountId, row }: { accountId: string; row: Accoun
             row.status === "PROCESSING" && row.expectedArrivalDate
                 ? calendarDate(row.expectedArrivalDate)
                 : null,
-        [t("team.wallet")]: wallet.deleted ? (
-            wallet.name
-        ) : (
-            <Link to={`/app/accounts/${accountId}/wallets/${wallet.id}`} className={relationLink}>
-                {wallet.name}
-            </Link>
-        ),
+        [t("team.wallet")]:
+            wallet.deleted || !can("account.wallets.view") ? (
+                wallet.name
+            ) : (
+                <Link
+                    to={`/app/accounts/${accountId}/wallets/${wallet.id}`}
+                    className={relationLink}
+                >
+                    {wallet.name}
+                </Link>
+            ),
         [t("team.last4")]:
             card &&
             (can("account.cards.manage") && !card.deleted ? (
@@ -66,7 +85,20 @@ function TransactionDetails({ accountId, row }: { accountId: string; row: Accoun
 
     return (
         <>
-            <RecordHeader title={transactionTitle(t, row)} actions={[]} />
+            <RecordHeader
+                title={transactionTitle(t, row)}
+                actions={
+                    canReport
+                        ? [
+                              {
+                                  label: t("disputes.report"),
+                                  onSelect: () => setReporting(true),
+                                  icon: <ShieldAlert size={16} aria-hidden="true" />,
+                              },
+                          ]
+                        : []
+                }
+            />
             <dl className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-2 lg:grid-cols-3">
                 {Object.entries(fieldValues)
                     .filter(([, field]) => field != null && field !== "")
@@ -77,15 +109,23 @@ function TransactionDetails({ accountId, row }: { accountId: string; row: Accoun
                         </div>
                     ))}
             </dl>
+            <TransactionDisputeStatus row={row} />
+            {reporting && (
+                <ReportUnauthorizedDialog
+                    accountId={accountId}
+                    row={row}
+                    onClose={() => setReporting(false)}
+                />
+            )}
         </>
     );
 }
 
-export default function TransactionDetailsPage() {
+export default function TransactionDetailsPage({ personal = false }: { personal?: boolean }) {
     const { accountId = "", transactionId = "" } = useParams();
     const { t } = useI18n();
     const { state } = useLocation();
-    const fromMyTransactions = state?.fromMyTransactions === true;
+    const fromMyTransactions = personal || state?.fromMyTransactions === true;
     const directory = fromMyTransactions
         ? myTransactionsDirectory(accountId)
         : transactionsDirectory(accountId);
@@ -100,9 +140,20 @@ export default function TransactionDetailsPage() {
         error,
         refetch,
     } = useAccountTransactionQuery(
-        { accountId, transactionId },
-        { refetchOnMountOrArgChange: true },
+        { accountId, transactionId, personal },
+        { refetchOnMountOrArgChange: true, refetchOnFocus: true },
     );
+    const disputeStatus = transaction?.dispute?.status;
+    useEffect(() => {
+        if (disputeStatus !== "SUBMISSION_PENDING" && disputeStatus !== "UNDER_REVIEW") return;
+        const timer = window.setInterval(
+            () => {
+                if (document.visibilityState === "visible") void refetch();
+            },
+            disputeStatus === "SUBMISSION_PENDING" ? 3000 : 30000,
+        );
+        return () => window.clearInterval(timer);
+    }, [disputeStatus, refetch]);
     const apiError = error && getApiError(error, t);
 
     return (
@@ -140,7 +191,7 @@ export default function TransactionDetailsPage() {
                     )}
                 </div>
             ) : transaction ? (
-                <TransactionDetails accountId={accountId} row={transaction} />
+                <TransactionDetails key={transaction.id} accountId={accountId} row={transaction} />
             ) : (
                 <p role="status" className="text-sm text-muted-foreground">
                     {t("route.loading")}

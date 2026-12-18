@@ -111,6 +111,8 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
     List<Transaction> findByWalletId(UUID walletId);
     List<Transaction> findByCardId(UUID cardId);
     Optional<Transaction> findByStripeObjectId(String stripeObjectId);
+    Optional<Transaction> findFirstByStripeTransactionIdAndWalletAccountConnectAccountIdAndType(
+            String stripeTransactionId, String connectAccountId, TransactionType type);
     Optional<Transaction> findByIdAndWalletAccountId(UUID id, UUID accountId);
 
     String TRANSACTION_FILTERS = """
