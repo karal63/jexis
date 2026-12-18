@@ -430,6 +430,7 @@ export const pl: Record<
     "team.confirm.name": "Zapisz nazwę",
     "team.confirm.role": "Zapisz rolę",
     "team.confirm.remove": "Usuń członka",
+    "team.assignedCards": "Przypisane karty",
     "team.records": "Dane członka",
     "team.records.cards": "Karty",
     "team.records.transactions": "Transakcje",

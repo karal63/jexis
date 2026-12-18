@@ -17,7 +17,7 @@ import { useMemberReturn } from "@/features/members/useMemberReturn";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
-import { RecordHeader } from "@/shared/ui/record-header";
+import { RecordAvatar, RecordHeader } from "@/shared/ui/record-header";
 import { RecordTabs } from "@/shared/ui/record-tabs";
 
 function CardholderRecord({
@@ -42,9 +42,6 @@ function CardholderRecord({
     const { state: detailsState } = useLocation();
     const [action, setAction] = useState<"edit" | "delete" | null>(null);
     const name = cardholderName(cardholder.user);
-    const { firstName, lastName, email } = cardholder.user;
-    const initials =
-        [firstName, lastName].map((part) => part?.trim()[0]).join("") || email[0] || "?";
     const active = cardholder.status === "active";
     const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
         new Date(cardholder.createdAt),
@@ -54,14 +51,7 @@ function CardholderRecord({
         <>
             <RecordHeader
                 title={name}
-                avatar={
-                    <span
-                        aria-hidden="true"
-                        className="grid size-12 shrink-0 self-start place-items-center rounded-full bg-brand-leaf/10 font-display text-lg font-bold text-brand-leaf sm:size-14 sm:text-xl"
-                    >
-                        {initials.toLocaleUpperCase(locale)}
-                    </span>
-                }
+                avatar={<RecordAvatar user={cardholder.user} />}
                 badge={
                     <PaymentBadge
                         icon={active ? CircleCheck : CirclePause}

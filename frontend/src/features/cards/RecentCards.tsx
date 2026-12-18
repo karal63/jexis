@@ -1,50 +1,42 @@
 import { ArrowRight, ChevronRight, CreditCard } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
-import { CardStatusBadge } from "@/features/cards/CardStatusBadge";
-import { cardsDirectory, cardTypeLabel } from "@/features/cards/cardLabels";
-import { useAccountCardsQuery } from "@/features/cards/cardsApi";
+import { Link, useLocation, type To } from "react-router-dom";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
-import { CardThumbnail } from "@/features/cards/CardThumbnail";
+import type { ListPage } from "@/shared/lib/useServerList";
 import { Button } from "@/shared/ui/button";
+import { CardStatusBadge } from "./CardStatusBadge";
+import { CardThumbnail } from "./CardThumbnail";
+import { cardsDirectory, cardTypeLabel } from "./cardLabels";
+import type { Card } from "./cardsApi";
 
 export function RecentCards({
     accountId,
-    cardholderId,
-    walletId,
+    title,
+    empty,
+    allCards,
+    cardState,
+    canOpen,
+    result: { currentData, error, refetch },
 }: {
     accountId: string;
-    cardholderId: string;
-    walletId?: string;
+    title: string;
+    empty: string;
+    allCards: To;
+    cardState: unknown;
+    canOpen: boolean;
+    result: { currentData?: ListPage<Card>; error?: unknown; refetch: () => unknown };
 }) {
     const { t } = useI18n();
-    const { state, search } = useLocation();
-    const { currentData, error, refetch } = useAccountCardsQuery(
-        {
-            accountId,
-            params: {
-                cardholderId,
-                walletId,
-                page: 1,
-                pageSize: 3,
-                sortBy: "createdAt",
-                sortDirection: "desc",
-            },
-        },
-        { refetchOnMountOrArgChange: true },
-    );
+    const { state } = useLocation();
 
     return (
         <section className="@container min-w-0 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display text-xl font-bold tracking-tight @max-xs:text-lg">
-                    {t("cardholders.recentCards")}
+                    {title}
                 </h2>
                 <Link
-                    to={{
-                        pathname: "cards",
-                        search: walletId ? `?${new URLSearchParams({ walletId })}` : "",
-                    }}
+                    to={allCards}
                     state={state}
                     className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-brand-leaf underline-offset-4 hover:underline focus-visible:outline-ring @max-xs:text-xs"
                 >
@@ -67,13 +59,9 @@ export function RecentCards({
                 </p>
             ) : currentData.items.length ? (
                 <ul className="divide-y border-t">
-                    {currentData.items.map((card) => (
-                        <li key={card.id}>
-                            <Link
-                                to={`${cardsDirectory(accountId)}/${card.id}`}
-                                state={{ cardholderReturn: { fromOverview: true, search, state } }}
-                                className="group flex items-center gap-3 py-5 focus-visible:outline-ring @max-xs:gap-2"
-                            >
+                    {currentData.items.map((card) => {
+                        const content = (
+                            <>
                                 <CardThumbnail
                                     status={card.status}
                                     className="@max-xs:h-7 @max-xs:w-11"
@@ -89,18 +77,39 @@ export function RecentCards({
                                         </span>
                                     </span>
                                     <span className="block text-sm text-muted-foreground">
-                                        {cardTypeLabel(t, card.type)} · {card.treasuryAccount.name}
+                                        {cardTypeLabel(t, card.type)}
+                                        {card.treasuryAccount?.name &&
+                                            ` · ${card.treasuryAccount.name}`}
                                     </span>
                                 </span>
                                 <CardStatusBadge status={card.status} />
-                                <ChevronRight
-                                    size={18}
-                                    aria-hidden="true"
-                                    className="shrink-0 text-muted-foreground @max-xs:hidden"
-                                />
-                            </Link>
-                        </li>
-                    ))}
+                                {canOpen && (
+                                    <ChevronRight
+                                        size={18}
+                                        aria-hidden="true"
+                                        className="shrink-0 text-muted-foreground @max-xs:hidden"
+                                    />
+                                )}
+                            </>
+                        );
+                        const rowClass =
+                            "flex items-center gap-3 py-5 focus-visible:outline-ring @max-xs:gap-2";
+                        return (
+                            <li key={card.id}>
+                                {canOpen ? (
+                                    <Link
+                                        to={`${cardsDirectory(accountId)}/${card.id}`}
+                                        state={cardState}
+                                        className={`group ${rowClass}`}
+                                    >
+                                        {content}
+                                    </Link>
+                                ) : (
+                                    <div className={rowClass}>{content}</div>
+                                )}
+                            </li>
+                        );
+                    })}
                 </ul>
             ) : (
                 <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-5 py-10 text-center">
@@ -110,7 +119,7 @@ export function RecentCards({
                         className="text-brand-leaf"
                         aria-hidden="true"
                     />
-                    <p className="text-sm text-muted-foreground">{t("cardholders.noCards")}</p>
+                    <p className="text-sm text-muted-foreground">{empty}</p>
                 </div>
             )}
         </section>

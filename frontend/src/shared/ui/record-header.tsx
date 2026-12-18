@@ -104,6 +104,26 @@ function RecordActionMenu({ actions }: { actions: RecordAction[] }) {
     );
 }
 
+export function RecordAvatar({
+    user,
+}: {
+    user: { firstName: string; lastName: string; email: string };
+}) {
+    const { locale } = useI18n();
+    const initials =
+        [user.firstName, user.lastName].map((part) => part?.trim()[0]).join("") ||
+        user.email[0] ||
+        "?";
+    return (
+        <span
+            aria-hidden="true"
+            className="grid size-12 shrink-0 self-start place-items-center rounded-full bg-brand-leaf/10 font-display text-lg font-bold text-brand-leaf sm:size-14 sm:text-xl"
+        >
+            {initials.toLocaleUpperCase(locale)}
+        </span>
+    );
+}
+
 export function RecordHeader({
     title,
     avatar,

@@ -1,46 +1,12 @@
-import { ChevronRight, Copy, Leaf, Mail, MapPin, UserRound } from "lucide-react";
-import { Link } from "react-router-dom";
+import { ChevronRight, Leaf, Mail, MapPin, UserRound } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
 import { useAccountPermissions } from "@/features/accounts";
 import { useI18n } from "@/shared/i18n/useI18n";
-import { useNotify } from "@/shared/lib/notifications";
+import { RecordCopyButton } from "@/features/records/RecordCopyButton";
 import { cardholderName } from "./cardholderLabels";
 import type { Cardholder } from "./cardholdersApi";
-import { RecentCards } from "./RecentCards";
-
-function CopyButton({ value, address = false }: { value: string; address?: boolean }) {
-    const { t } = useI18n();
-    const notify = useNotify();
-    const label = t(address ? "cardholders.copyAddress" : "cardholders.copyEmail");
-
-    async function copy() {
-        try {
-            await navigator.clipboard.writeText(value);
-            notify({
-                tone: "success",
-                message: t(address ? "cardholders.addressCopied" : "cardholders.emailCopied"),
-            });
-        } catch {
-            notify({ tone: "error", message: t("cardholders.copyFailed") });
-        }
-    }
-
-    return (
-        <button
-            type="button"
-            onClick={copy}
-            aria-label={label}
-            title={label}
-            className={
-                address
-                    ? "-ml-2 inline-flex min-h-9 cursor-pointer items-center gap-2 self-start rounded-md px-2 text-sm font-medium hover:bg-white/10 focus-visible:outline-white"
-                    : "grid size-9 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-ring"
-            }
-        >
-            <Copy size={16} aria-hidden="true" />
-            {address && label}
-        </button>
-    );
-}
+import { RecentCards } from "@/features/cards/RecentCards";
+import { recentCardsQuery, useAccountCardsQuery } from "@/features/cards/cardsApi";
 
 function BillingAddress({ cardholder }: { cardholder: Cardholder }) {
     const { t, locale } = useI18n();
@@ -92,7 +58,7 @@ function BillingAddress({ cardholder }: { cardholder: Cardholder }) {
                       ))
                     : "—"}
             </div>
-            {lines.length > 0 && <CopyButton address value={lines.join("\n")} />}
+            {lines.length > 0 && <RecordCopyButton kind="address" value={lines.join("\n")} />}
         </section>
     );
 }
@@ -132,7 +98,7 @@ function ContactDetails({
                     <p className="text-sm text-muted-foreground">{t("common.email")}</p>
                     <p className="font-semibold @max-xs:text-sm">{user.email}</p>
                 </div>
-                <CopyButton value={user.email} />
+                <RecordCopyButton kind="email" value={user.email} />
             </div>
             {member && (
                 <div className="relative flex items-center gap-3 border-t py-4">
@@ -167,6 +133,37 @@ function ContactDetails({
     );
 }
 
+function IssuedCards({
+    accountId,
+    cardholderId,
+    walletId,
+}: {
+    accountId: string;
+    cardholderId: string;
+    walletId?: string;
+}) {
+    const { t } = useI18n();
+    const { state, search } = useLocation();
+    const result = useAccountCardsQuery(
+        { accountId, params: { ...recentCardsQuery, cardholderId, walletId } },
+        { refetchOnMountOrArgChange: true },
+    );
+    return (
+        <RecentCards
+            accountId={accountId}
+            title={t("cardholders.recentCards")}
+            empty={t("cardholders.noCards")}
+            allCards={{
+                pathname: "cards",
+                search: walletId ? `?${new URLSearchParams({ walletId })}` : "",
+            }}
+            cardState={{ cardholderReturn: { fromOverview: true, search, state } }}
+            canOpen
+            result={result}
+        />
+    );
+}
+
 export function CardholderOverview({
     accountId,
     cardholder,
@@ -193,7 +190,7 @@ export function CardholderOverview({
                 {canViewCards && contact}
             </div>
             {canViewCards ? (
-                <RecentCards
+                <IssuedCards
                     accountId={accountId}
                     cardholderId={cardholder.id}
                     walletId={walletId}

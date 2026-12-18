@@ -418,6 +418,7 @@ export const en = {
     "team.confirm.name": "Save name",
     "team.confirm.role": "Save role",
     "team.confirm.remove": "Remove member",
+    "team.assignedCards": "Assigned cards",
     "team.records": "Member records",
     "team.records.cards": "Cards",
     "team.records.transactions": "Transactions",

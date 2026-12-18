@@ -1,3 +1,4 @@
+import type { Account } from "@/features/accounts";
 import type { Card } from "@/features/cards/cardsApi";
 import { baseApi } from "@/shared/api/baseApi";
 import type { ListPage, ListQuery } from "@/shared/lib/useServerList";
@@ -6,8 +7,14 @@ export type MemberRole = "OWNER" | "ADMIN" | "MEMBER";
 export type AssignableRole = Exclude<MemberRole, "OWNER">;
 export interface Member {
     id: string;
-    account: { id: string; owner: { id: string } };
-    user: { id: string; email: string; firstName: string; lastName: string };
+    account: Account;
+    user: {
+        id: string;
+        email: string;
+        firstName: string;
+        lastName: string;
+        publicId: string | null;
+    };
     role: MemberRole;
     displayName: string | null;
     effectiveDisplayName: string;

@@ -392,7 +392,9 @@ export function ServerList<Row extends { id: string }>({
                             )}
                         >
                             <label className="flex items-center gap-2 whitespace-nowrap">
-                                {t("list.pageSize")}
+                                <span className={stackedOrder ? "@max-xs/list:sr-only" : undefined}>
+                                    {t("list.pageSize")}
+                                </span>
                                 <select
                                     value={query.pageSize}
                                     onChange={(event) => change({ pageSize: event.target.value })}

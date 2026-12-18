@@ -2,6 +2,13 @@ import type { Authorization, Dispute, Transaction } from "@/features/members/mem
 import { baseApi } from "@/shared/api/baseApi";
 import type { ListPage, ListQuery } from "@/shared/lib/useServerList";
 
+export const recentCardsQuery = {
+    page: 1,
+    pageSize: 3,
+    sortBy: "createdAt",
+    sortDirection: "desc",
+} as const;
+
 export const cardStatuses = ["active", "inactive", "canceled"] as const;
 export const replacementReasons = ["damaged", "expired", "lost", "stolen"] as const;
 export const spendingIntervals = [

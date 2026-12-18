@@ -12,8 +12,14 @@ const appPath = "/app/accounts/acme";
 const teamGrant = ["account.members.manage"];
 const member = {
     id: "m-1",
-    user: { id: "person", firstName: "Jane", lastName: "Doe", email: "jane@example.com" },
-    account: { id: "acme", owner: { id: "owner" } },
+    user: {
+        id: "person",
+        firstName: "Jane",
+        lastName: "Doe",
+        email: "jane@example.com",
+        publicId: "jane-doe-23",
+    },
+    account: { id: "acme", firstName: "Acme", owner: { id: "owner" } },
     role: "MEMBER",
     displayName: "Jane at Acme",
     effectiveDisplayName: "Jane at Acme",
@@ -241,6 +247,63 @@ describe("account Team", () => {
         }
     }
 
+    it("shows a member profile and returns from an assigned card to the overview", async () => {
+        const user = userEvent.setup();
+        const queries: URLSearchParams[] = [];
+        mount(appPath + "/members?role=MEMBER", recordGrants, (request, url) => {
+            if (url.pathname === memberPath + "/cards") queries.push(url.searchParams);
+            return recordResponse(request, url);
+        });
+        await user.click(await screen.findByRole("link", { name: member.effectiveDisplayName }));
+        const tabs = within(await screen.findByRole("navigation", { name: "Member records" }));
+        expect(tabs.getByRole("link", { name: "Overview" })).toHaveAttribute(
+            "aria-current",
+            "page",
+        );
+        expect(screen.getByText("JD")).toBeVisible();
+        expect(screen.getByText("Jane Doe")).toBeVisible();
+        expect(screen.getByRole("link", { name: member.user.email })).toHaveAttribute(
+            "href",
+            "mailto:jane@example.com",
+        );
+        await user.click(screen.getByRole("button", { name: "Copy email address" }));
+        expect(await navigator.clipboard.readText()).toBe(member.user.email);
+        await user.click(screen.getByRole("button", { name: "Copy public ID" }));
+        expect(await navigator.clipboard.readText()).toBe(member.user.publicId);
+        const preview = await screen.findByRole("link", { name: /Card ending in 4242/ });
+        expect(queries[0].get("pageSize")).toBe("3");
+        expect(queries[0].get("sortBy")).toBe("createdAt");
+        expect(queries[0].get("sortDirection")).toBe("desc");
+        await user.click(preview);
+        await user.click(await screen.findByRole("link", { name: "Back to member" }));
+        await screen.findByRole("heading", { name: "Assigned cards" });
+        await user.click(screen.getByRole("link", { name: "Show all cards" }));
+        await screen.findByRole("table", { name: "Cards" });
+        expect(screen.getByRole("link", { name: "Back to members" })).toHaveAttribute(
+            "href",
+            appPath + "/members?role=MEMBER",
+        );
+        await waitFor(() => expect(queries.at(-1)?.get("pageSize")).toBe("20"));
+    });
+
+    it("keeps card previews read-only with Team access and protects owner actions", async () => {
+        mount("/app" + memberPath, [...teamGrant, "account.members.roles.edit"], (request, url) =>
+            url.pathname === memberPath
+                ? json({
+                      ...member,
+                      role: "OWNER",
+                      user: { ...member.user, id: "owner", publicId: null },
+                  })
+                : recordResponse(request, url),
+        );
+        await screen.findByText("•••• 4242");
+        expect(screen.queryByRole("link", { name: /Card ending in/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Change role" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Actions" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Copy public ID" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Edit display name" })).toBeVisible();
+    });
+
     it.each([
         ["Cards", "Card ending in 4242", "/cards/c1", "Card ending in 4242"],
         ["Cards", "Jane Doe", "/cardholders/h1", "Jane Doe"],
@@ -289,14 +352,18 @@ describe("account Team", () => {
             const table = within(await screen.findByRole("table"));
             await table.findByRole("cell", {
                 name:
-                    tab === "cards" ? "•••• 4242" : tab === "disputes" ? "Fraudulent" : "Bookshop",
+                    tab === "cards"
+                        ? /•••• 4242$/
+                        : tab === "disputes"
+                          ? /Fraudulent$/
+                          : /Bookshop$/,
             });
             expect(table.queryByRole("link")).not.toBeInTheDocument();
         },
     );
 
     it("keeps deleted cardholders and wallets as text", async () => {
-        mount("/app" + memberPath, recordGrants, (request, url) =>
+        mount("/app" + memberPath + "/cards", recordGrants, (request, url) =>
             url.pathname === memberPath + "/cards"
                 ? page([{ ...card, cardholderDeleted: true, walletDeleted: true }])
                 : recordResponse(request, url),
@@ -473,7 +540,8 @@ describe("account Team", () => {
             }
             if (url.pathname === "/accounts/acme/members") return page([]);
         });
-        await user.click(await screen.findByRole("button", { name: "Remove member" }));
+        await user.click(await screen.findByRole("button", { name: "Actions" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Remove member" }));
         const dialog = screen.getByRole("alertdialog", { name: "Remove member" });
         await user.click(within(dialog).getByRole("button", { name: "Remove member" }));
         await screen.findByRole("heading", { name: "Members" });
@@ -492,7 +560,8 @@ describe("account Team", () => {
             if (url.pathname === memberPath + "/remove")
                 return json({ code: "CARD_REPLACEMENT_PENDING" }, 409);
         });
-        await user.click(await screen.findByRole("button", { name: "Remove member" }));
+        await user.click(await screen.findByRole("button", { name: "Actions" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Remove member" }));
         const dialog = screen.getByRole("alertdialog");
         expect(dialog).toHaveTextContent("Their cards in this account will be canceled.");
         await user.click(within(dialog).getByRole("button", { name: "Remove member" }));
