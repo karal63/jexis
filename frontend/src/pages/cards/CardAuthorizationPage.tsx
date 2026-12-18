@@ -1,42 +1,72 @@
-import { ArrowLeft } from "lucide-react";
+import {
+    ArrowLeft,
+    CircleCheck,
+    CircleMinus,
+    CircleX,
+    Clock3,
+    CreditCard,
+    Store,
+    Undo2,
+} from "lucide-react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
+import { AuthorizationActivity } from "@/features/cards/AuthorizationActivity";
+import { PaymentRecord } from "@/features/records/PaymentRecord";
+import { PaymentBadge, PaymentReceipt } from "@/features/records/PaymentReceipt";
 import { useCardAuthorizationQuery, type CardAuthorization } from "@/features/cards/cardsApi";
 import { useRecordFormat } from "@/features/records/recordFormat";
 import { useMemberReturn } from "@/features/members/useMemberReturn";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
-import { RecordFields } from "@/shared/ui/record-fields";
-import { RecordHeader } from "@/shared/ui/record-header";
 
-function AuthorizationDetails({ row }: { row: CardAuthorization }) {
-    const { t, amount, date, value } = useRecordFormat();
+function AuthorizationReceipt({ row }: { row: CardAuthorization }) {
+    const { t, amount, value } = useRecordFormat();
+    const merchant = row.merchantName?.trim();
+    const title = t("team.value.card_authorization");
+    const { approved, status } = row;
+    const reversed = status === "REVERSED";
+    const showStatus = approved == null || reversed;
+
     return (
-        <>
-            <RecordHeader title={t("team.value.card_authorization")} actions={[]} />
-            <RecordFields
-                fields={{
-                    [t("team.merchant")]: row.merchantName,
-                    [t("team.amount")]: amount(row),
-                    [t("team.status")]: value(row.status),
-                    [t("team.approval")]: row.approved == null ? null : value(String(row.approved)),
-                    [t("team.createdAt")]: date(row.createdAt),
-                    [t("team.last4")]: `•••• ${row.cardId.last4}`,
-                    [t("team.wallet")]: row.walletId.name,
-                    [t("team.category")]: row.merchantCategory,
-                    [t("team.city")]: row.merchantCity,
-                    [t("team.country")]: row.merchantCountry,
-                    [t("cards.reference")]: <span className="font-mono">{row.id}</span>,
-                }}
-            />
-        </>
+        <PaymentReceipt
+            kind="authorizations"
+            row={row}
+            summary={
+                <div className="flex items-center gap-2 text-sm font-medium">
+                    <CreditCard className="shrink-0" size={16} aria-hidden="true" />
+                    {merchant ? <h1>{title}</h1> : t("team.value.card")}
+                </div>
+            }
+            badge={
+                showStatus ? (
+                    <PaymentBadge
+                        icon={reversed ? Undo2 : status === "PENDING" ? Clock3 : CircleMinus}
+                        tone={status === "PENDING" ? "pending" : "neutral"}
+                    >
+                        {value(status)}
+                    </PaymentBadge>
+                ) : (
+                    <PaymentBadge
+                        icon={approved ? CircleCheck : CircleX}
+                        tone={approved ? "success" : "danger"}
+                    >
+                        {value(String(approved))}
+                    </PaymentBadge>
+                )
+            }
+            icon={merchant ? Store : CreditCard}
+            heading={merchant ? <h2>{merchant}</h2> : <h1>{title}</h1>}
+            total={amount(row, { signDisplay: "never" })}
+        >
+            <p className="mt-2 text-sm text-muted-foreground">{t("authorizations.requested")}</p>
+        </PaymentReceipt>
     );
 }
 
 export default function CardAuthorizationPage({ personal = false }: { personal?: boolean }) {
     const memberReturn = useMemberReturn();
-    const { accountId, cardId, authorizationId = "" } = useParams();
+    const { accountId = "", cardId, authorizationId = "" } = useParams();
     const userId = useAppSelector((state) => state.session.user?.id);
     const { t } = useI18n();
     const { state } = useLocation();
@@ -58,7 +88,7 @@ export default function CardAuthorizationPage({ personal = false }: { personal?:
             (personal && row.cardId.user.id !== userId));
 
     return (
-        <section className="space-y-5">
+        <section className="@container mx-auto max-w-5xl space-y-6">
             <Link
                 relative="path"
                 to={
@@ -88,7 +118,25 @@ export default function CardAuthorizationPage({ personal = false }: { personal?:
                     </Button>
                 </div>
             ) : row ? (
-                <AuthorizationDetails row={row} />
+                <PaymentRecord
+                    key={row.id}
+                    accountId={accountId}
+                    payment={{
+                        wallet: {
+                            id: row.walletId.id,
+                            name: row.walletId.name,
+                            deleted: row.walletDeleted,
+                        },
+                        card: {
+                            id: row.cardId.id,
+                            last4: row.cardId.last4,
+                            deleted: row.cardDeleted,
+                        },
+                    }}
+                    receipt={<AuthorizationReceipt row={row} />}
+                >
+                    <AuthorizationActivity accountId={accountId} row={row} personal={personal} />
+                </PaymentRecord>
             ) : (
                 <p role="status" className="text-sm text-muted-foreground">
                     {t("route.loading")}

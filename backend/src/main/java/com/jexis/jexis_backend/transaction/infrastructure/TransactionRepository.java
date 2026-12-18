@@ -19,6 +19,15 @@ import java.util.Set;
 import java.util.UUID;
 
 public interface TransactionRepository extends JpaRepository<Transaction, UUID> {
+    @Query("""
+            SELECT t.id FROM Transaction t
+            WHERE t.authorization.id = :authorizationId AND t.wallet.id = :walletId AND t.card.id = :cardId
+              AND t.type = CARD_TRANSACTION AND t.status = COMPLETED AND t.direction = DEBIT
+            ORDER BY t.createdAt, t.id
+            """)
+    List<UUID> findCaptureIds(@Param("authorizationId") UUID authorizationId,
+                              @Param("walletId") UUID walletId, @Param("cardId") UUID cardId);
+
     interface DailyCardPurchases {
         LocalDate getDay();
         BigDecimal getAmount();

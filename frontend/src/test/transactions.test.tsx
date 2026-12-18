@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import App from "@/app/App";
 import { createAppStore } from "@/app/store";
 import { sessionReceived } from "@/features/auth/model/sessionSlice";
+import type { CardAuthorization } from "@/features/cards/cardsApi";
 import type {
     AccountTransaction,
     TransactionDispute,
@@ -43,6 +44,7 @@ function mount(
     permissions = ["account.wallets.view", "account.cards.manage", "account.cardholders.manage"],
     options: {
         pendingAuthorization?: boolean;
+        authorization?: Partial<CardAuthorization>;
         dispute?: TransactionDispute;
         transaction?: Partial<AccountTransaction>;
     } = {},
@@ -100,12 +102,17 @@ function mount(
                 id: other ? "other" : "authorization-1",
                 merchantName: "Bookshop",
                 cardId: { id: "card-2", last4: "6789", user: { id: other ? "member" : "admin" } },
-                walletId: { name: "Operations", account: { id: "acme" } },
+                walletId: { id: "wallet-1", name: "Operations", account: { id: "acme" } },
                 amount: 2500,
                 currency: "usd",
-                status: "CLOSED",
-                approved: false,
+                status: options.pendingAuthorization ? "PENDING" : "CLOSED",
+                approved: !!options.pendingAuthorization,
+                canFreezeCard: !!options.pendingAuthorization && !cardFrozen,
+                cardDeleted: false,
+                walletDeleted: false,
+                transactionIds: [],
                 createdAt: row.createdAt,
+                ...options.authorization,
             });
         }
         if (url.pathname === myAuthorizations || url.pathname === accountAuthorizations) {
@@ -362,6 +369,122 @@ describe("my transactions", () => {
         await user.click(tabs.getByRole("link", { name: "Transactions" }));
         expect(await screen.findByRole("table", { name: "My transactions" })).toBeVisible();
         expect(screen.queryByRole("table", { name: "Authorizations" })).not.toBeInTheDocument();
+    });
+});
+
+describe("authorization details", () => {
+    const personalPath = `/app${myAuthorizations}/authorization-1`;
+    const accountPath = `/app${accountAuthorizations}/authorization-1`;
+
+    it("shows a signless request and refreshes the eligible card after freezing", async () => {
+        const user = userEvent.setup();
+        const { freezes } = mount(personalPath, [], {
+            pendingAuthorization: true,
+            authorization: { amount: "-2500" },
+        });
+        const receipt = within(await screen.findByRole("article"));
+        expect(receipt.getByText("$25.00")).toBeVisible();
+        expect(receipt.getByText("Amount requested")).toBeVisible();
+        expect(receipt.getByText("Approved")).toBeVisible();
+        expect(screen.getByText("Awaiting capture")).toBeVisible();
+        expect(screen.getByText("•••• 6789").closest("a")).toBeNull();
+        await user.click(receipt.getByRole("button", { name: "Copy authorization ID" }));
+        expect(await navigator.clipboard.readText()).toBe("authorization-1");
+        await user.click(screen.getByRole("button", { name: "Freeze card" }));
+        expect(freezes).toEqual([]);
+        const dialog = within(screen.getByRole("dialog"));
+        expect(dialog.getByText(/ending in 6789/)).toBeVisible();
+        await user.click(dialog.getByRole("button", { name: "Freeze card" }));
+        expect(await screen.findByText("Card frozen")).toBeVisible();
+        await waitFor(() =>
+            expect(screen.queryByRole("button", { name: "Freeze card" })).toBeNull(),
+        );
+        expect(freezes).toEqual([`${account}/authorizations/authorization-1/freeze-card`]);
+    });
+
+    it("shows a decline reason separately from the closed state", async () => {
+        mount(
+            accountPath,
+            ["account.authorizations.view", "account.wallets.view", "account.cards.manage"],
+            {
+                authorization: { declineReason: "verification_failed" },
+            },
+        );
+        expect(await screen.findByText("Declined")).toBeVisible();
+        expect(screen.getByText("Verification failed")).toBeVisible();
+        expect(screen.getByText("Authorization closed")).toBeVisible();
+        expect(screen.getByRole("link", { name: /6789/ })).toHaveAttribute(
+            "href",
+            "/app/accounts/acme/cards/card-2",
+        );
+        expect(screen.getByRole("link", { name: /Operations/ })).toHaveAttribute(
+            "href",
+            "/app/accounts/acme/wallets/wallet-1",
+        );
+        expect(screen.queryByText("Freeze card")).toBeNull();
+        expect(screen.queryByText("View transaction")).toBeNull();
+    });
+
+    it("shows a reversal without assuming that it became a charge", async () => {
+        mount(personalPath, [], { authorization: { approved: true, status: "REVERSED" } });
+        expect(await screen.findByText("Reversed")).toBeVisible();
+        expect(screen.getByText("Payment approved")).toBeVisible();
+        expect(screen.getByText("Authorization reversed")).toBeVisible();
+        expect(screen.queryByText("View transaction")).toBeNull();
+        expect(screen.queryByText("Awaiting capture")).toBeNull();
+    });
+
+    it("does not infer an approval decision when it is missing", async () => {
+        mount(personalPath, [], { authorization: { approved: null, status: "PENDING" } });
+        expect(within(await screen.findByRole("article")).getByText("Pending")).toBeVisible();
+        expect(screen.queryByText("Payment declined")).toBeNull();
+        expect(screen.queryByText("Payment approved")).toBeNull();
+        expect(screen.queryByText("Awaiting capture")).toBeNull();
+    });
+
+    it("links every capture and respects wallet and freeze permissions", async () => {
+        mount(accountPath, ["account.authorizations.view", "account.wallets.view"], {
+            authorization: {
+                approved: true,
+                status: "PENDING",
+                transactionIds: ["first", "second"],
+                canFreezeCard: false,
+            },
+        });
+        expect(await screen.findByRole("link", { name: "View transaction 1" })).toHaveAttribute(
+            "href",
+            `${directory}/first`,
+        );
+        expect(screen.getByRole("link", { name: "View transaction 2" })).toHaveAttribute(
+            "href",
+            `${directory}/second`,
+        );
+        expect(screen.queryByText("Awaiting capture")).toBeNull();
+        expect(screen.queryByText("Freeze card")).toBeNull();
+    });
+
+    it("hides account transaction links without wallet access", async () => {
+        mount(accountPath, ["account.authorizations.view"], {
+            authorization: { approved: true, transactionIds: [row.id] },
+        });
+        await screen.findByText("Authorization closed");
+        expect(screen.queryByText("View transaction")).toBeNull();
+    });
+
+    it("returns from a personal capture through the authorization to the filtered list", async () => {
+        const user = userEvent.setup();
+        mount(`/app${myAuthorizations}?status=CLOSED`, [], {
+            authorization: { approved: true, transactionIds: [row.id] },
+        });
+        const table = within(await screen.findByRole("table", { name: "Authorizations" }));
+        await user.click(await table.findByRole("link", { name: "Bookshop" }));
+        const link = await screen.findByRole("link", { name: "View transaction" });
+        expect(link).toHaveAttribute("href", `/app${myTransactions}/${row.id}`);
+        await user.click(link);
+        await user.click(await screen.findByRole("link", { name: "Back to authorization" }));
+        expect(await screen.findByRole("heading", { name: "Bookshop" })).toBeVisible();
+        await user.click(screen.getByRole("link", { name: "Back to authorizations" }));
+        expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue("CLOSED");
     });
 });
 

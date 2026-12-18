@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.authorization.presentation;
 
+import com.jexis.jexis_backend.auth.application.dto.AuthUser;
+import com.jexis.jexis_backend.authorization.application.dto.AuthorizationDetailsResponseDto;
 import com.jexis.jexis_backend.authorization.application.dto.AuthorizationPageResponseDto;
 import com.jexis.jexis_backend.authorization.application.dto.AuthorizationPageAdminResponseDto;
 import com.jexis.jexis_backend.authorization.application.dto.AuthorizationResponseDto;
@@ -12,6 +14,7 @@ import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -76,9 +79,9 @@ public class AuthorizationController {
      */
     @GetMapping("/authorizations/{id}")
     @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles()) or @authorizationAuthorization.canView(authentication.principal.id(), #id)")
-    public AuthorizationResponseDto getAuthorization(@PathVariable UUID id) {
-        Authorization authorization = getAuthorizationUseCase.execute(id);
-        return dtoHelper.toAuthorizationDto(authorization);
+    public AuthorizationDetailsResponseDto getAuthorization(@PathVariable UUID id,
+                                                            @AuthenticationPrincipal AuthUser user) {
+        return getAuthorizationUseCase.details(id, user.id());
     }
 
     /**
