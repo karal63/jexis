@@ -1,3 +1,14 @@
+import {
+    Check,
+    CircleAlert,
+    Clock3,
+    FileText,
+    Mail,
+    Send,
+    ShieldAlert,
+    Wallet,
+    type LucideIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { minorUnitDigits } from "@/features/cards/cardLabels";
 import { useRecordFormat } from "@/features/records/recordFormat";
@@ -24,6 +35,7 @@ const errors = {
 } as const;
 
 type Milestone = {
+    icon: LucideIcon;
     label: string;
     at?: string | null;
     detail?: string;
@@ -36,13 +48,14 @@ function DisputeTimeline({ dispute }: { dispute: TransactionDispute }) {
     const milestones: Milestone[] = [];
 
     if (reportedAt) {
-        milestones.push({ label: t("disputes.reportReceived"), at: reportedAt });
+        milestones.push({ icon: FileText, label: t("disputes.reportReceived"), at: reportedAt });
     } else if (openedAt) {
-        milestones.push({ label: t("disputes.opened"), at: openedAt });
+        milestones.push({ icon: FileText, label: t("disputes.opened"), at: openedAt });
     }
 
     if (status === "UNDER_REVIEW" || status === "WON" || status === "LOST") {
         milestones.push({
+            icon: Send,
             label: t("disputes.submittedToStripe"),
             detail: status === "UNDER_REVIEW" ? value(status) : undefined,
         });
@@ -50,7 +63,17 @@ function DisputeTimeline({ dispute }: { dispute: TransactionDispute }) {
 
     if (status !== "UNDER_REVIEW") {
         const errorKey = dispute.errorCode && errors[dispute.errorCode as keyof typeof errors];
+        const needsAttention =
+            errorKey ||
+            [
+                "LOST",
+                "EXPIRED",
+                "SUBMISSION_FAILED",
+                "NEEDS_RESPONSE",
+                "WARNING_NEEDS_RESPONSE",
+            ].includes(status);
         milestones.push({
+            icon: status === "WON" ? Check : needsAttention ? CircleAlert : Clock3,
             label:
                 status === "WON"
                     ? t("disputes.won")
@@ -61,20 +84,16 @@ function DisputeTimeline({ dispute }: { dispute: TransactionDispute }) {
                         : value(status),
             at: resolvedAt,
             detail: errorKey ? t(errorKey) : undefined,
-            tone:
-                status === "WON"
-                    ? "success"
-                    : errorKey || status === "LOST"
-                      ? "attention"
-                      : undefined,
+            tone: status === "WON" ? "success" : needsAttention ? "attention" : undefined,
         });
     }
 
     if (fundsStatus) {
         const funds: Milestone = {
+            icon: Wallet,
             label: value(fundsStatus),
             at: fundsChangedAt,
-            tone: fundsStatus === "REINSTATED" ? "success" : undefined,
+            tone: fundsStatus === "REINSTATED" ? "success" : "attention",
         };
         // A provisional credit can arrive before Stripe closes the dispute.
         if (fundsChangedAt && resolvedAt && Date.parse(fundsChangedAt) < Date.parse(resolvedAt)) {
@@ -86,75 +105,105 @@ function DisputeTimeline({ dispute }: { dispute: TransactionDispute }) {
 
     return (
         <ol aria-label={t("disputes.timeline")} aria-live="polite">
-            {milestones.map(({ label, at, detail, tone }, index) => {
-                const latest = index === milestones.length - 1;
-                return (
-                    <li
-                        key={label}
-                        className="relative grid grid-cols-[0.75rem_minmax(0,1fr)] gap-3 pb-5 before:absolute before:top-2.5 before:-bottom-2.5 before:left-[5.5px] before:w-px before:bg-border last:pb-0 last:before:hidden"
+            {milestones.map(({ icon: Icon, label, at, detail, tone }) => (
+                <li
+                    key={label}
+                    className="relative grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-3 pb-5 before:absolute before:top-8 before:bottom-0 before:left-4 before:w-px before:bg-border last:pb-0 last:before:hidden"
+                >
+                    <span
+                        aria-hidden="true"
+                        className={cn(
+                            "grid size-8 place-items-center rounded-full bg-accent text-muted-foreground",
+                            tone === "success" && "bg-brand-leaf/10 text-brand-leaf",
+                            tone === "attention" && "bg-danger-bg text-danger",
+                        )}
                     >
-                        <span
-                            aria-hidden="true"
-                            className={cn(
-                                "relative mt-1 size-3 rounded-full border-2 border-card",
-                                tone === "success" || latest
-                                    ? "bg-brand-leaf"
-                                    : "bg-muted-foreground",
-                                tone === "attention" && "bg-danger",
-                                latest && "ring-3 ring-foreground/10",
-                            )}
-                        />
-                        <div className="min-w-0 space-y-0.5">
-                            <p className="text-sm leading-5 font-medium">{label}</p>
-                            {at && (
-                                <time dateTime={at} className="block text-xs text-muted-foreground">
-                                    {date(at)}
-                                </time>
-                            )}
-                            {detail && <p className="text-sm text-muted-foreground">{detail}</p>}
-                        </div>
-                    </li>
-                );
-            })}
+                        <Icon size={16} />
+                    </span>
+                    <div className="min-w-0 space-y-0.5 self-center">
+                        <p className="text-sm leading-5 font-medium">{label}</p>
+                        {at && (
+                            <time dateTime={at} className="block text-xs text-muted-foreground">
+                                {date(at)}
+                            </time>
+                        )}
+                        {detail && <p className="text-sm text-muted-foreground">{detail}</p>}
+                    </div>
+                </li>
+            ))}
         </ol>
     );
 }
 
-export function TransactionDisputeStatus({ row }: { row: AccountTransaction }) {
+export function TransactionDisputeStatus({
+    accountId,
+    row,
+}: {
+    accountId: string;
+    row: AccountTransaction;
+}) {
     const { t, amount } = useRecordFormat();
+    const [reporting, setReporting] = useState(false);
     const dispute = row.dispute;
     const purchase = row.card && row.type === "CARD_TRANSACTION" && row.direction === "DEBIT";
     if (!dispute && !purchase) return null;
+    const canReport =
+        purchase &&
+        row.status === "COMPLETED" &&
+        (!dispute ||
+            (dispute.reason === "fraudulent" &&
+                ["NEEDS_RESPONSE", "WARNING_NEEDS_RESPONSE", "SUBMISSION_FAILED"].includes(
+                    dispute.status,
+                )));
+    const heading = t(dispute ? "disputes.heading" : "disputes.help");
+
     return (
-        <section
-            className="space-y-5 rounded-lg border bg-card p-5"
-            aria-label={t("disputes.heading")}
-        >
-            <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-                <h2 className="font-semibold">{t("disputes.heading")}</h2>
-                {dispute && (
-                    <div className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="text-xs text-muted-foreground">
+        <section className="space-y-5 pt-6" aria-label={heading}>
+            <h2 className="font-display text-lg font-bold tracking-tight">{heading}</h2>
+            {dispute && (
+                <>
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <span className="text-sm text-muted-foreground">
                             {t("disputes.disputedAmount")}
                         </span>
-                        <span className="font-semibold tabular-nums">{amount(dispute)}</span>
+                        <span className="font-semibold wrap-anywhere tabular-nums">
+                            {amount(dispute)}
+                        </span>
                     </div>
-                )}
-            </header>
-            {dispute && <DisputeTimeline dispute={dispute} />}
+                    <DisputeTimeline dispute={dispute} />
+                </>
+            )}
+            {canReport && (
+                <Button
+                    variant="secondary"
+                    className="w-full cursor-pointer bg-card px-3 py-2"
+                    onClick={() => setReporting(true)}
+                >
+                    <ShieldAlert className="shrink-0" size={17} aria-hidden="true" />
+                    {t("disputes.report")}
+                </Button>
+            )}
             {purchase && (
                 <a
-                    className="inline-block text-sm font-medium text-brand-leaf underline underline-offset-2"
+                    className="flex items-center gap-2 text-sm font-medium text-brand-leaf underline-offset-4 hover:underline"
                     href="mailto:hello@jexis.com"
                 >
+                    <Mail className="shrink-0" size={16} aria-hidden="true" />
                     {t("disputes.contact")}
                 </a>
+            )}
+            {reporting && (
+                <ReportUnauthorizedDialog
+                    accountId={accountId}
+                    row={row}
+                    onClose={() => setReporting(false)}
+                />
             )}
         </section>
     );
 }
 
-export function ReportUnauthorizedDialog({
+function ReportUnauthorizedDialog({
     accountId,
     row,
     onClose,

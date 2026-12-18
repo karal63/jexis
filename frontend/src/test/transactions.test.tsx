@@ -41,7 +41,11 @@ const row: AccountTransaction = {
 function mount(
     path: string,
     permissions = ["account.wallets.view", "account.cards.manage", "account.cardholders.manage"],
-    options: { pendingAuthorization?: boolean; dispute?: TransactionDispute } = {},
+    options: {
+        pendingAuthorization?: boolean;
+        dispute?: TransactionDispute;
+        transaction?: Partial<AccountTransaction>;
+    } = {},
 ) {
     const listRequests: URL[] = [];
     const personalRequests: URL[] = [];
@@ -136,7 +140,7 @@ function mount(
             url.pathname === `${transactions}/${row.id}` ||
             url.pathname === `${myTransactions}/${row.id}`
         ) {
-            return Response.json({ ...row, dispute });
+            return Response.json({ ...row, ...options.transaction, dispute });
         }
         if (url.pathname === `${transactions}/${row.id}/dispute/quote`) {
             return Response.json({ amount: "2500", currency: "usd" });
@@ -362,6 +366,83 @@ describe("my transactions", () => {
 });
 
 describe("account transactions", () => {
+    it("shows a purchase receipt, links accessible records and copies the full ID", async () => {
+        const user = userEvent.setup();
+        mount(`${directory}/${row.id}`, undefined, {
+            transaction: {
+                merchantCategory: "office_supplies",
+                merchantCity: "Tokyo",
+                card: { ...row.card!, deleted: false },
+            },
+        });
+        const receipt = within(await screen.findByRole("article"));
+        expect(receipt.getByRole("heading", { name: "Acme Supplies" })).toBeVisible();
+        expect(receipt.getByText("office supplies")).toBeVisible();
+        expect(receipt.getByText("Tokyo, JP")).toBeVisible();
+        expect(receipt.getByText("-$90,071,992,547,409.93")).toBeVisible();
+        expect(receipt.getByText("¥0")).toBeVisible();
+        expect(screen.getByRole("link", { name: /Operations/ })).toHaveAttribute(
+            "href",
+            `/app${account}/wallets/wallet-1`,
+        );
+        expect(screen.getByRole("link", { name: /4242/ })).toHaveAttribute(
+            "href",
+            `/app${account}/cards/card-1`,
+        );
+        expect(screen.queryByRole("list", { name: "Dispute timeline" })).not.toBeInTheDocument();
+        await user.click(receipt.getByRole("button", { name: "Copy transaction ID" }));
+        expect(await navigator.clipboard.readText()).toBe(row.id);
+        expect(await screen.findByText("Transaction ID copied")).toBeVisible();
+    });
+
+    it("shows the bank, transfer method and expected arrival without card actions", async () => {
+        mount(`${directory}/${row.id}`, undefined, {
+            transaction: {
+                type: "INBOUND_TRANSFER",
+                status: "PROCESSING",
+                direction: "CREDIT",
+                amount: "150000",
+                merchantName: null,
+                merchantCountry: null,
+                merchantAmount: null,
+                merchantCurrency: null,
+                card: null,
+                bankName: "Example Bank",
+                bankAccountLast4: "8522",
+                paymentMethod: "ACH",
+                expectedArrivalDate: "2026-01-05",
+            },
+        });
+        const receipt = within(await screen.findByRole("article"));
+        expect(receipt.getByRole("heading", { name: "Example Bank" })).toBeVisible();
+        expect(receipt.getByText("Processing")).toBeVisible();
+        expect(receipt.getByText("$1,500.00")).toBeVisible();
+        expect(receipt.getByText("Jan 5, 2026")).toHaveAttribute("datetime", "2026-01-05");
+        expect(screen.getByText("•••• 8522")).toBeVisible();
+        expect(screen.getByText("ACH")).toBeVisible();
+        expect(screen.queryByText("Original merchant amount")).not.toBeInTheDocument();
+        expect(screen.queryByText("Report unauthorized purchase")).not.toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: /Contact Jexis/ })).not.toBeInTheDocument();
+    });
+
+    it("keeps restricted relations as text and avoids repeating the same amount", async () => {
+        mount(`/app${myTransactions}/${row.id}`, [], {
+            transaction: {
+                card: { ...row.card!, deleted: false },
+                merchantAmount: row.amount,
+                merchantCurrency: "USD",
+            },
+        });
+        await screen.findByRole("article");
+        expect(screen.getByText("Operations").closest("a")).toBeNull();
+        expect(screen.getByText("•••• 4242").closest("a")).toBeNull();
+        expect(screen.queryByText("Original merchant amount")).not.toBeInTheDocument();
+        expect(screen.getByRole("link", { name: /Contact Jexis/ })).toHaveAttribute(
+            "href",
+            "mailto:hello@jexis.com",
+        );
+    });
+
     it("opens a transaction by name from the sidebar and returns to the list", async () => {
         const user = userEvent.setup();
         mount(`/app${account}`, ["account.wallets.view", "account.authorizations.view"]);
@@ -578,7 +659,7 @@ describe("account transactions", () => {
         await screen.findByRole("heading", { name: row.merchantName! });
         expect(screen.getByText("¥0")).toBeInTheDocument();
         expect(screen.getByText("•••• 4242")).toBeInTheDocument();
-        expect(screen.queryByRole("link", { name: "•••• 4242" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: /4242/ })).not.toBeInTheDocument();
 
         await user.click(screen.getByRole("link", { name: "Back to transactions" }));
         expect(await screen.findByRole("searchbox", { name: "Search" })).toHaveValue("supplies");

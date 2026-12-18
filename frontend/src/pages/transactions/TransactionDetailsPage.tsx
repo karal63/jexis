@@ -1,5 +1,5 @@
-import { ArrowLeft, ShieldAlert } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { ArrowLeft, ArrowLeftRight, ChevronRight, Landmark, Wallet } from "lucide-react";
+import { useEffect, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useAccountPermissions } from "@/features/accounts";
 import { cardsDirectory } from "@/features/cards/cardLabels";
@@ -7,110 +7,125 @@ import { useRecordFormat } from "@/features/records/recordFormat";
 import {
     myTransactionsDirectory,
     transactionsDirectory,
-    transactionTitle,
 } from "@/features/transactions/transactionLabels";
+import { TransactionReceipt } from "@/features/transactions/TransactionReceipt";
 import {
     useAccountTransactionQuery,
     type AccountTransaction,
 } from "@/features/transactions/transactionsApi";
-import {
-    ReportUnauthorizedDialog,
-    TransactionDisputeStatus,
-} from "@/features/transactions/TransactionDispute";
+import { TransactionDisputeStatus } from "@/features/transactions/TransactionDispute";
 import { useMemberReturn } from "@/features/members/useMemberReturn";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
-import { RecordFields } from "@/shared/ui/record-fields";
-import { RecordHeader } from "@/shared/ui/record-header";
 
-const relationLink = "font-medium text-brand-leaf underline-offset-4 hover:underline";
-
-function TransactionDetails({ accountId, row }: { accountId: string; row: AccountTransaction }) {
-    const { t, date, calendarDate, value, amount } = useRecordFormat();
-    const { can } = useAccountPermissions(accountId);
-    const { wallet, card } = row;
-    const [reporting, setReporting] = useState(false);
-    const canReport =
-        card &&
-        row.type === "CARD_TRANSACTION" &&
-        row.direction === "DEBIT" &&
-        row.status === "COMPLETED" &&
-        (!row.dispute ||
-            (row.dispute.reason === "fraudulent" &&
-                ["NEEDS_RESPONSE", "WARNING_NEEDS_RESPONSE", "SUBMISSION_FAILED"].includes(
-                    row.dispute.status,
-                )));
-    const fieldValues: Record<string, ReactNode> = {
-        [t("team.amount")]: <span className="tabular-nums">{amount(row)}</span>,
-        [t("transactions.merchantAmount")]:
-            row.merchantAmount != null && row.merchantCurrency
-                ? amount({ amount: row.merchantAmount, currency: row.merchantCurrency })
-                : null,
-        [t("team.status")]: value(row.status),
-        [t("team.type")]: value(row.type),
-        [t("team.direction")]: value(row.direction),
-        [t("team.createdAt")]: date(row.createdAt),
-        [t("transactions.expectedArrival")]:
-            row.status === "PROCESSING" && row.expectedArrivalDate
-                ? calendarDate(row.expectedArrivalDate)
-                : null,
-        [t("team.wallet")]:
-            wallet.deleted || !can("account.wallets.view") ? (
-                wallet.name
-            ) : (
-                <Link
-                    to={`/app/accounts/${accountId}/wallets/${wallet.id}`}
-                    className={relationLink}
-                >
-                    {wallet.name}
-                </Link>
-            ),
-        [t("team.last4")]:
-            card &&
-            (can("account.cards.manage") && !card.deleted ? (
-                <Link to={`${cardsDirectory(accountId)}/${card.id}`} className={relationLink}>
-                    •••• {card.last4}
-                </Link>
-            ) : (
-                `•••• ${card.last4}`
-            )),
-        [t("team.merchant")]: row.merchantName,
-        [t("team.category")]: row.merchantCategory,
-        [t("team.city")]: row.merchantCity,
-        [t("team.country")]: row.merchantCountry,
-        [t("team.bank")]: row.bankName,
-        [t("transactions.bankAccount")]: row.bankAccountLast4 && `•••• ${row.bankAccountLast4}`,
-        [t("transactions.paymentMethod")]: row.paymentMethod && value(row.paymentMethod),
-        [t("team.recordId")]: <span className="font-mono">{row.id}</span>,
-    };
-
-    return (
+function PaymentDetail({
+    icon,
+    label,
+    children,
+    to,
+}: {
+    icon: ReactNode;
+    label: string;
+    children: ReactNode;
+    to?: string;
+}) {
+    const content = (
         <>
-            <RecordHeader
-                title={transactionTitle(t, row)}
-                actions={
-                    canReport
-                        ? [
-                              {
-                                  label: t("disputes.report"),
-                                  onSelect: () => setReporting(true),
-                                  icon: <ShieldAlert size={16} aria-hidden="true" />,
-                              },
-                          ]
-                        : []
-                }
-            />
-            <RecordFields fields={fieldValues} />
-            <TransactionDisputeStatus row={row} />
-            {reporting && (
-                <ReportUnauthorizedDialog
-                    accountId={accountId}
-                    row={row}
-                    onClose={() => setReporting(false)}
+            <span
+                className="grid w-12 shrink-0 place-items-center text-brand-leaf"
+                aria-hidden="true"
+            >
+                {icon}
+            </span>
+            <div className="min-w-0 flex-1 wrap-anywhere">
+                <p className="text-sm text-muted-foreground">{label}</p>
+                <p className="mt-0.5 font-semibold">{children}</p>
+            </div>
+            {to && (
+                <ChevronRight
+                    className="shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                    size={18}
                 />
             )}
         </>
+    );
+
+    return to ? (
+        <Link
+            to={to}
+            className="flex items-center gap-4 rounded-lg py-3 transition-colors hover:bg-accent focus-visible:outline-ring"
+        >
+            {content}
+        </Link>
+    ) : (
+        <div className="flex items-center gap-4 py-3">{content}</div>
+    );
+}
+
+function PaymentDetails({ accountId, row }: { accountId: string; row: AccountTransaction }) {
+    const { t, value } = useRecordFormat();
+    const { can } = useAccountPermissions(accountId);
+    const { wallet, card, bankName, bankAccountLast4, paymentMethod } = row;
+
+    return (
+        <section className="pb-5 last:pb-0">
+            <h2 className="mb-2 font-display text-lg font-bold tracking-tight">
+                {t("transactions.paymentDetails")}
+            </h2>
+
+            <PaymentDetail
+                icon={<Wallet size={28} strokeWidth={1.6} />}
+                label={t("team.wallet")}
+                to={
+                    !wallet.deleted && can("account.wallets.view")
+                        ? `/app/accounts/${accountId}/wallets/${wallet.id}`
+                        : undefined
+                }
+            >
+                {wallet.name}
+            </PaymentDetail>
+            {card && (
+                <PaymentDetail
+                    icon={
+                        <span className="relative h-8 w-12 overflow-hidden rounded-md bg-linear-to-br from-[#477b58] to-[#142c20] shadow-sm">
+                            <span className="absolute -top-3 -right-6 size-14 rounded-full border border-white/25 ring-4 ring-white/10" />
+                            <span className="absolute top-2 left-2 h-1.5 w-2 rounded-[2px] bg-[#ebd8a4]" />
+                        </span>
+                    }
+                    label={t("team.value.card")}
+                    to={
+                        !card.deleted && can("account.cards.manage")
+                            ? `${cardsDirectory(accountId)}/${card.id}`
+                            : undefined
+                    }
+                >
+                    •••• {card.last4}
+                </PaymentDetail>
+            )}
+            {(bankName || bankAccountLast4) && (
+                <PaymentDetail
+                    icon={<Landmark size={26} strokeWidth={1.6} />}
+                    label={bankAccountLast4 ? t("transactions.bankAccount") : t("team.bank")}
+                >
+                    {bankName && (row.merchantName?.trim() || !bankAccountLast4) && (
+                        <span>{bankName} </span>
+                    )}
+                    {bankAccountLast4 && (
+                        <span className="whitespace-nowrap">•••• {bankAccountLast4}</span>
+                    )}
+                </PaymentDetail>
+            )}
+            {paymentMethod && !(card && paymentMethod === "CARD") && (
+                <PaymentDetail
+                    icon={<ArrowLeftRight size={24} />}
+                    label={t("transactions.paymentMethod")}
+                >
+                    {value(paymentMethod)}
+                </PaymentDetail>
+            )}
+        </section>
     );
 }
 
@@ -178,7 +193,7 @@ export default function TransactionDetailsPage({ personal = false }: { personal?
     const apiError = error && getApiError(error, t);
 
     return (
-        <section className="space-y-5">
+        <section className="@container mx-auto max-w-5xl space-y-6">
             <Link
                 to={back.to}
                 state={back.state}
@@ -199,7 +214,16 @@ export default function TransactionDetailsPage({ personal = false }: { personal?
                     )}
                 </div>
             ) : transaction ? (
-                <TransactionDetails key={transaction.id} accountId={accountId} row={transaction} />
+                <div
+                    key={transaction.id}
+                    className="grid items-start gap-8 @2xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] @5xl:gap-16"
+                >
+                    <TransactionReceipt row={transaction} />
+                    <div className="min-w-0 divide-y @2xl:pt-3">
+                        <PaymentDetails accountId={accountId} row={transaction} />
+                        <TransactionDisputeStatus accountId={accountId} row={transaction} />
+                    </div>
+                </div>
             ) : (
                 <p role="status" className="text-sm text-muted-foreground">
                     {t("route.loading")}

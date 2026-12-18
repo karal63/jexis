@@ -494,6 +494,11 @@ export const pl: Record<
     "transactions.declineReason": "Powód odrzucenia",
     "transactions.myAuthorizationsEmpty":
         "Nie ma jeszcze autoryzacji na Twoich kartach na tym koncie.",
+    "transactions.paymentDetails": "Szczegóły płatności",
+    "transactions.id": "ID transakcji",
+    "transactions.copyId": "Kopiuj ID transakcji",
+    "transactions.idCopied": "Skopiowano ID transakcji",
+    "disputes.help": "Potrzebujesz pomocy z tym zakupem?",
     "disputes.heading": "Reklamacja transakcji kartą",
     "disputes.timeline": "Przebieg reklamacji",
     "disputes.disputedAmount": "Kwota reklamacji",

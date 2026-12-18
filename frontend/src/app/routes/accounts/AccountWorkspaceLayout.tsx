@@ -180,7 +180,9 @@ export default function AccountWorkspaceLayout() {
                                   ? "accounts.navMyCards"
                                   : myTransactionsOpen
                                     ? "accounts.navMyTransactions"
-                                    : "accounts.home",
+                                    : transactionsOpen
+                                      ? "accounts.navTransactions"
+                                      : "accounts.home",
             )}
             navbarActions={
                 <div className="relative">
