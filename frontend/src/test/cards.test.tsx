@@ -207,6 +207,49 @@ describe("account cards", () => {
         },
     );
 
+    it("previews the newest cards in the cardholder’s wallet and returns to the overview", async () => {
+        const user = userEvent.setup();
+        const holder = {
+            ...card.cardHolder,
+            user: card.user,
+            member: { id: "m1", effectiveDisplayName: "Sam at Acme" },
+            status: "active",
+            billingCountry: "US",
+            createdAt: card.createdAt,
+        };
+        const path = "/app" + account + "/cardholders/holder";
+        const queries: URL[] = [];
+        mount(path + "?walletId=wallet&status=inactive", (_request, url) => {
+            if (url.pathname === account + "/card-holders/holder") return json(holder);
+            if (url.pathname === cards) {
+                queries.push(url);
+                return page([card]);
+            }
+            if (url.pathname === cards + "/c1") return json(card);
+        });
+
+        const preview = await screen.findByRole("link", { name: /Card ending in 4242/ });
+        expect(Object.fromEntries(queries[0].searchParams)).toEqual({
+            cardholderId: "holder",
+            walletId: "wallet",
+            page: "1",
+            pageSize: "3",
+            sortBy: "createdAt",
+            sortDirection: "desc",
+        });
+        expect(screen.getByText("Sam at Acme")).toBeVisible();
+        expect(screen.queryByRole("link", { name: "Sam at Acme" })).toBeNull();
+        await user.click(preview);
+        const back = await screen.findByRole("link", { name: "Back to cardholder" });
+        expect(back).toHaveAttribute("href", path + "?walletId=wallet&status=inactive");
+        await user.click(back);
+        expect(await screen.findByRole("heading", { name: "Billing address" })).toBeVisible();
+        await user.click(screen.getByRole("link", { name: "Show all cards" }));
+        expect(await screen.findByRole("table", { name: "Cards" })).toBeVisible();
+        expect(queries.at(-1)?.searchParams.get("walletId")).toBe("wallet");
+        expect(queries.at(-1)?.searchParams.has("status")).toBe(false);
+    });
+
     it("lists wallet cards and keeps the wallet tab and filters when returning from card details", async () => {
         const user = userEvent.setup();
         const walletPath = account + "/wallets";

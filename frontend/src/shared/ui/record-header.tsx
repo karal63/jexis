@@ -106,11 +106,13 @@ function RecordActionMenu({ actions }: { actions: RecordAction[] }) {
 
 export function RecordHeader({
     title,
+    avatar,
     badge,
     subtitle,
     actions,
 }: {
     title: string;
+    avatar?: ReactNode;
     badge?: ReactNode;
     subtitle?: ReactNode;
     actions: (RecordAction | false)[];
@@ -124,16 +126,21 @@ export function RecordHeader({
                 subtitle ? "items-start gap-4" : "items-center gap-3",
             )}
         >
-            <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <h1 className="wrap-anywhere font-display text-2xl font-bold tracking-tight">
-                        {title}
-                    </h1>
-                    {badge}
+            <div className="flex min-w-0 items-center gap-3">
+                {avatar}
+                <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <h1 className="wrap-anywhere font-display text-2xl font-bold tracking-tight">
+                            {title}
+                        </h1>
+                        {badge}
+                    </div>
+                    {subtitle && (
+                        <p className="mt-1 text-sm wrap-anywhere text-muted-foreground">
+                            {subtitle}
+                        </p>
+                    )}
                 </div>
-                {subtitle && (
-                    <p className="mt-1 text-sm wrap-anywhere text-muted-foreground">{subtitle}</p>
-                )}
             </div>
             {availableActions.length > 0 && <RecordActions actions={availableActions} />}
         </header>

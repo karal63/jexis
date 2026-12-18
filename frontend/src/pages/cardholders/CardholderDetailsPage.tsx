@@ -1,7 +1,9 @@
-import { ArrowLeft, Pencil, UserRoundMinus } from "lucide-react";
+import { ArrowLeft, CircleCheck, CirclePause, Pencil, UserRoundMinus } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, type To } from "react-router-dom";
 import { useAccountPermissions } from "@/features/accounts";
+import { CardholderOverview } from "@/features/cardholders/CardholderOverview";
+import { PaymentBadge } from "@/features/records/PaymentReceipt";
 import { CardsTable } from "@/features/cards/CardsTable";
 import { CardholderActionDialog } from "@/features/cardholders/CardholderActionDialog";
 import {
@@ -21,7 +23,6 @@ import { RecordTabs } from "@/shared/ui/record-tabs";
 function CardholderRecord({
     cardholder,
     accountId,
-    canViewMember,
     walletId,
     resource,
     tabs,
@@ -30,7 +31,6 @@ function CardholderRecord({
 }: {
     cardholder: Cardholder;
     accountId: string;
-    canViewMember: boolean;
     walletId?: string;
     resource?: "cards";
     tabs: { id: string; label: string; to: To }[];
@@ -42,48 +42,43 @@ function CardholderRecord({
     const { state: detailsState } = useLocation();
     const [action, setAction] = useState<"edit" | "delete" | null>(null);
     const name = cardholderName(cardholder.user);
-    const { member } = cardholder;
-    const memberName = member?.effectiveDisplayName || name;
+    const { firstName, lastName, email } = cardholder.user;
+    const initials =
+        [firstName, lastName].map((part) => part?.trim()[0]).join("") || email[0] || "?";
+    const active = cardholder.status === "active";
     const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
         new Date(cardholder.createdAt),
     );
-    const countryCode = cardholder.billingCountry;
-    const country = /^[A-Za-z]{2}$/.test(countryCode)
-        ? (new Intl.DisplayNames(locale, { type: "region" }).of(countryCode) ?? countryCode)
-        : countryCode;
-    const address = [
-        cardholder.billingAddressLine1,
-        cardholder.billingAddressLine2,
-        [cardholder.billingCity, cardholder.billingState, cardholder.billingPostalCode]
-            .filter(Boolean)
-            .join(" "),
-        country,
-    ].filter(Boolean);
 
     return (
         <>
             <RecordHeader
                 title={name}
+                avatar={
+                    <span
+                        aria-hidden="true"
+                        className="grid size-12 shrink-0 self-start place-items-center rounded-full bg-brand-leaf/10 font-display text-lg font-bold text-brand-leaf sm:size-14 sm:text-xl"
+                    >
+                        {initials.toLocaleUpperCase(locale)}
+                    </span>
+                }
+                badge={
+                    <PaymentBadge
+                        icon={active ? CircleCheck : CirclePause}
+                        tone={active ? "success" : "pending"}
+                    >
+                        {cardholderStatusLabel(t, cardholder.status)}
+                    </PaymentBadge>
+                }
                 subtitle={
-                    member && (
-                        <>
-                            {t("cardholders.member")} ·{" "}
-                            {canViewMember ? (
-                                <Link
-                                    to={`/app/accounts/${accountId}/members/${member.id}`}
-                                    className="font-medium text-brand-leaf underline-offset-4 hover:underline focus-visible:outline-ring"
-                                >
-                                    {memberName}
-                                </Link>
-                            ) : (
-                                memberName
-                            )}
-                        </>
-                    )
+                    <>
+                        {t("team.createdAt")} <time dateTime={cardholder.createdAt}>{date}</time>
+                    </>
                 }
                 actions={[
                     {
                         label: t("cardholders.action.edit"),
+                        variant: "primary",
                         icon: <Pencil aria-hidden="true" size={16} />,
                         onSelect: () => setAction("edit"),
                     },
@@ -91,6 +86,7 @@ function CardholderRecord({
                         label: t("cardholders.action.delete"),
                         icon: <UserRoundMinus aria-hidden="true" size={16} />,
                         destructive: true,
+                        overflow: true,
                         onSelect: () => setAction("delete"),
                     },
                 ]}
@@ -109,36 +105,11 @@ function CardholderRecord({
                     fromCardholder
                 />
             ) : (
-                <dl className="grid gap-5 rounded-lg border bg-card p-5 sm:grid-cols-2 lg:grid-cols-4">
-                    <div>
-                        <dt className="text-sm text-muted-foreground">{t("common.email")}</dt>
-                        <dd className="mt-1 wrap-anywhere text-sm font-medium">
-                            {cardholder.user.email}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt className="text-sm text-muted-foreground">{t("team.status")}</dt>
-                        <dd className="mt-1 text-sm font-medium">
-                            {cardholderStatusLabel(t, cardholder.status)}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt className="text-sm text-muted-foreground">
-                            {t("cardholders.billingAddress")}
-                        </dt>
-                        <dd className="mt-1 wrap-anywhere text-sm font-medium">
-                            {address.map((line, index) => (
-                                <span key={index} className="block">
-                                    {line}
-                                </span>
-                            ))}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt className="text-sm text-muted-foreground">{t("team.createdAt")}</dt>
-                        <dd className="mt-1 text-sm font-medium">{date}</dd>
-                    </div>
-                </dl>
+                <CardholderOverview
+                    cardholder={cardholder}
+                    accountId={accountId}
+                    walletId={walletId}
+                />
             )}
             {action && (
                 <CardholderActionDialog
@@ -200,7 +171,7 @@ export default function CardholderDetailsPage() {
     }
 
     return (
-        <section className="space-y-5">
+        <section className="@container mx-auto max-w-5xl space-y-5">
             <Link
                 to={backTo}
                 state={memberReturn?.state ?? walletReturn?.state}
@@ -226,7 +197,6 @@ export default function CardholderDetailsPage() {
                     key={`${accountId}/${cardholderId}`}
                     cardholder={cardholder}
                     accountId={accountId}
-                    canViewMember={can("account.members.manage")}
                     walletId={walletId}
                     resource={resource}
                     tabs={tabs}

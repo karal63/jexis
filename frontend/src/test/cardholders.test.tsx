@@ -114,6 +114,26 @@ describe("account cardholders", () => {
         ).toBe(false);
     });
 
+    it("copies the formatted billing address and email without empty address lines", async () => {
+        const user = userEvent.setup();
+        mount(directory + "/c1", (_request, url) => {
+            if (url.pathname === apiPath + "/c1")
+                return Response.json({ ...cardholder, billingAddressLine2: null });
+        });
+
+        const header = (await screen.findByRole("heading", { name: "Jane Smith" })).closest(
+            "header",
+        )!;
+        expect(within(header).getByText("Active")).toBeVisible();
+        expect(screen.getByText("United States")).toBeVisible();
+        await user.click(screen.getByRole("button", { name: "Copy address" }));
+        expect(await navigator.clipboard.readText()).toBe(
+            "Main Street\nSan Francisco, CA 94111\nUnited States",
+        );
+        await user.click(screen.getByRole("button", { name: "Copy email address" }));
+        expect(await navigator.clipboard.readText()).toBe(cardholder.user.email);
+    });
+
     it("links to the account member by membership ID and display name", async () => {
         const user = userEvent.setup();
         const memberPath = `${account}/members/${member.id}`;
@@ -338,7 +358,8 @@ describe("account cardholders", () => {
         await screen.findByText("New Street");
         expect(screen.getByText("Inactive")).toBeInTheDocument();
 
-        await user.click(screen.getByRole("button", { name: "Remove cardholder" }));
+        await user.click(screen.getByRole("button", { name: "Actions" }));
+        await user.click(screen.getByRole("menuitem", { name: "Remove cardholder" }));
         const confirm = within(screen.getByRole("alertdialog", { name: "Remove cardholder" }));
         await user.click(confirm.getByRole("button", { name: "Remove cardholder" }));
         await screen.findByText("No cardholders found.");

@@ -1,14 +1,4 @@
-import {
-    ArrowLeft,
-    ArrowLeftRight,
-    CircleCheck,
-    CircleMinus,
-    CirclePause,
-    Eye,
-    FlaskConical,
-    Pencil,
-    Trash2,
-} from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Eye, FlaskConical, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, type To } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
@@ -18,7 +8,8 @@ import { CardActionDialog, type CardAction } from "@/features/cards/CardActionDi
 import { CardOverview } from "@/features/cards/CardOverview";
 import { CardSecretsDialog } from "@/features/cards/CardSecretsDialog";
 import { CardSpendingLimits } from "@/features/cards/CardSpendingLimits";
-import { cardsDirectory, cardStatusLabel, myCardsDirectory } from "@/features/cards/cardLabels";
+import { CardStatusBadge } from "@/features/cards/CardStatusBadge";
+import { cardsDirectory, myCardsDirectory } from "@/features/cards/cardLabels";
 import {
     useAccountCardQuery,
     useCardAuthorizationsQuery,
@@ -32,7 +23,6 @@ import {
     DisputeRecords,
     TransactionRecords,
 } from "@/features/records/FinancialRecords";
-import { PaymentBadge } from "@/features/records/PaymentReceipt";
 import { transactionsDirectory } from "@/features/transactions/transactionLabels";
 import { useMemberReturn } from "@/features/members/useMemberReturn";
 import { getApiError } from "@/shared/api/apiError";
@@ -69,21 +59,12 @@ function CardRecord({
     const [revealing, setRevealing] = useState(false);
     const canReveal = userId === card.user.id;
     const pendingReplacement = !!card.pendingReplacementReason;
-    const status = {
-        active: { icon: CircleCheck, tone: "success" },
-        inactive: { icon: CirclePause, tone: "pending" },
-        canceled: { icon: CircleMinus, tone: "neutral" },
-    } as const;
 
     return (
         <>
             <RecordHeader
                 title={t("cards.endingIn", { last4: card.last4 })}
-                badge={
-                    <PaymentBadge {...status[card.status]}>
-                        {cardStatusLabel(t, card.status)}
-                    </PaymentBadge>
-                }
+                badge={<CardStatusBadge status={card.status} />}
                 subtitle={
                     <>
                         {t("team.createdAt")}{" "}
@@ -258,7 +239,9 @@ export default function CardDetailsPage() {
           }
         : cardholderReturn && card
           ? {
-                pathname: `${cardholderDetailsPath(accountId, card.cardHolder.id)}/cards`,
+                pathname: cardholderReturn.fromOverview
+                    ? cardholderDetailsPath(accountId, card.cardHolder.id)
+                    : `${cardholderDetailsPath(accountId, card.cardHolder.id)}/cards`,
                 search: cardholderReturn.search,
             }
           : (memberReturn?.to ?? returnDirectory + directorySearch);
