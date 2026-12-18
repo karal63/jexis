@@ -332,6 +332,7 @@ export const pl: Record<
     "cards.replacementPending":
         "Pierwotna karta została anulowana. Wznów wymianę, aby wydać nową kartę.",
     "cards.limits": "Limity wydatków",
+    "cards.editLimits": "Edytuj limity",
     "cards.noLimits": "Nie ustawiono limitów wydatków dla tej karty.",
     "cards.limitUsed": "Wykorzystano {{used}} z {{limit}}",
     "cards.limitRemaining": "Szacunkowo pozostało {{amount}}",
@@ -358,6 +359,8 @@ export const pl: Record<
     "cards.reason.expired": "Straciła ważność",
     "cards.reason.lost": "Zgubiona",
     "cards.reason.stolen": "Skradziona",
+    "cards.description.editLimits":
+        "Ustaw limit pojedynczej autoryzacji lub wydatków w danym okresie dla karty z końcówką {{last4}}.",
     "cards.description.edit":
         "Zmień status i limity wydatków karty z końcówką {{last4}}. Anulowanie karty jest nieodwracalne.",
     "cards.description.replace":

@@ -321,6 +321,7 @@ export const en = {
     "cards.replacementPending":
         "The original card is canceled. Resume the replacement to issue a new card.",
     "cards.limits": "Spending limits",
+    "cards.editLimits": "Edit limits",
     "cards.noLimits": "No card-level spending limits are set.",
     "cards.limitUsed": "{{used}} of {{limit}} used",
     "cards.limitRemaining": "{{amount}} estimated remaining",
@@ -347,6 +348,8 @@ export const en = {
     "cards.reason.expired": "Expired",
     "cards.reason.lost": "Lost",
     "cards.reason.stolen": "Stolen",
+    "cards.description.editLimits":
+        "Set how much the card ending in {{last4}} can spend per authorization or over a period.",
     "cards.description.edit":
         "Change the status and spending limits for the card ending in {{last4}}. Canceling a card is permanent.",
     "cards.description.replace":

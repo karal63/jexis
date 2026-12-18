@@ -94,6 +94,57 @@ afterEach(() => {
 });
 
 describe("account cards", () => {
+    it("groups the masked card with its holder and wallet and keeps deleted records as text", async () => {
+        mount(directory + "/c1", (_request, url) => {
+            if (url.pathname === cards + "/c1")
+                return json({ ...card, walletDeleted: true, cardholderDeleted: true });
+        });
+
+        const heading = await screen.findByRole("heading", { name: "Card ending in 4242" });
+        expect(within(heading.closest("header")!).getByText("Active")).toBeVisible();
+        expect(screen.getByText("•••• •••• ••••")).toBeVisible();
+        expect(screen.getByText("Virtual")).toBeVisible();
+        expect(screen.getByText("2030")).toBeVisible();
+        expect(screen.getByText("USD")).toBeVisible();
+        expect(screen.getByText("Visa")).toBeVisible();
+        expect(screen.getByText("Assigned to Sam Smith")).toBeVisible();
+        expect(screen.getByText("Acme Cardholder")).toBeVisible();
+        expect(screen.getByText("Operations")).toBeVisible();
+        expect(screen.queryByRole("link", { name: /Acme Cardholder|Operations/ })).toBeNull();
+        expect(loadStripe).not.toHaveBeenCalled();
+    });
+
+    it("adds a limit directly from the empty state without changing the card status", async () => {
+        const user = userEvent.setup();
+        const edit = vi.fn();
+        let current = { ...card, cardHolder: { ...card.cardHolder, user: card.user } };
+        mount(directory + "/c1", async (request, url) => {
+            if (url.pathname === cards + "/c1") return json(current);
+            if (url.pathname === "/cards/c1/edit") {
+                const body = await request.json();
+                edit(body);
+                current = { ...current, ...body };
+                return json(current);
+            }
+            return json({}, 404);
+        });
+
+        const limits = within(await screen.findByRole("region", { name: "Spending limits" }));
+        expect(screen.getByRole("link", { name: "Sam Smith" })).toBeVisible();
+        expect(screen.queryByText(/Assigned to Sam Smith/)).toBeNull();
+        await user.click(limits.getByRole("button", { name: "Add limit" }));
+        const editor = within(await screen.findByRole("dialog", { name: "Edit limits" }));
+        expect(editor.queryByRole("combobox", { name: "Status" })).toBeNull();
+        await user.type(editor.getByRole("textbox", { name: "Amount (USD)" }), "25");
+        await user.click(editor.getByRole("button", { name: "Save changes" }));
+        expect(await limits.findByText("$25.00")).toBeVisible();
+        expect(edit).toHaveBeenCalledWith({
+            spendingLimits: [{ amount: 2500, interval: "per_authorization" }],
+        });
+        await user.click(limits.getByRole("button", { name: "Edit limits" }));
+        expect(await screen.findByRole("textbox", { name: "Amount (USD)" })).toHaveValue("25");
+    });
+
     it("shows usage, pending spend, resets, and overages for accumulated limits", async () => {
         const spendingLimits = [
             { interval: "monthly", amount: 100_000 },
@@ -581,13 +632,16 @@ describe("account cards", () => {
             return json({}, 404);
         });
 
-        await user.click(await screen.findByRole("button", { name: "Resume replacement" }));
+        const resume = await screen.findByRole("button", { name: "Resume replacement" });
+        expect(screen.queryByRole("button", { name: /Add limit|Edit limits/ })).toBeNull();
+        await user.click(resume);
         const replaceDialog = screen.getByRole("alertdialog", { name: "Replace card" });
         expect(within(replaceDialog).getByRole("combobox", { name: "Reason" })).toBeDisabled();
         await user.click(within(replaceDialog).getByRole("button", { name: "Replace card" }));
         await screen.findByRole("heading", { name: "Card ending in 6789" });
         expect(replace).toHaveBeenCalledWith({ replacementReason: "stolen" });
-        await user.click(screen.getByRole("button", { name: "Delete card" }));
+        await user.click(screen.getByRole("button", { name: "Actions" }));
+        await user.click(screen.getByRole("menuitem", { name: "Delete card" }));
         await user.click(
             within(screen.getByRole("alertdialog", { name: "Delete card" })).getByRole("button", {
                 name: "Delete card",

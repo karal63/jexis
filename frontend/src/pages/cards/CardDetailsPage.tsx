@@ -1,19 +1,24 @@
-import { ArrowLeft, ArrowLeftRight, Eye, FlaskConical, Pencil, Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import {
+    ArrowLeft,
+    ArrowLeftRight,
+    CircleCheck,
+    CircleMinus,
+    CirclePause,
+    Eye,
+    FlaskConical,
+    Pencil,
+    Trash2,
+} from "lucide-react";
+import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, type To } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
 import { useAccountPermissions } from "@/features/accounts";
 import { cardholderDetailsPath } from "@/features/cardholders/cardholderLabels";
 import { CardActionDialog, type CardAction } from "@/features/cards/CardActionDialog";
-import { CardRelationLink } from "@/features/cards/CardRelationLink";
+import { CardOverview } from "@/features/cards/CardOverview";
 import { CardSecretsDialog } from "@/features/cards/CardSecretsDialog";
 import { CardSpendingLimits } from "@/features/cards/CardSpendingLimits";
-import {
-    cardsDirectory,
-    cardStatusLabel,
-    cardTypeLabel,
-    myCardsDirectory,
-} from "@/features/cards/cardLabels";
+import { cardsDirectory, cardStatusLabel, myCardsDirectory } from "@/features/cards/cardLabels";
 import {
     useAccountCardQuery,
     useCardAuthorizationsQuery,
@@ -27,6 +32,7 @@ import {
     DisputeRecords,
     TransactionRecords,
 } from "@/features/records/FinancialRecords";
+import { PaymentBadge } from "@/features/records/PaymentReceipt";
 import { transactionsDirectory } from "@/features/transactions/transactionLabels";
 import { useMemberReturn } from "@/features/members/useMemberReturn";
 import { getApiError } from "@/shared/api/apiError";
@@ -63,30 +69,31 @@ function CardRecord({
     const [revealing, setRevealing] = useState(false);
     const canReveal = userId === card.user.id;
     const pendingReplacement = !!card.pendingReplacementReason;
-    const person =
-        [card.user.firstName, card.user.lastName].filter(Boolean).join(" ") || card.user.email;
-    const fields: Record<string, ReactNode> = {
-        [t("team.status")]: cardStatusLabel(t, card.status),
-        [t("team.cardholder")]: (
-            <CardRelationLink accountId={cardKey.accountId} card={card} relation="cardholder" />
-        ),
-        [t("cards.assignedTo")]: person,
-        [t("team.wallet")]: (
-            <CardRelationLink accountId={cardKey.accountId} card={card} relation="wallet" />
-        ),
-        [t("team.brand")]: card.brand,
-        [t("team.type")]: cardTypeLabel(t, card.type),
-        [t("team.currency")]: card.currency.toUpperCase(),
-        [t("cards.expiryYear")]: card.expYear,
-        [t("team.createdAt")]: new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
-            new Date(card.createdAt),
-        ),
-    };
+    const status = {
+        active: { icon: CircleCheck, tone: "success" },
+        inactive: { icon: CirclePause, tone: "pending" },
+        canceled: { icon: CircleMinus, tone: "neutral" },
+    } as const;
 
     return (
         <>
             <RecordHeader
                 title={t("cards.endingIn", { last4: card.last4 })}
+                badge={
+                    <PaymentBadge {...status[card.status]}>
+                        {cardStatusLabel(t, card.status)}
+                    </PaymentBadge>
+                }
+                subtitle={
+                    <>
+                        {t("team.createdAt")}{" "}
+                        <time dateTime={card.createdAt}>
+                            {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
+                                new Date(card.createdAt),
+                            )}
+                        </time>
+                    </>
+                }
                 actions={[
                     canReveal && {
                         label: t("cards.reveal"),
@@ -95,17 +102,20 @@ function CardRecord({
                     },
                     card.status !== "canceled" && {
                         label: t("cards.edit"),
+                        variant: "primary",
                         icon: <Pencil aria-hidden="true" size={16} />,
                         onSelect: () => setAction("edit"),
                     },
                     (card.status !== "canceled" || pendingReplacement) && {
                         label: t(pendingReplacement ? "cards.resumeReplacement" : "cards.replace"),
+                        overflow: !pendingReplacement,
                         icon: <ArrowLeftRight aria-hidden="true" size={16} />,
                         onSelect: () => setAction("replace"),
                     },
                     import.meta.env.DEV &&
                         card.status === "active" && {
                             label: t("cards.testPayment"),
+                            overflow: true,
                             icon: <FlaskConical aria-hidden="true" size={16} />,
                             onSelect: () => setAction("testPayment"),
                         },
@@ -113,11 +123,13 @@ function CardRecord({
                         label: t("cards.delete"),
                         icon: <Trash2 aria-hidden="true" size={16} />,
                         destructive: true,
+                        overflow: true,
                         onSelect: () => setAction("delete"),
                     },
                 ]}
             />
             <RecordTabs
+                compactOnMobile
                 label={t("accounts.navCards")}
                 tabs={[
                     { id: "details", label: t("cards.details"), to: detailsPath },
@@ -154,19 +166,11 @@ function CardRecord({
                 <DisputeRecords scope={cardKey} useQuery={useCardDisputesQuery} />
             ) : (
                 <>
-                    <dl className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-2 lg:grid-cols-3">
-                        {Object.entries(fields).map(([label, value]) => (
-                            <div className="min-w-0" key={label}>
-                                <dt className="text-sm text-muted-foreground">{label}</dt>
-                                <dd className="mt-1 text-sm font-medium wrap-anywhere">
-                                    {value ?? "—"}
-                                </dd>
-                            </div>
-                        ))}
-                    </dl>
-                    <CardSpendingLimits card={card} cardKey={cardKey} />
                     {pendingReplacement && (
-                        <p role="status" className="text-sm text-muted-foreground">
+                        <p
+                            role="status"
+                            className="rounded-lg bg-accent px-4 py-3 text-sm font-medium"
+                        >
                             {t("cards.replacementPending")}
                         </p>
                     )}
@@ -179,6 +183,18 @@ function CardRecord({
                             {t("cards.viewReplacement")}
                         </Link>
                     )}
+                    <div className="grid items-start gap-8 pt-2 @2xl:grid-cols-[minmax(0,0.82fr)_minmax(0,1fr)] @4xl:gap-16">
+                        <CardOverview card={card} accountId={cardKey.accountId} />
+                        <CardSpendingLimits
+                            card={card}
+                            cardKey={cardKey}
+                            onEdit={
+                                card.status !== "canceled"
+                                    ? () => setAction("editLimits")
+                                    : undefined
+                            }
+                        />
+                    </div>
                 </>
             )}
             {action && (
@@ -260,7 +276,7 @@ export default function CardDetailsPage() {
     }
 
     return (
-        <section className="space-y-5">
+        <section className="@container mx-auto max-w-5xl space-y-5">
             <Link
                 to={backTo}
                 state={backState}

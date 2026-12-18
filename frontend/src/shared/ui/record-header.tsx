@@ -1,5 +1,5 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { Menu as MenuIcon } from "lucide-react";
+import { Ellipsis, Menu as MenuIcon } from "lucide-react";
 import { useRef, useSyncExternalStore, type ReactNode } from "react";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { cn } from "@/shared/lib/utils";
@@ -10,7 +10,8 @@ type RecordAction = {
     onSelect: () => void;
     icon: ReactNode;
     destructive?: boolean;
-    variant?: "secondary" | "inverse";
+    overflow?: boolean;
+    variant?: "primary" | "secondary" | "inverse";
     className?: string;
 };
 
@@ -27,42 +28,47 @@ function showInlineActions() {
 }
 
 function RecordActions({ actions }: { actions: RecordAction[] }) {
-    const { t } = useI18n();
     const inline = useSyncExternalStore(subscribeToInlineActions, showInlineActions, () => false);
+    const buttons = inline ? actions.filter((action) => !action.overflow) : [];
+    const menu = inline ? actions.filter((action) => action.overflow) : actions;
+
+    return (
+        <div className="flex flex-wrap items-center gap-2">
+            {buttons.map(({ label, onSelect, icon, variant, destructive, className }) => (
+                <Button
+                    key={label}
+                    size="small"
+                    variant={variant ?? "secondary"}
+                    className={cn(
+                        "min-h-8 gap-1.5 px-3 [&_svg]:shrink-0",
+                        destructive && "border-danger-line text-danger",
+                        className,
+                    )}
+                    onClick={onSelect}
+                >
+                    {icon}
+                    {label}
+                </Button>
+            ))}
+            {menu.length > 0 && <RecordActionMenu actions={menu} />}
+        </div>
+    );
+}
+
+function RecordActionMenu({ actions }: { actions: RecordAction[] }) {
+    const { t } = useI18n();
+    const Icon = actions.some((action) => action.overflow) ? Ellipsis : MenuIcon;
     const trigger = useRef<HTMLButtonElement>(null);
     const openingDialog = useRef(false);
-
-    if (inline) {
-        return (
-            <div className="flex flex-wrap gap-2">
-                {actions.map(({ label, onSelect, icon, variant, destructive, className }) => (
-                    <Button
-                        key={label}
-                        size="small"
-                        variant={variant ?? "secondary"}
-                        className={cn(
-                            "min-h-8 gap-1.5 px-3 [&_svg]:shrink-0",
-                            destructive && "border-danger-line text-danger",
-                            className,
-                        )}
-                        onClick={onSelect}
-                    >
-                        {icon}
-                        {label}
-                    </Button>
-                ))}
-            </div>
-        );
-    }
 
     return (
         <Menu.Root modal={false}>
             <Menu.Trigger
                 ref={trigger}
                 aria-label={t("common.actions")}
-                className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-md border text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-[state=open]:bg-accent"
+                className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-md border text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-[state=open]:bg-accent min-[860px]:size-8"
             >
-                <MenuIcon aria-hidden="true" size={18} />
+                <Icon aria-hidden="true" size={18} />
             </Menu.Trigger>
             <Menu.Portal>
                 <Menu.Content
@@ -100,10 +106,12 @@ function RecordActions({ actions }: { actions: RecordAction[] }) {
 
 export function RecordHeader({
     title,
+    badge,
     subtitle,
     actions,
 }: {
     title: string;
+    badge?: ReactNode;
     subtitle?: ReactNode;
     actions: (RecordAction | false)[];
 }) {
@@ -117,9 +125,12 @@ export function RecordHeader({
             )}
         >
             <div className="min-w-0">
-                <h1 className="wrap-anywhere font-display text-2xl font-bold tracking-tight">
-                    {title}
-                </h1>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <h1 className="wrap-anywhere font-display text-2xl font-bold tracking-tight">
+                        {title}
+                    </h1>
+                    {badge}
+                </div>
                 {subtitle && (
                     <p className="mt-1 text-sm wrap-anywhere text-muted-foreground">{subtitle}</p>
                 )}

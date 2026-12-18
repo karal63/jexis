@@ -1,3 +1,4 @@
+import { Clock3, Gauge, Plus, SlidersHorizontal } from "lucide-react";
 import { useId } from "react";
 import {
     useCardSpendingLimitUsageQuery,
@@ -7,6 +8,7 @@ import {
 } from "@/features/cards/cardsApi";
 import { formatCardAmount } from "@/features/cards/cardLabels";
 import { useI18n } from "@/shared/i18n/useI18n";
+import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 
 function LimitProgress({
@@ -39,35 +41,47 @@ function LimitProgress({
         }).format(new Date(resetsAt));
 
     return (
-        <dd className="space-y-2">
-            <p className="text-sm font-medium tabular-nums">{usedText}</p>
+        <dd className="space-y-3">
+            <p
+                className={cn(
+                    "font-display text-xl font-bold tracking-tight tabular-nums",
+                    overLimit && "text-danger",
+                )}
+            >
+                {overLimit
+                    ? t("cards.limitOver", { amount: format(used - amount) })
+                    : t("cards.limitRemaining", { amount: format(amount - used) })}
+            </p>
             <div
                 role="progressbar"
                 aria-label={label}
                 aria-valuenow={percent}
                 aria-valuetext={usedText}
-                className="flex h-2 overflow-hidden rounded-full bg-muted"
+                className={cn(
+                    "flex h-2.5 overflow-hidden rounded-full bg-muted",
+                    overLimit ? "text-danger" : "text-brand-green",
+                )}
             >
+                <span className="bg-current" style={{ width: `${postedPercent}%` }} />
                 <span
-                    className={overLimit ? "bg-danger" : "bg-brand-green"}
-                    style={{ width: `${postedPercent}%` }}
-                />
-                <span
-                    className={overLimit ? "bg-danger/40" : "bg-brand-green/40"}
+                    className="bg-current/15 bg-[repeating-linear-gradient(120deg,transparent_0_3px,currentColor_3px_5px)]"
                     style={{ width: `${percent - postedPercent}%` }}
                 />
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
-                <span className={overLimit ? "font-medium text-danger" : undefined}>
-                    {overLimit
-                        ? t("cards.limitOver", { amount: format(used - amount) })
-                        : t("cards.limitRemaining", { amount: format(amount - used) })}
-                </span>
+            <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm tabular-nums">
+                <span className="font-medium">{usedText}</span>
                 {pendingAmount > 0 && (
-                    <span>{t("cards.limitPending", { amount: format(pendingAmount) })}</span>
+                    <span className="text-muted-foreground">
+                        {t("cards.limitPending", { amount: format(pendingAmount) })}
+                    </span>
                 )}
-                {reset && <span>{t("cards.limitResets", { date: reset })}</span>}
             </div>
+            {reset && (
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Clock3 size={14} aria-hidden="true" className="shrink-0" />
+                    {t("cards.limitResets", { date: reset })}
+                </p>
+            )}
         </dd>
     );
 }
@@ -75,9 +89,11 @@ function LimitProgress({
 export function CardSpendingLimits({
     card,
     cardKey,
+    onEdit,
 }: {
     card: Pick<Card, "currency" | "spendingLimits">;
     cardKey: CardKey;
+    onEdit?: () => void;
 }) {
     const { t, locale } = useI18n();
     const headingId = useId();
@@ -92,12 +108,24 @@ export function CardSpendingLimits({
     });
 
     return (
-        <section aria-labelledby={headingId} className="space-y-3 rounded-lg border bg-card p-5">
-            <h2 id={headingId} className="font-display text-lg font-semibold">
-                {t("cards.limits")}
-            </h2>
+        <section aria-labelledby={headingId} className="min-w-0 space-y-4 wrap-anywhere">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id={headingId} className="font-display text-xl font-bold tracking-tight">
+                    {t("cards.limits")}
+                </h2>
+                {onEdit && limits.length > 0 && (
+                    <button
+                        type="button"
+                        className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 text-sm font-semibold text-brand-leaf underline-offset-4 hover:underline focus-visible:outline-ring"
+                        onClick={onEdit}
+                    >
+                        <SlidersHorizontal size={15} aria-hidden="true" />
+                        {t("cards.editLimits")}
+                    </button>
+                )}
+            </div>
             {limits.length ? (
-                <dl className="divide-y">
+                <dl className="divide-y border-t">
                     {limits.map(({ interval, amount }, index) => {
                         const label = t(`cards.interval.${interval}`);
                         const usage =
@@ -105,22 +133,35 @@ export function CardSpendingLimits({
                             currentData?.find(
                                 (entry) => entry.interval === interval && entry.amount === amount,
                             );
-                        const postedAmount = usage ? usage.postedAmount : null;
-                        const pendingAmount = usage ? usage.pendingAmount : null;
+                        const progress =
+                            usage && usage.postedAmount !== null && usage.pendingAmount !== null
+                                ? {
+                                      ...usage,
+                                      postedAmount: usage.postedAmount,
+                                      pendingAmount: usage.pendingAmount,
+                                  }
+                                : null;
                         return (
                             <div
                                 key={`${interval}-${index}`}
-                                className="space-y-1.5 py-3 last:pb-0"
+                                className={cn(
+                                    "py-5 last:pb-0",
+                                    progress
+                                        ? "space-y-1"
+                                        : "flex flex-wrap items-center justify-between gap-2",
+                                )}
                             >
-                                <dt className="text-sm text-muted-foreground">{label}</dt>
-                                {usage && postedAmount !== null && pendingAmount !== null ? (
+                                <dt className="text-sm font-medium text-muted-foreground">
+                                    {label}
+                                </dt>
+                                {progress ? (
                                     <LimitProgress
-                                        usage={{ ...usage, postedAmount, pendingAmount }}
+                                        usage={progress}
                                         currency={card.currency}
                                         label={label}
                                     />
                                 ) : (
-                                    <dd className="text-sm font-medium tabular-nums">
+                                    <dd className="text-lg font-semibold tabular-nums">
                                         {formatCardAmount(amount, card.currency, locale)}
                                     </dd>
                                 )}
@@ -129,7 +170,21 @@ export function CardSpendingLimits({
                     })}
                 </dl>
             ) : (
-                <p className="text-sm text-muted-foreground">{t("cards.noLimits")}</p>
+                <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-5 py-10 text-center">
+                    <Gauge
+                        size={32}
+                        strokeWidth={1.5}
+                        className="text-brand-leaf"
+                        aria-hidden="true"
+                    />
+                    <p className="text-sm text-muted-foreground">{t("cards.noLimits")}</p>
+                    {onEdit && (
+                        <Button size="small" variant="secondary" onClick={onEdit}>
+                            <Plus size={16} aria-hidden="true" />
+                            {t("cards.addLimit")}
+                        </Button>
+                    )}
+                </div>
             )}
             {hasUsage && isFetching && !currentData && (
                 <p role="status" className="text-sm text-muted-foreground">
