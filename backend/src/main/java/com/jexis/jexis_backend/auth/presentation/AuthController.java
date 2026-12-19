@@ -63,8 +63,8 @@ public class AuthController {
      * @return the created account and tokens
      */
     @PostMapping("/signup")
-    public ResponseEntity<?> signup(@Valid @RequestBody CreateDto body) {
-        SignupResult result = signupUseCase.execute(body);
+    public ResponseEntity<?> signup(@Valid @RequestBody CreateDto body, HttpServletRequest request) {
+        SignupResult result = signupUseCase.execute(body, request.getHeader(HttpHeaders.USER_AGENT));
         TokenPair tokens = result.tokens();
 
         ResponseCookie accessCookie = ResponseCookie.from("access_token", tokens.getAccessToken())
@@ -137,7 +137,7 @@ public class AuthController {
     public ResponseEntity<?> login(@Valid @RequestBody LoginDto body, HttpServletRequest request) {
         rateLimits.check("login-identity", request.getRemoteAddr() + "|"
                 + RateLimitService.normalizeEmail(body.email()));
-        LoginResult result = loginUseCase.execute(body);
+        LoginResult result = loginUseCase.execute(body, request.getHeader(HttpHeaders.USER_AGENT));
         TokenPair tokens = result.tokens();
 
         ResponseCookie accessCookie = ResponseCookie.from("access_token", tokens.getAccessToken())

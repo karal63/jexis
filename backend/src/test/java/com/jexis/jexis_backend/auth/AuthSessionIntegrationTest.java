@@ -76,7 +76,13 @@ class AuthSessionIntegrationTest {
     }
 
     private HttpResponse<String> request(String method, String path, String cookie, String body) throws Exception {
+        return request(method, path, cookie, body, Map.of());
+    }
+
+    private HttpResponse<String> request(String method, String path, String cookie, String body,
+            Map<String, String> headers) throws Exception {
         var builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api" + path));
+        headers.forEach(builder::header);
         if (cookie != null) builder.header("Cookie", cookie);
         if (body != null) builder.header("Content-Type", "application/json");
         return HttpClient.newHttpClient().send(builder.method(method, body == null
@@ -85,6 +91,35 @@ class AuthSessionIntegrationTest {
     }
 
     private String cookie(TokenPair pair) { return "access_token=" + pair.getAccessToken(); }
+
+    private static final String DESKTOP = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    private static final String MOBILE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+            + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+
+    @Test void foregroundActivityBackfillsLegacySessionsAndThrottlesWrites() throws Exception {
+        var pair = sessions.create(user().getId());
+        var legacy = stored(pair);
+        legacy.setDeviceType(null);
+        legacy.setLastActiveAt(null);
+        repository.saveAndFlush(legacy);
+        assertThat(request("GET", "/auth/me", cookie(pair), null,
+                Map.of("X-Jexis-Activity", "background")).statusCode()).isEqualTo(200);
+        assertThat(stored(pair).getLastActiveAt()).isNull();
+        request("GET", "/auth/me", cookie(pair), null, Map.of("User-Agent", MOBILE));
+        var active = stored(pair);
+        assertThat(active.getLastActiveAt()).isNotNull();
+        assertThat(active.getBrowser()).isEqualTo("Safari");
+        assertThat(active.getOperatingSystem()).isEqualTo("iOS");
+        assertThat(active.getDeviceType()).isEqualTo("MOBILE");
+        request("GET", "/auth/me", cookie(pair), null);
+        assertThat(stored(pair).getLastActiveAt()).isEqualTo(active.getLastActiveAt());
+        active.setLastActiveAt(Instant.now().minusSeconds(301));
+        repository.saveAndFlush(active);
+        request("GET", "/auth/me", cookie(pair), null, Map.of("User-Agent", DESKTOP));
+        assertThat(stored(pair).getLastActiveAt()).isAfter(active.getLastActiveAt());
+        assertThat(stored(pair).getBrowser()).isEqualTo("Safari");
+    }
 
     @Test void currentUserRequiresSessionAndReturnsProfile() throws Exception {
         assertThat(request("GET", "/auth/me", null, null).statusCode()).isEqualTo(401);
@@ -363,10 +398,13 @@ class AuthSessionIntegrationTest {
         String unique = Long.toString(System.nanoTime());
         String body = "{\"firstName\":\"New\",\"lastName\":\"User\",\"email\":\"" + unique
                 + "@example.com\",\"phoneNumber\":null,\"password\":\"password-123\"}";
-        var response = request("POST", "/auth/signup", null, body);
+        var response = request("POST", "/auth/signup", null, body, Map.of("User-Agent", MOBILE));
         assertThat(response.statusCode()).isEqualTo(200);
         String refreshCookie = response.headers().allValues("Set-Cookie").stream()
                 .filter(value -> value.startsWith("refresh_token=")).findFirst().orElseThrow().split(";", 2)[0];
+        UUID sessionId = UUID.fromString(jwt.extractClaimsRt(refreshCookie.substring("refresh_token=".length()))
+                .get("sid", String.class));
+        assertThat(repository.findById(sessionId).orElseThrow().getBrowser()).isEqualTo("Safari");
         assertThat(request("POST", "/auth/refresh", refreshCookie, null).statusCode()).isEqualTo(200);
     }
 
@@ -375,10 +413,13 @@ class AuthSessionIntegrationTest {
         user.setPassword(new Argon2PasswordEncoder(16, 32, 1, 60000, 10).encode("password-123"));
         users.saveAndFlush(user);
         String body = "{\"email\":\"" + user.getEmail() + "\",\"password\":\"password-123\"}";
-        var response = request("POST", "/auth/login", null, body);
+        var response = request("POST", "/auth/login", null, body, Map.of("User-Agent", DESKTOP));
         assertThat(response.statusCode()).isEqualTo(200);
         String refreshCookie = response.headers().allValues("Set-Cookie").stream()
                 .filter(value -> value.startsWith("refresh_token=")).findFirst().orElseThrow().split(";", 2)[0];
+        UUID sessionId = UUID.fromString(jwt.extractClaimsRt(refreshCookie.substring("refresh_token=".length()))
+                .get("sid", String.class));
+        assertThat(repository.findById(sessionId).orElseThrow().getBrowser()).isEqualTo("Chrome");
         assertThat(request("POST", "/auth/refresh", refreshCookie, null).statusCode()).isEqualTo(200);
         deleteUser.execute(user.getId());
         assertThat(request("POST", "/auth/login", null, body).statusCode()).isEqualTo(400);

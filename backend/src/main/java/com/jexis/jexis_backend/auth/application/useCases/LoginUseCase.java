@@ -51,7 +51,7 @@ public class LoginUseCase {
      *         pair
      */
     @Transactional
-    public LoginResult execute(LoginDto body) {
+    public LoginResult execute(LoginDto body, String userAgent) {
         logger.info("AUTH", "Login attempt for email: " + body.email());
 
         User user = userRepo.findForLogin(body.email()).orElseThrow(() -> new WrongEmailOrPasswordException());
@@ -61,7 +61,7 @@ public class LoginUseCase {
             throw new WrongEmailOrPasswordException();
         }
 
-        TokenPair tokens = sessions.create(user.getId());
+        TokenPair tokens = sessions.create(user.getId(), userAgent);
 
         UserResponseDto userResponse = new UserResponseDto(user.getId(), user.getFirstName(),
                 user.getLastName(), user.getEmail(),

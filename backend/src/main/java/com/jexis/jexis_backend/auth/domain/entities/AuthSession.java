@@ -8,6 +8,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+// Token rotation must not overwrite an activity update from a concurrent request.
+@org.hibernate.annotations.DynamicUpdate
 @Entity
 @Table(name = "auth_sessions")
 @Getter
@@ -32,11 +34,23 @@ public class AuthSession {
 
     private Instant revokedAt;
 
+    @Column(length = 64)
+    private String browser;
+
+    @Column(length = 64)
+    private String operatingSystem;
+
+    @Column(length = 32)
+    private String deviceType;
+
+    private Instant lastActiveAt;
+
     public AuthSession(UUID id, User user, String refreshTokenHash, Instant expiresAt) {
         this.id = id;
         this.user = user;
         this.refreshTokenHash = refreshTokenHash;
         this.expiresAt = expiresAt;
         this.createdAt = Instant.now();
+        this.lastActiveAt = createdAt;
     }
 }
