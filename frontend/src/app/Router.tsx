@@ -16,6 +16,7 @@ const AccountSettingsPage = lazy(() => import("@/pages/accounts/AccountSettingsP
 const BankAccountsPage = lazy(() => import("@/pages/accounts/BankAccountsPage"));
 const SubscriptionPlansPage = lazy(() => import("@/pages/accounts/SubscriptionPlansPage"));
 const AccountWorkspaceLayout = lazy(() => import("@/app/routes/accounts/AccountWorkspaceLayout"));
+const NotificationsPage = lazy(() => import("@/pages/notifications/NotificationsPage"));
 const AuditLogsPage = lazy(() => import("@/pages/audit/AuditLogsPage"));
 const MembersPage = lazy(() => import("@/pages/members/MembersPage"));
 const MemberDetailsPage = lazy(() => import("@/pages/members/MemberDetailsPage"));
@@ -88,6 +89,7 @@ export default function Router() {
                         >
                             <Route element={<AccountWorkspaceLayout />}>
                                 <Route index element={<AccountPage />} />
+                                <Route path="notifications" element={<NotificationsPage />} />
                                 <Route
                                     element={
                                         <RequireAccountPermission permission="account.settings.manage" />

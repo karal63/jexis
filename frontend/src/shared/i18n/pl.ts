@@ -538,6 +538,11 @@ export const pl: Record<
     "team.action.remove": "Usuń członka",
     "team.actions": "Działania",
     "team.actionsFor": "Działania dla użytkownika {{name}}",
+    "inbox.all": "Zobacz wszystkie powiadomienia",
+    "inbox.status": "Stan odczytu",
+    "inbox.search": "Osoba lub zasób",
+    "inbox.description":
+        "Powiadomienia dotyczące tej firmy. Otwórz powiadomienie, aby zobaczyć szczegóły i oznaczyć je jako przeczytane.",
     "inbox.title": "Powiadomienia",
     "inbox.badge": "Powiadomienia, nieprzeczytane {{count}}",
     "inbox.markAll": "Oznacz wszystkie jako przeczytane",

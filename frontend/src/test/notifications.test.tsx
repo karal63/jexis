@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
@@ -120,6 +120,71 @@ describe("company notifications", () => {
         await userEvent.keyboard("{Escape}");
         await waitFor(() => expect(bell).toHaveAccessibleName("Notifications, 1 unread"));
         expect(requests.some((r) => r.method === "PATCH" && r.url.endsWith("/n1/read"))).toBe(true);
+    });
+
+    it("navigates from the preview to the full inbox", async () => {
+        mount();
+        await userEvent.click(
+            await screen.findByRole("button", { name: "Notifications, 2 unread" }),
+        );
+        await userEvent.click(await screen.findByRole("link", { name: "View all notifications" }));
+        expect(await screen.findByRole("table", { name: "Notifications" })).toBeVisible();
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("lets a member filter personal history and keeps details open after reading", async () => {
+        const requests = mount("notifications?page=2");
+        const latest = () =>
+            new URL(
+                requests
+                    .filter((r) => new URL(r.url).pathname.endsWith("/notifications"))
+                    .at(-1)!.url,
+            ).searchParams;
+        await screen.findByRole("button", { name: /Changed role.*Sam Jones/ });
+        expect(screen.queryByRole("link", { name: "Audit logs" })).toBeNull();
+        expect(latest().get("page")).toBe("2");
+        await userEvent.click(screen.getByRole("button", { name: "Filters" }));
+        const toolbar = within(screen.getByRole("search", { name: "Notifications" }));
+        expect(toolbar.queryByRole("option", { name: "Subscription" })).toBeNull();
+        await userEvent.selectOptions(
+            toolbar.getByRole("combobox", { name: "Read status" }),
+            "true",
+        );
+        await userEvent.selectOptions(
+            toolbar.getByRole("combobox", { name: "Action" }),
+            "MEMBER_ROLE_CHANGED",
+        );
+        await userEvent.selectOptions(
+            toolbar.getByRole("combobox", { name: "Resource type" }),
+            "MEMBER",
+        );
+        fireEvent.change(toolbar.getByLabelText("From"), { target: { value: "2026-03-29" } });
+        fireEvent.change(toolbar.getByLabelText("To"), { target: { value: "2026-03-29" } });
+        await userEvent.type(toolbar.getByRole("searchbox"), "Sam");
+        await waitFor(() =>
+            expect(Object.fromEntries(latest())).toMatchObject({
+                page: "1",
+                unread: "true",
+                search: "Sam",
+                action: "MEMBER_ROLE_CHANGED",
+                resourceType: "MEMBER",
+                from: new Date(2026, 2, 29).toISOString(),
+                to: new Date(2026, 2, 30).toISOString(),
+            }),
+        );
+        await userEvent.click(
+            await screen.findByRole("button", { name: /Changed role.*Sam Jones/ }),
+        );
+        const drawer = await screen.findByRole("dialog", { name: "Changed role" });
+        await waitFor(() =>
+            expect(screen.queryByText("Changed role", { selector: "button" })).toBeNull(),
+        );
+        expect(drawer).toBeVisible();
+        await userEvent.keyboard("{Escape}");
+        expect(screen.queryByRole("button", { name: /Changed role.*Sam Jones/ })).toBeNull();
+        await userEvent.click(toolbar.getByRole("button", { name: "Clear filters" }));
+        await waitFor(() => expect(latest().has("search")).toBe(false));
+        expect(latest().has("unread")).toBe(false);
     });
 
     it("recovers from a failed preview and marks all notifications as read", async () => {

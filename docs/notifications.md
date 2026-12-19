@@ -1,5 +1,13 @@
 # Company notifications
 
+Open the bell in the company header to see the five latest notifications. Select
+**View all notifications** or **Personal → Notifications** for the full history.
+Search by person or resource, filter by read status, action, resource and dates,
+or sort by time. Both selected dates are included in the viewer’s local time zone.
+Opening an item marks it read. **Mark all as read** applies to the whole inbox
+even when filters are active. The badge refreshes every 30 seconds while focused,
+on returning to the tab and after read actions.
+
 Deploy Flyway V24 with the backend before enabling the dashboard. Delivery starts
 with new audit events. It does not import historical activity or require a worker.
 

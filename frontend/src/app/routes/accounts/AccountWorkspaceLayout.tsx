@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import {
     ArrowLeft,
     ArrowLeftRight,
+    Bell,
     Check,
     ChevronLeft,
     ContactRound,
@@ -85,6 +86,8 @@ export default function AccountWorkspaceLayout() {
     const canManageSettings = can("account.settings.manage");
     const bankAccountsPath = `${accountPath}/bank-accounts`;
     const bankAccountsOpen = useMatch(bankAccountsPath);
+    const inboxPath = `${accountPath}/notifications`;
+    const inboxOpen = useMatch(inboxPath);
     const auditPath = `${accountPath}/audit-logs`;
     const auditOpen = useMatch(auditPath);
     const teamOpen = useMatch(`${accountPath}/members/*`);
@@ -93,6 +96,7 @@ export default function AccountWorkspaceLayout() {
         onboarding?.status === "COMPLETED" ||
         teamOpen ||
         auditOpen ||
+        inboxOpen ||
         cardsOpen ||
         myCardsOpen ||
         myTransactionsOpen ||
@@ -200,11 +204,19 @@ export default function AccountWorkspaceLayout() {
                                       ? "accounts.navTransactions"
                                       : auditOpen
                                         ? "audit.title"
-                                        : "accounts.home",
+                                        : inboxOpen
+                                          ? "inbox.title"
+                                          : "accounts.home",
             )}
             navbarActions={
                 <div className="relative flex items-center gap-2">
-                    <NotificationBell key={accountRole} accountId={accountId} />
+                    {accountRole && (
+                        <NotificationBell
+                            key={accountRole}
+                            accountId={accountId}
+                            audience={accountRole}
+                        />
+                    )}
                     <Dialog.Root
                         modal={false}
                         onOpenChange={(open) => {
@@ -461,6 +473,11 @@ export default function AccountWorkspaceLayout() {
                         {
                             label: t("accounts.navPersonal"),
                             links: [
+                                {
+                                    to: inboxPath,
+                                    label: t("inbox.title"),
+                                    icon: Bell,
+                                },
                                 {
                                     to: myCardsPath,
                                     label: t("accounts.navMyCards"),

@@ -8,6 +8,12 @@ export interface InboxItem {
     event: AuditEvent;
 }
 
+// Separate cache entries across permission changes. The API resolves access independently.
+export interface InboxScope {
+    accountId: string;
+    audience: "OWNER" | "ADMIN" | "MEMBER";
+}
+
 const path = (accountId: string) => `/accounts/${accountId}/notifications`;
 const tags = (id: string) => [{ type: "AccountNotifications" as const, id }];
 export const inboxPolling = {
@@ -19,17 +25,17 @@ export const inboxPolling = {
 
 const notificationsApi = baseApi.injectEndpoints({
     endpoints: (builder) => ({
-        notificationCount: builder.query<{ count: number }, string>({
-            query: (accountId) => ({
+        notificationCount: builder.query<{ count: number }, InboxScope>({
+            query: ({ accountId }) => ({
                 url: path(accountId) + "/unread-count",
                 headers: { "X-Jexis-Activity": "background" },
             }),
-            providesTags: (_result, _error, accountId) => tags(accountId),
+            providesTags: (_result, _error, { accountId }) => tags(accountId),
             keepUnusedDataFor: 0,
         }),
         notifications: builder.query<
             ListPage<InboxItem>,
-            { accountId: string; params: Partial<ListQuery> }
+            InboxScope & { params: Partial<ListQuery> }
         >({
             query: ({ accountId, params }) => ({
                 url: path(accountId),

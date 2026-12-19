@@ -526,6 +526,11 @@ export const en = {
     "team.action.remove": "Remove member",
     "team.actions": "Actions",
     "team.actionsFor": "Actions for {{name}}",
+    "inbox.all": "View all notifications",
+    "inbox.status": "Read status",
+    "inbox.search": "Person or resource",
+    "inbox.description":
+        "Your activity updates for this company. Open a notification to see details and mark it as read.",
     "inbox.title": "Notifications",
     "inbox.badge": "Notifications, {{count}} unread",
     "inbox.markAll": "Mark all as read",

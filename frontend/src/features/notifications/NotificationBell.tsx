@@ -1,5 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Bell, Building2, CreditCard, Landmark, ReceiptText, Users, Wallet } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { ChangeSummary } from "@/features/audit/AuditDetails";
 import { useAuditFormat } from "@/features/audit/auditFormat";
@@ -12,6 +13,7 @@ import {
     useNotificationCountQuery,
     useNotificationsQuery,
     type InboxItem,
+    type InboxScope,
 } from "./notificationsApi";
 
 const icons = {
@@ -69,14 +71,15 @@ function Preview({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
     );
 }
 
-export function NotificationBell({ accountId }: { accountId: string }) {
+export function NotificationBell(scope: InboxScope) {
+    const { accountId } = scope;
     const { t } = useI18n();
     const [open, setOpen] = useState(false);
     const { show, details } = useNotificationDetails(accountId);
-    const countResult = useNotificationCountQuery(accountId, inboxPolling);
+    const countResult = useNotificationCountQuery(scope, inboxPolling);
     const count = countResult.isError ? undefined : countResult.currentData?.count;
     const result = useNotificationsQuery(
-        { accountId, params: { page: 1, pageSize: 5 } },
+        { ...scope, params: { page: 1, pageSize: 5 } },
         { ...inboxPolling, skip: !open },
     );
     const items = result.currentData?.items;
@@ -141,6 +144,14 @@ export function NotificationBell({ accountId }: { accountId: string }) {
                             </p>
                         )}
                     </div>
+                    <Dialog.Close asChild>
+                        <Link
+                            to={`/app/accounts/${accountId}/notifications`}
+                            className="shrink-0 border-t p-3 text-center text-sm font-semibold text-brand-leaf hover:bg-accent focus-visible:outline-ring"
+                        >
+                            {t("inbox.all")}
+                        </Link>
+                    </Dialog.Close>
                 </Dialog.Content>
             </Dialog.Root>
             {details}
