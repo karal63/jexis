@@ -59,6 +59,8 @@ class ReceivedCreditPostgresTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired SynchronizeExternalAccountUseCase banks;
     @Autowired SynchronizeOutboundTransfer outbound;
+    @Autowired UpdateOutboundTransferExpectedArrivalDateUseCase arrival;
+    @MockitoBean(answers = org.mockito.Answers.RETURNS_DEEP_STUBS) com.stripe.StripeClient client;
     @Autowired GetAccountAuditLogsUseCase audit;
     @MockitoBean GetStripeTransactionUseCase treasury;
     @Autowired SynchronizeReceivedCredit credits;
@@ -67,7 +69,7 @@ class ReceivedCreditPostgresTest {
     @MockitoBean RetrieveFinancialAccountUseCase stripe;
 
     @Test
-    void bankAndWithdrawalEventsAreScopedMaskedAndIdempotent() {
+    void bankAndWithdrawalEventsAreScopedMaskedAndIdempotent() throws Exception {
         UUID owner = UUID.randomUUID(), account = UUID.randomUUID(), wallet = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO users (id, first_name, last_name, email, password, is_activated, is_deleted, created_at, public_id)
@@ -111,8 +113,19 @@ class ReceivedCreditPostgresTest {
         when(stripe.execute("acct_audit", "fa_audit")).thenReturn(financial);
         assertThatThrownBy(() -> outbound.synchronize("wrong", transfer, TransactionStatus.PROCESSING))
                 .isInstanceOf(IllegalStateException.class);
-        for (var status : new TransactionStatus[]{TransactionStatus.PROCESSING, TransactionStatus.COMPLETED,
-                TransactionStatus.PROCESSING, TransactionStatus.RETURNED, TransactionStatus.COMPLETED}) {
+        outbound.synchronize("acct_audit", transfer, TransactionStatus.PROCESSING);
+        var current = new com.stripe.model.treasury.OutboundTransfer();
+        current.setId(transfer.getId());
+        current.setFinancialAccount(transfer.getFinancialAccount());
+        current.setExpectedArrivalDate(1780704000L);
+        when(client.v1().treasury().outboundTransfers().retrieve(eq(transfer.getId()), any(com.stripe.net.RequestOptions.class)))
+                .thenReturn(current);
+        transfer.setExpectedArrivalDate(current.getExpectedArrivalDate());
+        arrival.execute("acct_audit", transfer);
+        transfer.setExpectedArrivalDate(1780617600L);
+        arrival.execute("acct_audit", transfer);
+        for (var status : new TransactionStatus[]{TransactionStatus.COMPLETED, TransactionStatus.PROCESSING,
+                TransactionStatus.RETURNED, TransactionStatus.COMPLETED}) {
             outbound.synchronize("acct_audit", transfer, status);
         }
         UUID request = UUID.randomUUID();
@@ -124,7 +137,7 @@ class ReceivedCreditPostgresTest {
         var events = audit.execute(account, null, AuditLog.ActorType.STRIPE, null, null, null,
                 null, null, null, null, 1, 20, Sort.Direction.DESC).items();
         assertThat(events).extracting(e -> e.action().name()).containsExactly("TRANSFER_RETURNED",
-                "TRANSFER_COMPLETED", "TRANSFER_PROCESSING", "BANK_ACCOUNT_REMOVED", "BANK_ACCOUNT_LINKED");
+                "TRANSFER_COMPLETED", "TRANSFER_ARRIVAL_CHANGED", "TRANSFER_PROCESSING", "BANK_ACCOUNT_REMOVED", "BANK_ACCOUNT_LINKED");
         assertThat(events.get(0).metadata()).containsEntry("requestId", request.toString()).containsEntry("amount", "-950");
         assertThat(events.get(0).changes().get("status").before()).isEqualTo("COMPLETED");
         assertThat(events.toString()).contains("•• 9911").doesNotContain("111222333", "ba_audit", "obt_audit");

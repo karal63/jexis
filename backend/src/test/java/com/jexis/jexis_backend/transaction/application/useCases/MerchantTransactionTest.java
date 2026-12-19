@@ -4,6 +4,7 @@ import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.authorization.application.useCases.GetAuthorizationByStripeIdUseCase;
 import com.jexis.jexis_backend.card.application.useCases.GetCardByStripeIdUseCase;
 import com.jexis.jexis_backend.card.presentation.CardWebhookController;
+import com.jexis.jexis_backend.card.application.useCases.SynchronizeCardUseCase;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
 import com.jexis.jexis_backend.common.logging.AsyncLogger;
 import com.jexis.jexis_backend.dispute.infrastructure.DisputeRepository;
@@ -37,6 +38,7 @@ import static org.mockito.Mockito.*;
 class MerchantTransactionTest {
     private final TransactionRepository repository = mock(TransactionRepository.class);
     private final SyncBalanceUseCase sync = mock(SyncBalanceUseCase.class);
+    private final SynchronizeCardUseCase cards = mock(SynchronizeCardUseCase.class);
     private final AsyncLogger logger = mock(AsyncLogger.class);
     private final DisputeRepository disputes = mock(DisputeRepository.class);
     private final UpdateCardTransactionUseCase update = new UpdateCardTransactionUseCase(repository, disputes, logger, sync);
@@ -124,8 +126,22 @@ class MerchantTransactionTest {
         assertThat(admin.merchantCurrency()).isEqualTo(currency);
     }
 
+    @Test void onlySignedCardChangesTriggerReconciliation() throws Exception {
+        var controller = controller(mock(CreateCardTransactionUseCase.class));
+        String payload = """
+                {"id":"evt_card","object":"event","api_version":"%s","account":"acct_test",
+                 "type":"issuing_card.updated","data":{"object":{
+                   "id":"ic_test","object":"issuing.card","status":"inactive"
+                }}}
+                """.formatted(Stripe.API_VERSION);
+        assertThat(controller.handleWebhook(payload, signature(payload + " ")).getStatusCode().value()).isEqualTo(400);
+        verifyNoInteractions(cards);
+        assertThat(controller.handleWebhook(payload, signature(payload)).getStatusCode().value()).isEqualTo(200);
+        verify(cards).execute("acct_test", "ic_test");
+    }
+
     private CardWebhookController controller(CreateCardTransactionUseCase create) {
-        var controller = new CardWebhookController(logger, create, update, null);
+        var controller = new CardWebhookController(logger, create, update, cards);
         ReflectionTestUtils.setField(controller, "webhookSecret", "whsec_test");
         return controller;
     }
