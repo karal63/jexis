@@ -16,6 +16,7 @@ const AccountSettingsPage = lazy(() => import("@/pages/accounts/AccountSettingsP
 const BankAccountsPage = lazy(() => import("@/pages/accounts/BankAccountsPage"));
 const SubscriptionPlansPage = lazy(() => import("@/pages/accounts/SubscriptionPlansPage"));
 const AccountWorkspaceLayout = lazy(() => import("@/app/routes/accounts/AccountWorkspaceLayout"));
+const AuditLogsPage = lazy(() => import("@/pages/audit/AuditLogsPage"));
 const MembersPage = lazy(() => import("@/pages/members/MembersPage"));
 const MemberDetailsPage = lazy(() => import("@/pages/members/MemberDetailsPage"));
 const CardsPage = lazy(() => import("@/pages/cards/CardsPage"));
@@ -119,6 +120,13 @@ export default function Router() {
                                         path="members/:memberId/:resource?"
                                         element={<MemberDetailsPage />}
                                     />
+                                </Route>
+                                <Route
+                                    element={
+                                        <RequireAccountPermission permission="account.audit.view" />
+                                    }
+                                >
+                                    <Route path="audit-logs" element={<AuditLogsPage />} />
                                 </Route>
                                 <Route path="my-cards" element={<MyCardsPage />} />
                                 <Route

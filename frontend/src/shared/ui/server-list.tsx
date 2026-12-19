@@ -102,15 +102,22 @@ function ListToolbar<Row>({
                         : "contents"
                 }
             >
-                {filters.map(({ name, label: filterLabel, options }) => (
+                {filters.map(({ name, label: filterLabel, options, type }) => (
                     <label
                         key={name}
                         className={cn(
                             "grid gap-1 text-xs font-medium",
+                            compact &&
+                                !options &&
+                                !type &&
+                                filters.some((filter) => filter.type === "date") &&
+                                "@max-3xl/list:col-span-2",
                             compact ? "relative min-w-0 @3xl/list:max-w-52" : "max-w-48",
                         )}
                     >
-                        <span className={compact ? "sr-only" : undefined}>{filterLabel}</span>
+                        <span className={compact && type !== "date" ? "sr-only" : undefined}>
+                            {filterLabel}
+                        </span>
                         {compact && options && (
                             <ChevronDown
                                 size={15}
@@ -139,6 +146,14 @@ function ListToolbar<Row>({
                                     </option>
                                 ))}
                             </select>
+                        ) : type === "date" ? (
+                            <input
+                                type="date"
+                                name={name}
+                                value={query[name] ?? ""}
+                                onChange={(event) => change({ [name]: event.target.value })}
+                                className={cn(listFieldClass, "min-w-0", compact && "bg-card")}
+                            />
                         ) : (
                             <input
                                 name={name}

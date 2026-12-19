@@ -63,6 +63,10 @@ const accountMembers = (accountId: string) => `/accounts/${accountId}/members`;
 const memberPath = ({ accountId, memberId }: MemberKey) =>
     `${accountMembers(accountId)}/${memberId}`;
 const tags = (accountId: string) => [{ type: "AccountMembers" as const, id: accountId }];
+const changed = (accountId: string) => [
+    ...tags(accountId),
+    { type: "AccountAudit" as const, id: accountId },
+];
 
 const membersApi = baseApi.injectEndpoints({
     endpoints: (builder) => ({
@@ -79,7 +83,7 @@ const membersApi = baseApi.injectEndpoints({
             { accountId: string; publicId: string; role: AssignableRole }
         >({
             query: (body) => ({ url: "/members/add", method: "POST", body }),
-            invalidatesTags: (_result, error, { accountId }) => (error ? [] : tags(accountId)),
+            invalidatesTags: (_result, error, { accountId }) => (error ? [] : changed(accountId)),
         }),
         editMemberDisplayName: builder.mutation<Member, MemberKey & { displayName: string | null }>(
             {
@@ -88,7 +92,8 @@ const membersApi = baseApi.injectEndpoints({
                     method: "PUT",
                     body: { displayName },
                 }),
-                invalidatesTags: (_result, error, { accountId }) => (error ? [] : tags(accountId)),
+                invalidatesTags: (_result, error, { accountId }) =>
+                    error ? [] : changed(accountId),
             },
         ),
         editMemberRole: builder.mutation<Member, MemberKey & { role: AssignableRole }>({
@@ -97,12 +102,12 @@ const membersApi = baseApi.injectEndpoints({
                 method: "PATCH",
                 body: { role },
             }),
-            invalidatesTags: (_result, error, { accountId }) => (error ? [] : tags(accountId)),
+            invalidatesTags: (_result, error, { accountId }) => (error ? [] : changed(accountId)),
         }),
         removeMember: builder.mutation<void, MemberKey>({
             query: (member) => ({ url: `${memberPath(member)}/remove`, method: "POST" }),
             invalidatesTags: (_result, error, { accountId }) =>
-                error ? [] : [...tags(accountId), { type: "AccountPermissions", id: accountId }],
+                error ? [] : [...changed(accountId), { type: "AccountPermissions", id: accountId }],
         }),
         memberCards: builder.query<ListPage<Card>, ResourceList>({
             query: ({ params, ...member }) => ({ url: `${memberPath(member)}/cards`, params }),

@@ -27,6 +27,7 @@ export interface ListColumn<Row> {
 }
 
 interface ListFilter {
+    type?: "date";
     name: string;
     label: string;
     options?: readonly { value: string; label: string }[];

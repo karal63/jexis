@@ -125,6 +125,7 @@ export const baseApi = createApi({
         "Account",
         "AccountPermissions",
         "AccountMembers",
+        "AccountAudit",
         "AccountWallets",
         "AccountTransactions",
         "AccountCardholders",

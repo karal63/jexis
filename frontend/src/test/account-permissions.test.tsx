@@ -79,13 +79,17 @@ function mockRequests(permissions: (id: string) => Response | Promise<Response>)
 describe("account permissions", () => {
     beforeEach(() => vi.stubEnv("VITE_STRIPE_PUBLISHABLE_KEY", ""));
     afterEach(() => vi.unstubAllEnvs());
-    it.each(["settings", "subscription", "external-account", "bank-accounts"])(
+    it.each(["settings", "subscription", "external-account", "bank-accounts", "audit-logs"])(
         "redirects member direct visits to %s without privileged requests",
         async (route) => {
             const fetch = mockRequests(() => json([]));
             mount(`/app/accounts/a/${route}`);
             await screen.findByRole("heading", { name: "Account a" });
             expect(screen.getByTestId("location")).toHaveTextContent(/^\/app\/accounts\/a$/);
+            expect(screen.queryByRole("link", { name: "Audit logs" })).toBeNull();
+            expect(
+                fetch.mock.calls.some(([input]) => (input as Request).url.includes("/audit-logs")),
+            ).toBe(false);
             await userEvent.click(screen.getByRole("button", { name: "Profile menu" }));
             expect(
                 screen.queryByRole("link", { name: "Account settings" }),
