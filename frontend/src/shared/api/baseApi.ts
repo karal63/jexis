@@ -7,7 +7,7 @@ import type {
     FetchBaseQueryMeta,
 } from "@reduxjs/toolkit/query";
 import { env } from "@/shared/config/env";
-import { sessionEnded } from "./sessionEvents";
+import { isBackgroundRequest, sessionEnded } from "./sessionEvents";
 
 // A separate coordinator per store also keeps tests and future SSR requests isolated.
 export function createBaseQuery(): BaseQueryFn<
@@ -24,6 +24,7 @@ export function createBaseQuery(): BaseQueryFn<
         prepareHeaders: (headers) => {
             const locale = typeof document === "undefined" ? "en" : document.documentElement.lang;
             headers.set("Accept-Language", locale === "pl" ? "pl" : "en");
+            if (isBackgroundRequest()) headers.set("X-Jexis-Activity", "background");
             return headers;
         },
     });
@@ -67,7 +68,12 @@ export function createBaseQuery(): BaseQueryFn<
         if (result.error?.status !== 401 || publicRequest) return result;
         if (observedGeneration !== coordinator.generation) return requestResource();
         if (!coordinator.refresh) {
-            coordinator.refresh = request({ url: "/auth/refresh", method: "POST" }, api, options);
+            // Tabs share rotating HttpOnly cookies. Concurrent refreshes could revoke each other.
+            const rotate = () => request({ url: "/auth/refresh", method: "POST" }, api, options);
+            coordinator.refresh =
+                typeof navigator !== "undefined" && navigator.locks
+                    ? navigator.locks.request("jexis-session-refresh", rotate)
+                    : rotate();
         }
         const pending = coordinator.refresh;
         const refreshed = await pending;
@@ -114,6 +120,7 @@ export const baseApi = createApi({
     reducerPath: "api",
     baseQuery,
     tagTypes: [
+        "Sessions",
         "Accounts",
         "Account",
         "AccountPermissions",

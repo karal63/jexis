@@ -31,7 +31,9 @@ public class JwtFilter extends OncePerRequestFilter {
             for (Cookie cookie : cookies) {
                 if (!"access_token".equals(cookie.getName())) continue;
                 try {
-                    sessions.authenticate(jwtUtil.extractClaimsAt(cookie.getValue())).ifPresent(user -> {
+                    boolean foreground = !"background".equals(request.getHeader("X-Jexis-Activity"));
+                    sessions.authenticate(jwtUtil.extractClaimsAt(cookie.getValue()),
+                            request.getHeader("User-Agent"), foreground).ifPresent(user -> {
                         var auth = new UsernamePasswordAuthenticationToken(user, null, List.of());
                         SecurityContextHolder.getContext().setAuthentication(auth);
                     });

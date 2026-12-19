@@ -63,8 +63,8 @@ public class AuthController {
      * @return the created account and tokens
      */
     @PostMapping("/signup")
-    public ResponseEntity<?> signup(@Valid @RequestBody CreateDto body) {
-        SignupResult result = signupUseCase.execute(body);
+    public ResponseEntity<?> signup(@Valid @RequestBody CreateDto body, HttpServletRequest request) {
+        SignupResult result = signupUseCase.execute(body, request.getHeader(HttpHeaders.USER_AGENT));
         TokenPair tokens = result.tokens();
 
         ResponseCookie accessCookie = ResponseCookie.from("access_token", tokens.getAccessToken())
@@ -102,26 +102,7 @@ public class AuthController {
             @CookieValue(name = "refresh_token", required = false) String refreshToken,
             @CookieValue(name = "access_token", required = false) String accessToken) {
         sessions.logout(refreshToken, accessToken);
-        ResponseCookie accessCookie = ResponseCookie.from("access_token", "")
-                .httpOnly(true)
-                .secure(true)
-                .path("/") // MUST match original path
-                .maxAge(0) // expire immediately
-                .sameSite("Strict")
-                .build();
-
-        ResponseCookie refreshCookie = ResponseCookie.from("refresh_token", "")
-                .httpOnly(true)
-                .secure(true)
-                .path("/") // MUST match original path
-                .maxAge(0)
-                .sameSite("Strict")
-                .build();
-
-        return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, accessCookie.toString())
-                .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
-                .build();
+        return clearSessionCookies(ResponseEntity.ok()).build();
     }
 
     /**
@@ -137,7 +118,7 @@ public class AuthController {
     public ResponseEntity<?> login(@Valid @RequestBody LoginDto body, HttpServletRequest request) {
         rateLimits.check("login-identity", request.getRemoteAddr() + "|"
                 + RateLimitService.normalizeEmail(body.email()));
-        LoginResult result = loginUseCase.execute(body);
+        LoginResult result = loginUseCase.execute(body, request.getHeader(HttpHeaders.USER_AGENT));
         TokenPair tokens = result.tokens();
 
         ResponseCookie accessCookie = ResponseCookie.from("access_token", tokens.getAccessToken())
@@ -198,6 +179,15 @@ public class AuthController {
                 .header(HttpHeaders.SET_COOKIE, accessCookie.toString())
                 .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
                 .body(result.user());
+    }
+
+    static ResponseEntity.HeadersBuilder<?> clearSessionCookies(ResponseEntity.HeadersBuilder<?> response) {
+        for (String name : new String[] {"access_token", "refresh_token"}) {
+            ResponseCookie cookie = ResponseCookie.from(name, "").httpOnly(true).secure(true)
+                    .path("/").maxAge(0).sameSite("Strict").build();
+            response.header(HttpHeaders.SET_COOKIE, cookie.toString());
+        }
+        return response;
     }
 
     @PostMapping("/forgot-password")

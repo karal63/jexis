@@ -2,6 +2,7 @@ package com.jexis.jexis_backend.auth.application.security;
 
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import com.jexis.jexis_backend.auth.application.dto.TokenPair;
+import com.jexis.jexis_backend.auth.application.dto.SessionResponse;
 import com.jexis.jexis_backend.auth.domain.entities.AuthSession;
 import com.jexis.jexis_backend.auth.domain.exception.InvalidRtException;
 import com.jexis.jexis_backend.auth.infrastructure.AuthSessionRepository;
@@ -31,11 +32,21 @@ public class AuthSessionService {
 
     @Transactional
     public TokenPair create(UUID userId) {
+        return create(userId, null);
+    }
+
+    @Transactional
+    public TokenPair create(UUID userId, String userAgent) {
+        SessionDevice device = SessionDevice.from(userAgent);
         User user = users.findForSessionUpdate(userId).orElseThrow(InvalidRtException::new);
         UUID sessionId = UUID.randomUUID();
         TokenPair tokens = tokens(user, sessionId);
-        repository.save(new AuthSession(sessionId, user, HashUtils.sha256(tokens.getRefreshToken()),
-                jwt.extractClaimsRt(tokens.getRefreshToken()).getExpiration().toInstant()));
+        AuthSession session = new AuthSession(sessionId, user, HashUtils.sha256(tokens.getRefreshToken()),
+                jwt.extractClaimsRt(tokens.getRefreshToken()).getExpiration().toInstant());
+        session.setBrowser(device.browser());
+        session.setOperatingSystem(device.os());
+        session.setDeviceType(device.type());
+        repository.save(session);
         return tokens;
     }
 
@@ -58,17 +69,28 @@ public class AuthSessionService {
         return new Rotation(user, tokens);
     }
 
-    @Transactional(readOnly = true)
-    public Optional<AuthUser> authenticate(Claims claims) {
+    public Optional<AuthUser> authenticate(Claims claims, String userAgent, boolean foreground) {
         UUID userId = claimId(claims, "id");
         UUID sessionId = claimId(claims, "sid");
-        var rows = repository.findPrincipal(sessionId, userId, Instant.now());
+        Instant now = Instant.now();
+        var rows = repository.findPrincipal(sessionId, userId, now);
         if (rows.isEmpty()) return Optional.empty();
         var user = rows.get(0);
+        Instant cutoff = now.minusSeconds(5 * 60);
+        if (foreground && (user.getLastActiveAt() == null || !user.getLastActiveAt().isAfter(cutoff))) {
+            // Only pre-migration sessions need device detection here.
+            SessionDevice device = SessionDevice.from(user.getLastActiveAt() == null ? userAgent : null);
+            repository.recordActivity(sessionId, now, cutoff, device.browser(), device.os(), device.type());
+        }
         List<UserRole> roles = rows.stream().map(AuthSessionRepository.PrincipalRow::getRole)
                 .filter(java.util.Objects::nonNull).toList();
         return Optional.of(new AuthUser(user.getUserId(), user.getName(), user.getEmail(),
-                user.getActivated(), roles));
+                user.getActivated(), roles, sessionId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<SessionResponse> listActive(AuthUser user) {
+        return repository.listActive(user.id(), user.sessionId(), Instant.now());
     }
 
     @Transactional
@@ -91,9 +113,16 @@ public class AuthSessionService {
         } catch (InvalidRtException ex) {
             return; // Legacy cookies are cleared by the controller too.
         }
-        if (users.findForSessionUpdate(userId).isEmpty()) return;
-        repository.findActive(sessionId, userId, Instant.now())
-                .ifPresent(session -> session.setRevokedAt(Instant.now()));
+        revokeSession(userId, sessionId);
+    }
+
+    @Transactional
+    public boolean revokeSession(UUID userId, UUID sessionId) {
+        if (users.findForSessionUpdate(userId).isEmpty()) return false;
+        Instant now = Instant.now();
+        var session = repository.findActive(sessionId, userId, now);
+        session.ifPresent(active -> active.setRevokedAt(now));
+        return session.isPresent();
     }
 
     @Transactional

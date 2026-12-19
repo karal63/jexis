@@ -48,13 +48,13 @@ public class SignupUseCase {
      * @return a {@link SignupResult} containing the new user and token
      * pair
      */
-    public SignupResult execute(CreateDto body) {
+    public SignupResult execute(CreateDto body, String userAgent) {
         logger.info("AUTH", "Signup started for email: " + body.getEmail());
 
         List<UserRole> roles = List.of(UserRole.USER);
         User user = createUserUseCase.execute(body, roles);
 
-        TokenPair tokens = sessions.create(user.getId());
+        TokenPair tokens = sessions.create(user.getId(), userAgent);
 
         UserResponseDto userResponse = new UserResponseDto(user.getId(), user.getFirstName(),
                 user.getLastName(), user.getEmail(),

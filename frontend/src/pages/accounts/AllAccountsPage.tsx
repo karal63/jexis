@@ -3,8 +3,7 @@ import { Building2, ChevronRight, Cog, Leaf, LogOut, Plus, Search } from "lucide
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useLogoutMutation } from "@/features/auth";
 import { accountName, useCreateAccountMutation, useMyAccountsQuery } from "@/features/accounts";
-import { useAppDispatch, useAppSelector } from "@/app/hooks";
-import { sessionEnded } from "@/shared/api/sessionEvents";
+import { useAppSelector } from "@/app/hooks";
 import { getApiError } from "@/shared/api/apiError";
 import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
@@ -18,7 +17,6 @@ export default function AllAccountsPage() {
         useCreateAccountMutation();
     const [confirmingCreate, setConfirmingCreate] = useState(false);
     const user = useAppSelector((state) => state.session.user);
-    const dispatch = useAppDispatch();
     const [logout, { isLoading: signingOut }] = useLogoutMutation();
     const [logoutError, setLogoutError] = useState<unknown>(null);
     const [draftSearch, setDraftSearch] = useState("");
@@ -44,7 +42,6 @@ export default function AllAccountsPage() {
         setLogoutError(null);
         try {
             await logout().unwrap();
-            dispatch(sessionEnded());
         } catch (error) {
             setLogoutError(error);
         }

@@ -76,7 +76,13 @@ class AuthSessionIntegrationTest {
     }
 
     private HttpResponse<String> request(String method, String path, String cookie, String body) throws Exception {
+        return request(method, path, cookie, body, Map.of());
+    }
+
+    private HttpResponse<String> request(String method, String path, String cookie, String body,
+            Map<String, String> headers) throws Exception {
         var builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api" + path));
+        headers.forEach(builder::header);
         if (cookie != null) builder.header("Cookie", cookie);
         if (body != null) builder.header("Content-Type", "application/json");
         return HttpClient.newHttpClient().send(builder.method(method, body == null
@@ -85,6 +91,140 @@ class AuthSessionIntegrationTest {
     }
 
     private String cookie(TokenPair pair) { return "access_token=" + pair.getAccessToken(); }
+
+    private static final String DESKTOP = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    private static final String MOBILE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+            + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+
+    @Test void foregroundActivityBackfillsLegacySessionsAndThrottlesWrites() throws Exception {
+        var pair = sessions.create(user().getId());
+        var legacy = stored(pair);
+        legacy.setDeviceType(null);
+        legacy.setLastActiveAt(null);
+        repository.saveAndFlush(legacy);
+        assertThat(request("GET", "/auth/me", cookie(pair), null,
+                Map.of("X-Jexis-Activity", "background")).statusCode()).isEqualTo(200);
+        assertThat(stored(pair).getLastActiveAt()).isNull();
+        request("GET", "/auth/me", cookie(pair), null, Map.of("User-Agent", MOBILE));
+        var active = stored(pair);
+        assertThat(active.getLastActiveAt()).isNotNull();
+        assertThat(active.getBrowser()).isEqualTo("Safari");
+        assertThat(active.getOperatingSystem()).isEqualTo("iOS");
+        assertThat(active.getDeviceType()).isEqualTo("MOBILE");
+        request("GET", "/auth/me", cookie(pair), null);
+        assertThat(stored(pair).getLastActiveAt()).isEqualTo(active.getLastActiveAt());
+        active.setLastActiveAt(Instant.now().minusSeconds(301));
+        repository.saveAndFlush(active);
+        request("GET", "/auth/me", cookie(pair), null, Map.of("User-Agent", DESKTOP));
+        assertThat(stored(pair).getLastActiveAt()).isAfter(active.getLastActiveAt());
+        assertThat(stored(pair).getBrowser()).isEqualTo("Safari");
+    }
+
+    private HttpResponse<String> revoke(TokenPair actor, String suffix) throws Exception {
+        return request("DELETE", "/me/sessions" + suffix, actor == null ? null : cookie(actor), null,
+                Map.of("X-Jexis-Action", "revoke-session"));
+    }
+
+    @Test void listOnlyOwnActiveSessionsWithCurrentFirstAndNewestActivityNext() throws Exception {
+        var user = user();
+        var current = sessions.create(user.getId(), DESKTOP);
+        var older = sessions.create(user.getId(), MOBILE);
+        var newer = sessions.create(user.getId(), MOBILE);
+        var expired = stored(sessions.create(user.getId()));
+        expired.setExpiresAt(Instant.now().minusSeconds(1));
+        repository.saveAndFlush(expired);
+        var revoked = sessions.create(user.getId());
+        sessions.logout(revoked.getRefreshToken(), null);
+        sessions.create(user().getId());
+        var previous = stored(older);
+        previous.setLastActiveAt(Instant.now().minusSeconds(60));
+        repository.saveAndFlush(previous);
+
+        var response = request("GET", "/me/sessions", cookie(current), null);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).doesNotContain("refreshToken", "userId", "expiresAt", "revokedAt", "Mozilla");
+        var rows = new tools.jackson.databind.ObjectMapper().readTree(response.body());
+        assertThat(rows.size()).isEqualTo(3);
+        assertThat(rows.get(0).get("id").asString()).isEqualTo(stored(current).getId().toString());
+        assertThat(rows.get(0).get("current").asBoolean()).isTrue();
+        assertThat(rows.get(0).get("operatingSystem").asString()).isEqualTo("macOS");
+        assertThat(rows.get(0).get("deviceType").asString()).isEqualTo("DESKTOP");
+        assertThat(rows.get(1).get("current").asBoolean()).isFalse();
+        assertThat(rows.get(1).get("id").asString()).isEqualTo(stored(newer).getId().toString());
+        assertThat(rows.get(2).get("id").asString()).isEqualTo(previous.getId().toString());
+    }
+
+    @Test void sessionActionsRequireAuthenticationAndCustomHeader() throws Exception {
+        assertThat(request("GET", "/me/sessions", null, null).statusCode()).isEqualTo(401);
+        var pair = sessions.create(user().getId());
+        for (String suffix : List.of("", "/" + stored(pair).getId())) {
+            assertThat(revoke(null, suffix).statusCode()).isEqualTo(401);
+            assertThat(request("DELETE", "/me/sessions" + suffix, cookie(pair), null).statusCode()).isEqualTo(403);
+        }
+        assertThat(stored(pair).getRevokedAt()).isNull();
+    }
+
+    @Test void revokeIsIdempotentAndScopedToTheCaller() throws Exception {
+        var user = user();
+        var caller = sessions.create(user.getId());
+        var remote = sessions.create(user.getId());
+        var foreign = sessions.create(user().getId());
+        for (var target : List.of(foreign, remote, remote)) {
+            var response = revoke(caller, "/" + stored(target).getId());
+            assertThat(response.statusCode()).isEqualTo(204);
+            assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
+        }
+        assertThat(stored(foreign).getRevokedAt()).isNull();
+        assertThat(request("GET", "/auth/me", cookie(remote), null).statusCode()).isEqualTo(401);
+        assertThatThrownBy(() -> refresh.execute(remote.getRefreshToken())).isInstanceOf(InvalidRtException.class);
+        assertThat(request("GET", "/auth/me", cookie(caller), null).statusCode()).isEqualTo(200);
+        assertThat(revoke(caller, "/" + stored(caller).getId()).headers().allValues("Set-Cookie")).hasSize(2);
+        assertThat(stored(caller).getRevokedAt()).isNotNull();
+    }
+
+    @Test void logoutEverywhereRevokesOnlyThisUserAndClearsBothCookies() throws Exception {
+        var user = user();
+        var caller = sessions.create(user.getId());
+        var remote = sessions.create(user.getId());
+        var foreign = sessions.create(user().getId());
+        var response = revoke(caller, "");
+        assertThat(response.statusCode()).isEqualTo(204);
+        assertThat(response.headers().allValues("Set-Cookie")).hasSize(2)
+                .allSatisfy(value -> assertThat(value).contains("Max-Age=0", "HttpOnly", "Secure", "SameSite=Strict"));
+        for (var pair : List.of(caller, remote)) {
+            assertThat(request("GET", "/auth/me", cookie(pair), null).statusCode()).isEqualTo(401);
+            assertThatThrownBy(() -> refresh.execute(pair.getRefreshToken())).isInstanceOf(InvalidRtException.class);
+        }
+        assertThat(request("GET", "/auth/me", cookie(foreign), null).statusCode()).isEqualTo(200);
+    }
+
+    @Test void concurrentRotationCannotEscapeRevocation() throws Exception {
+        var user = user();
+        var caller = sessions.create(user.getId());
+        var remote = sessions.create(user.getId());
+        String target = "/" + stored(remote).getId();
+        var start = new CyclicBarrier(2);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var rotation = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                try {
+                    return refresh.execute(remote.getRefreshToken()).tokens();
+                } catch (InvalidRtException revokedFirst) {
+                    return remote;
+                }
+            });
+            var delete = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return revoke(caller, target).statusCode();
+            });
+            assertThat(delete.get(10, TimeUnit.SECONDS)).isEqualTo(204);
+            var pair = rotation.get(10, TimeUnit.SECONDS);
+            assertThat(request("GET", "/auth/me", cookie(pair), null).statusCode()).isEqualTo(401);
+            assertThatThrownBy(() -> refresh.execute(pair.getRefreshToken())).isInstanceOf(InvalidRtException.class);
+        } finally { executor.shutdownNow(); }
+    }
 
     @Test void currentUserRequiresSessionAndReturnsProfile() throws Exception {
         assertThat(request("GET", "/auth/me", null, null).statusCode()).isEqualTo(401);
@@ -363,10 +503,13 @@ class AuthSessionIntegrationTest {
         String unique = Long.toString(System.nanoTime());
         String body = "{\"firstName\":\"New\",\"lastName\":\"User\",\"email\":\"" + unique
                 + "@example.com\",\"phoneNumber\":null,\"password\":\"password-123\"}";
-        var response = request("POST", "/auth/signup", null, body);
+        var response = request("POST", "/auth/signup", null, body, Map.of("User-Agent", MOBILE));
         assertThat(response.statusCode()).isEqualTo(200);
         String refreshCookie = response.headers().allValues("Set-Cookie").stream()
                 .filter(value -> value.startsWith("refresh_token=")).findFirst().orElseThrow().split(";", 2)[0];
+        UUID sessionId = UUID.fromString(jwt.extractClaimsRt(refreshCookie.substring("refresh_token=".length()))
+                .get("sid", String.class));
+        assertThat(repository.findById(sessionId).orElseThrow().getBrowser()).isEqualTo("Safari");
         assertThat(request("POST", "/auth/refresh", refreshCookie, null).statusCode()).isEqualTo(200);
     }
 
@@ -375,10 +518,13 @@ class AuthSessionIntegrationTest {
         user.setPassword(new Argon2PasswordEncoder(16, 32, 1, 60000, 10).encode("password-123"));
         users.saveAndFlush(user);
         String body = "{\"email\":\"" + user.getEmail() + "\",\"password\":\"password-123\"}";
-        var response = request("POST", "/auth/login", null, body);
+        var response = request("POST", "/auth/login", null, body, Map.of("User-Agent", DESKTOP));
         assertThat(response.statusCode()).isEqualTo(200);
         String refreshCookie = response.headers().allValues("Set-Cookie").stream()
                 .filter(value -> value.startsWith("refresh_token=")).findFirst().orElseThrow().split(";", 2)[0];
+        UUID sessionId = UUID.fromString(jwt.extractClaimsRt(refreshCookie.substring("refresh_token=".length()))
+                .get("sid", String.class));
+        assertThat(repository.findById(sessionId).orElseThrow().getBrowser()).isEqualTo("Chrome");
         assertThat(request("POST", "/auth/refresh", refreshCookie, null).statusCode()).isEqualTo(200);
         deleteUser.execute(user.getId());
         assertThat(request("POST", "/auth/login", null, body).statusCode()).isEqualTo(400);

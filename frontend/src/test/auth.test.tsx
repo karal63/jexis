@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
@@ -10,6 +10,7 @@ import { sessionReceived } from "@/features/auth/model/sessionSlice";
 import { sessionEnded } from "@/shared/api/sessionEvents";
 import { signupSchema, toSignupRequest } from "@/features/auth/model/signup.schema";
 import { baseApi } from "@/shared/api/baseApi";
+import { SessionProvider } from "@/app/providers/SessionProvider";
 import App from "@/app/App";
 const user = {
     id: "user-1",
@@ -123,6 +124,67 @@ describe("auth forms", () => {
     });
 });
 describe("session lifecycle", () => {
+    it.each(["logout", "logoutEverywhere"] as const)(
+        "synchronizes %s between tabs and clears cached data",
+        async (action) => {
+            mockFetch(() => new Response(null, { status: 204 }));
+            const first = createAppStore();
+            const second = createAppStore();
+            for (const store of [first, second]) {
+                store.dispatch(sessionReceived(user));
+                await store.dispatch(authApi.util.upsertQueryData("currentUser", undefined, user));
+                render(
+                    <Provider store={store}>
+                        <SessionProvider>Signed in</SessionProvider>
+                    </Provider>,
+                );
+            }
+            await act(async () => {
+                await first.dispatch(authApi.endpoints[action].initiate()).unwrap();
+            });
+            await waitFor(() => expect(second.getState().session.status).toBe("anonymous"));
+            for (const store of [first, second]) {
+                expect(store.getState().session.user).toBeNull();
+                expect(Object.keys(store.getState().api.queries)).toHaveLength(0);
+            }
+        },
+    );
+
+    it("marks hidden and idle requests as background until another interaction", async () => {
+        const activity: (string | null)[] = [];
+        mockFetch((request) => {
+            activity.push(request.headers.get("X-Jexis-Activity"));
+            return json([]);
+        });
+        const store = createAppStore();
+        store.dispatch(sessionReceived(user));
+        render(
+            <Provider store={store}>
+                <SessionProvider>Signed in</SessionProvider>
+            </Provider>,
+        );
+        const load = () =>
+            store
+                .dispatch(
+                    authApi.endpoints.getSessions.initiate(undefined, {
+                        forceRefetch: true,
+                        subscribe: false,
+                    }),
+                )
+                .unwrap();
+        const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+        await load();
+        hidden.mockReturnValue(false);
+        const now = Date.now();
+        const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+        window.dispatchEvent(new Event("pointerdown"));
+        clock.mockReturnValue(now + 61_000);
+        await load();
+        window.dispatchEvent(new Event("keydown"));
+        await load();
+        expect(activity).toEqual(["background", "background", null]);
+    });
+
     it("restores the session on reload and logs out through the server", async () => {
         mockFetch((request) =>
             request.url.endsWith("/logout") ? new Response(null, { status: 204 }) : json(user),
@@ -195,6 +257,44 @@ describe("session lifecycle", () => {
         second.unsubscribe();
         store.dispatch(baseApi.util.resetApiState());
     });
+    it("serializes rotating refresh cookies across stores with Web Locks", async () => {
+        let queue = Promise.resolve();
+        const lock = vi.fn((_name: string, task: () => Promise<void>) => {
+            queue = queue.then(task);
+            return queue;
+        });
+        const original = Object.getOwnPropertyDescriptor(navigator, "locks");
+        Object.defineProperty(navigator, "locks", { value: { request: lock }, configurable: true });
+        try {
+            let inFlight = 0;
+            let peak = 0;
+            let requests = 0;
+            mockFetch(async (request) => {
+                if (!request.url.endsWith("/refresh"))
+                    return ++requests <= 2 ? json({}, 401) : json(user);
+                peak = Math.max(peak, ++inFlight);
+                await new Promise((resolve) => setTimeout(resolve, 10));
+                inFlight--;
+                return json(user);
+            });
+            const results = await Promise.all(
+                [createAppStore(), createAppStore()].map((store) =>
+                    store
+                        .dispatch(
+                            authApi.endpoints.currentUser.initiate(undefined, { subscribe: false }),
+                        )
+                        .unwrap(),
+                ),
+            );
+            expect(results).toEqual([user, user]);
+            expect(lock).toHaveBeenCalledTimes(2);
+            expect(peak).toBe(1);
+        } finally {
+            if (original) Object.defineProperty(navigator, "locks", original);
+            else Reflect.deleteProperty(navigator, "locks");
+        }
+    });
+
     it("ends the session and clears cached resources when refresh is rejected", async () => {
         const store = createAppStore();
         store.dispatch(sessionReceived(user));

@@ -1,6 +1,8 @@
 import { baseApi } from "@/shared/api/baseApi";
 import { sessionReceived } from "../model/sessionSlice";
-import type { AuthUser, LoginRequest, SignupRequest } from "./auth.types";
+import type { ActiveSession, AuthUser, LoginRequest, SignupRequest } from "./auth.types";
+
+const revokeHeaders = { "X-Jexis-Action": "revoke-session" };
 
 export const authApi = baseApi.injectEndpoints({
     endpoints: (builder) => ({
@@ -63,6 +65,25 @@ export const authApi = baseApi.injectEndpoints({
             }),
         }),
 
+        getSessions: builder.query<ActiveSession[], void>({
+            query: () => "/me/sessions",
+            providesTags: ["Sessions"],
+            keepUnusedDataFor: 0,
+        }),
+
+        revokeSession: builder.mutation<void, string>({
+            query: (id) => ({
+                url: `/me/sessions/${encodeURIComponent(id)}`,
+                method: "DELETE",
+                headers: revokeHeaders,
+            }),
+            invalidatesTags: (_result, error) => (error ? [] : ["Sessions"]),
+        }),
+
+        logoutEverywhere: builder.mutation<void, void>({
+            query: () => ({ url: "/me/sessions", method: "DELETE", headers: revokeHeaders }),
+        }),
+
         logout: builder.mutation<void, void>({
             query: () => ({ url: "/auth/logout", method: "POST" }),
         }),
@@ -76,5 +97,8 @@ export const {
     useResendActivationEmailMutation,
     useRequestPasswordChangeMutation,
     useResetPasswordMutation,
+    useGetSessionsQuery,
+    useRevokeSessionMutation,
+    useLogoutEverywhereMutation,
     useLogoutMutation,
 } = authApi;
