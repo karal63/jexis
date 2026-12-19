@@ -8,7 +8,7 @@ import {
     useCreateOnboardingLinkMutation,
 } from "@/features/accounts";
 import { AccountDeletionSection } from "@/features/accounts/ui/AccountDeletionSection";
-import { AccountDashboard } from "@/features/accounts/ui/AccountDashboard";
+import { AccountDashboard, MemberDashboard } from "@/features/accounts/ui/AccountDashboard";
 import ExternalAccountSetup from "@/features/accounts/ui/ExternalAccountSetup";
 import { setLastVisitedAccount } from "@/features/accounts/model/lastVisitedAccount";
 import { useAppSelector } from "@/app/hooks";
@@ -205,12 +205,15 @@ function AccountOverview({
                             {t("accounts.externalAccountContactOwner")}
                         </p>
                     )}
-                    {status === "COMPLETED" && can("account.wallets.view") && (
-                        <AccountDashboard
-                            accountId={accountId}
-                            canCreateWallet={can("account.wallets.manage")}
-                        />
-                    )}
+                    {status === "COMPLETED" &&
+                        (can("account.wallets.view") ? (
+                            <AccountDashboard
+                                accountId={accountId}
+                                canCreateWallet={can("account.wallets.manage")}
+                            />
+                        ) : (
+                            <MemberDashboard accountId={accountId} userId={userId} />
+                        ))}
                 </section>
             ) : null}
         </>
