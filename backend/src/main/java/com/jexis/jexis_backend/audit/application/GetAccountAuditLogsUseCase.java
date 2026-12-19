@@ -23,11 +23,11 @@ public class GetAccountAuditLogsUseCase {
 
     public record Entry(UUID id, Instant createdAt, UUID actorId, String actorName, AuditLog.ActorType actorType,
             AuditAction action, AuditLog.ResourceType resourceType, UUID resourceId, String resourceName,
-            Map<String, AuditLog.Change> changes) {
+            Map<String, AuditLog.Change> changes, Map<String, String> metadata) {
         static Entry from(AuditLog log) {
             return new Entry(log.getId(), log.getCreatedAt(), log.getActorId(), log.getActorName(),
                     log.getActorType(), log.getAction(), log.getResourceType(), log.getResourceId(),
-                    log.getResourceName(), log.getChanges());
+                    log.getResourceName(), log.getChanges(), log.getMetadata());
         }
     }
 

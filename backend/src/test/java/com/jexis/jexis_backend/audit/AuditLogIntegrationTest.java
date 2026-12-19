@@ -11,6 +11,8 @@ import com.jexis.jexis_backend.member.domain.entities.Member;
 import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
 import com.jexis.jexis_backend.user.domain.entities.User;
+import com.jexis.jexis_backend.stripe.application.useCases.*;
+import static org.mockito.Mockito.*;
 import com.jexis.jexis_backend.user.domain.enums.UserRole;
 import com.jexis.jexis_backend.user.infrastructure.UserRepository;
 import java.net.URI;
@@ -41,6 +43,9 @@ class AuditLogIntegrationTest {
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
     @MockitoBean CheckAccountResourceLimitUseCase limits;
+    @MockitoBean CreateTreasuryAccount createWallet;
+    @MockitoBean UpdateStripeWalletUseCase updateWallet;
+    @MockitoBean CloseStripeWalletUseCase closeWallet;
     @Value("${local.server.port}") int port;
     User owner;
     Account account;
@@ -77,6 +82,36 @@ class AuditLogIntegrationTest {
         var response = send(token, "GET", path + "/audit-logs" + params, null);
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         return json.readTree(response.body());
+    }
+
+    @Test void recordsOnlyCommittedWalletTransitions() throws Exception {
+        var stripe = new com.stripe.model.treasury.FinancialAccount();
+        stripe.setId("fa_" + UUID.randomUUID());
+        when(createWallet.execute(account.getConnectAccountId(), "Travel")).thenReturn(stripe);
+        var created = send(token, "POST", "/wallets/create-treasury-account", """
+                {"accountId":"%s","name":"Travel"}
+                """.formatted(account.getId()));
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(200);
+        var id = json.readTree(created.body()).get("id").asString();
+        var url = path + "/wallets/" + id;
+        for (int i = 0; i < 2; i++) {
+            assertThat(send(token, "PATCH", url + "/edit", """
+                    {"name":"Trips"}
+                    """).statusCode()).isEqualTo(200);
+        }
+        verify(updateWallet).execute(eq(account.getConnectAccountId()), eq(stripe.getId()), any());
+        doThrow(new IllegalStateException("Rejected")).doNothing()
+                .when(closeWallet).execute(account.getConnectAccountId(), stripe.getId());
+        assertThat(send(token, "POST", url + "/close", null).statusCode()).isEqualTo(500);
+        assertThat(history("").get("totalItems").asInt()).isEqualTo(2);
+        assertThat(send(token, "POST", url + "/close", null).statusCode()).isEqualTo(200);
+        var events = history("?resourceType=WALLET&resourceId=" + id).get("items");
+        assertThat(events.size()).isEqualTo(3);
+        assertThat(events.at("/0/action").asString()).isEqualTo("WALLET_CLOSED");
+        assertThat(events.at("/1/changes/name/before").asString()).isEqualTo("Travel");
+        assertThat(events.at("/1/changes/name/after").asString()).isEqualTo("Trips");
+        assertThat(events.at("/2/action").asString()).isEqualTo("WALLET_CREATED");
+        assertThat(events.toString()).doesNotContain(stripe.getId());
     }
 
     @Test void tracksChangesWithoutDuplicatesAndRetainsHistoricalNamesAfterRemoval() throws Exception {

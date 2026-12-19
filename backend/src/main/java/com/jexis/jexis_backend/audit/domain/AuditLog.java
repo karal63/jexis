@@ -18,7 +18,7 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AuditLog {
     public enum ActorType { USER, SYSTEM, STRIPE }
-    public enum ResourceType { MEMBER }
+    public enum ResourceType { MEMBER, WALLET }
     public record Change(String before, String after) {}
 
     @Id @GeneratedValue(strategy = GenerationType.UUID)
@@ -45,12 +45,15 @@ public class AuditLog {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     private Map<String, Change> changes;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false, columnDefinition = "jsonb")
+    private Map<String, String> metadata;
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
     public AuditLog(UUID accountId, UUID actorId, String actorName, ActorType actorType,
             AuditAction action, ResourceType resourceType, UUID resourceId, String resourceName,
-            Map<String, Change> changes) {
+            Map<String, Change> changes, Map<String, String> metadata) {
         this.accountId = accountId;
         this.actorId = actorId;
         this.actorName = actorName;
@@ -60,6 +63,7 @@ public class AuditLog {
         this.resourceId = resourceId;
         this.resourceName = resourceName;
         this.changes = Map.copyOf(changes);
+        this.metadata = Map.copyOf(metadata);
         this.createdAt = Instant.now();
     }
 }

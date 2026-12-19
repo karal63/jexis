@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.*;
 /** Every test owns a random schema; no existing tables or schemas are modified. */
 @Tag("postgres")
 class MigrationIntegrationTest {
-    private static final int LATEST = 22;
+    private static final int LATEST = 23;
     private DriverManagerDataSource dataSource;
     private JdbcTemplate jdbc;
     private String schema;

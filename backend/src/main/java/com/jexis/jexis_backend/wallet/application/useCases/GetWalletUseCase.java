@@ -1,6 +1,10 @@
 package com.jexis.jexis_backend.wallet.application.useCases;
 
-import java.util.Optional;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import lombok.RequiredArgsConstructor;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -19,11 +23,18 @@ import com.jexis.jexis_backend.wallet.infrastructure.WalletRepository;
  * Author: Leo
  */
 @Service
+@RequiredArgsConstructor
 public class GetWalletUseCase {
-    WalletRepository repo;
+    private final WalletRepository repo;
+    private final EntityManager em;
 
-    public GetWalletUseCase(WalletRepository repo) {
-        this.repo = repo;
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Wallet forUpdate(UUID id) {
+        Wallet wallet = execute(id);
+        // Authorization may have read this wallet before another request committed.
+        em.refresh(wallet, LockModeType.PESSIMISTIC_WRITE);
+        if (wallet.getIsDeleted()) throw new WalletNotFoundException();
+        return wallet;
     }
 
     /**

@@ -10,6 +10,9 @@ import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import com.jexis.jexis_backend.audit.domain.AuditLog.ResourceType;
+import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -42,15 +45,36 @@ public class RecordAuditLogUseCase {
     // Snapshot before mutation, including when a member edits their own name or leaves.
     private void record(Member member, AuditAction action, String field, String before, String after) {
         if (Objects.equals(before, after)) return;
+        user(member.getAccount().getId(), action, ResourceType.MEMBER, member.getId(),
+                member.getEffectiveDisplayName(), Map.of(field, new Change(before, after)), Map.of());
+    }
+
+    public void walletCreated(Wallet wallet) {
+        wallet(wallet, AuditAction.WALLET_CREATED, "status", null, "OPEN");
+    }
+
+    public void walletRenamed(Wallet wallet, String next) {
+        wallet(wallet, AuditAction.WALLET_RENAMED, "name", wallet.getName(), next);
+    }
+
+    public void walletClosed(Wallet wallet) {
+        wallet(wallet, AuditAction.WALLET_CLOSED, "status", "OPEN", "CLOSED");
+    }
+
+    private void wallet(Wallet wallet, AuditAction action, String field, String before, String after) {
+        user(wallet.getAccount().getId(), action, ResourceType.WALLET, wallet.getId(), wallet.getName(),
+                Map.of(field, new Change(before, after)), Map.of("currency", wallet.getCurrency()));
+    }
+
+    void user(UUID accountId, AuditAction action, ResourceType type, UUID id, String name,
+            Map<String, Change> changes, Map<String, String> metadata) {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof AuthUser actor)) {
-            throw new IllegalStateException("Member audit events require an authenticated user");
+            throw new IllegalStateException("User audit events require an authenticated user");
         }
-        var accountId = member.getAccount().getId();
         String actorName = members.findByAccountIdAndUserId(accountId, actor.id())
                 .map(Member::getEffectiveDisplayName).orElse(actor.name());
         logs.save(new AuditLog(accountId, actor.id(), actorName, AuditLog.ActorType.USER, action,
-                AuditLog.ResourceType.MEMBER, member.getId(), member.getEffectiveDisplayName(),
-                Map.of(field, new Change(before, after))));
+                type, id, name, changes, metadata));
     }
 }
