@@ -23,10 +23,10 @@ import {
     type SpendingLimit,
 } from "./cardsApi";
 
-export type CardAction = "edit" | "replace" | "delete" | "testPayment";
+export type CardAction = "edit" | "editLimits" | "replace" | "delete" | "testPayment";
 
 export function CardActionDialog({
-    action,
+    action: requestedAction,
     card,
     cardKey,
     onClose,
@@ -39,6 +39,8 @@ export function CardActionDialog({
     onComplete: (card?: Card) => void;
 }) {
     const { t } = useI18n();
+    const limitsOnly = requestedAction === "editLimits";
+    const action = limitsOnly ? "edit" : requestedAction;
     const notify = useNotify();
     const [edit, editResult] = useEditCardMutation();
     const [replace, replaceResult] = useReplaceCardMutation();
@@ -55,13 +57,16 @@ export function CardActionDialog({
     const [validation, setValidation] = useState<
         "cards.invalidAmount" | "cards.invalidPaymentAmount" | "cards.duplicateInterval" | null
     >(null);
-    const [limits, setLimits] = useState(() =>
-        (card.spendingLimits ?? []).map(({ interval, amount }, id) => ({
+    const [limits, setLimits] = useState(() => {
+        if (limitsOnly && !card.spendingLimits?.length) {
+            return [{ id: 0, interval: spendingIntervals[0], amount: "" }];
+        }
+        return (card.spendingLimits ?? []).map(({ interval, amount }, id) => ({
             id,
             interval,
             amount: String(amount / 10 ** minorUnitDigits(card.currency)),
-        })),
-    );
+        }));
+    });
     const [nextId, setNextId] = useState(limits.length);
     const pendingReason = card.pendingReplacementReason;
     const currency = card.currency.toUpperCase();
@@ -97,7 +102,7 @@ export function CardActionDialog({
                             ));
                     await edit({
                         ...cardKey,
-                        status: status === card.status ? undefined : status,
+                        status: limitsOnly || status === card.status ? undefined : status,
                         spendingLimits: limitsChanged ? spendingLimits : undefined,
                     }).unwrap();
                     break;
@@ -132,8 +137,8 @@ export function CardActionDialog({
 
     return (
         <Dialog
-            title={t(`cards.${action}`)}
-            description={t(`cards.description.${action}`, { last4: card.last4 })}
+            title={t(`cards.${requestedAction}`)}
+            description={t(`cards.description.${requestedAction}`, { last4: card.last4 })}
             alert={action === "delete" || action === "replace"}
             onClose={() => {
                 if (!pending) onClose();
@@ -148,22 +153,26 @@ export function CardActionDialog({
             >
                 {action === "edit" && (
                     <div className="max-h-[50dvh] space-y-4 overflow-y-auto p-1">
-                        <label className="grid gap-1.5 text-sm font-medium">
-                            {t("team.status")}
-                            <select
-                                className={listFieldClass}
-                                name="status"
-                                value={status}
-                                onChange={(event) => setStatus(event.target.value as CardStatus)}
-                                disabled={pending}
-                            >
-                                {cardStatuses.map((status) => (
-                                    <option key={status} value={status}>
-                                        {cardStatusLabel(t, status)}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
+                        {!limitsOnly && (
+                            <label className="grid gap-1.5 text-sm font-medium">
+                                {t("team.status")}
+                                <select
+                                    className={listFieldClass}
+                                    name="status"
+                                    value={status}
+                                    onChange={(event) =>
+                                        setStatus(event.target.value as CardStatus)
+                                    }
+                                    disabled={pending}
+                                >
+                                    {cardStatuses.map((status) => (
+                                        <option key={status} value={status}>
+                                            {cardStatusLabel(t, status)}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                        )}
                         <fieldset className="space-y-2" disabled={pending || status === "canceled"}>
                             <legend className="mb-1 text-sm font-semibold">
                                 {t("cards.limits")}
@@ -171,7 +180,7 @@ export function CardActionDialog({
                             {limits.map((limit) => (
                                 <div
                                     key={limit.id}
-                                    className="grid grid-cols-[1fr_1fr_auto] items-end gap-2"
+                                    className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 max-[450px]:border-b max-[450px]:pb-3 min-[450px]:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_auto]"
                                 >
                                     <label className="grid gap-1.5 text-sm">
                                         {t("cards.amount", { currency })}
@@ -192,7 +201,7 @@ export function CardActionDialog({
                                             }}
                                         />
                                     </label>
-                                    <label className="grid gap-1.5 text-sm">
+                                    <label className="grid gap-1.5 text-sm max-[450px]:col-span-2">
                                         {t("cards.interval")}
                                         <select
                                             className={listFieldClass}
@@ -219,6 +228,7 @@ export function CardActionDialog({
                                     <Button
                                         variant="secondary"
                                         size="small"
+                                        className="size-9 p-0 max-[450px]:col-start-2 max-[450px]:row-start-1"
                                         aria-label={t("cards.removeLimit")}
                                         onClick={() =>
                                             setLimits(limits.filter((row) => row.id !== limit.id))

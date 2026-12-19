@@ -118,6 +118,51 @@ describe("account wallets", () => {
         expect(queries.at(-1)?.searchParams.get("page")).toBe("2");
     });
 
+    it("lets a viewer hide the balance and copy the wallet ID", async () => {
+        const user = userEvent.setup();
+        mount(directory + "/w1", view, (_request, url) => {
+            if (url.pathname === wallets + "/w1") return Response.json(wallet);
+            if (url.pathname === account + "/transactions") return page([]);
+        });
+
+        await screen.findByText("$123.45");
+        expect(screen.queryByRole("button", { name: "Actions" })).not.toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "Hide balance" }));
+        expect(screen.queryByText("$123.45")).not.toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "Copy wallet ID" }));
+        expect(await navigator.clipboard.readText()).toBe(wallet.id);
+        await user.click(screen.getByRole("button", { name: "Show balance" }));
+        expect(screen.getByText("$123.45")).toBeInTheDocument();
+    });
+
+    it("keeps the wallet and active filters when sorting from the compact controls", async () => {
+        const user = userEvent.setup();
+        const queries: URL[] = [];
+        mount(directory + "/w1?transactions.status=COMPLETED", view, (_request, url) => {
+            if (url.pathname === wallets + "/w1") return Response.json(wallet);
+            if (url.pathname === account + "/transactions") {
+                queries.push(url);
+                return page([]);
+            }
+        });
+
+        const filters = await screen.findByRole("button", { name: /Filters/ });
+        expect(filters).toHaveTextContent("(1)");
+        await user.click(filters);
+        expect(filters).toHaveAttribute("aria-expanded", "true");
+        await user.selectOptions(screen.getByRole("combobox", { name: "Sort by" }), "type:asc");
+        await waitFor(() =>
+            expect(Object.fromEntries(queries.at(-1)!.searchParams)).toMatchObject({
+                walletId: wallet.id,
+                status: "COMPLETED",
+                sortBy: "type",
+                sortDirection: "asc",
+            }),
+        );
+        await user.click(screen.getByRole("button", { name: "Clear filters" }));
+        await waitFor(() => expect(queries.at(-1)?.searchParams.has("status")).toBe(false));
+    });
+
     it("creates a named USD wallet, opens its details, and supports renaming and closing", async () => {
         const user = userEvent.setup();
         const mutations: unknown[] = [];
@@ -164,7 +209,8 @@ describe("account wallets", () => {
         await user.click(renaming.getByRole("button", { name: "Save name" }));
         await screen.findByRole("heading", { name: "Finance" });
 
-        await user.click(screen.getByRole("button", { name: "Close wallet" }));
+        await user.click(screen.getByRole("button", { name: "Actions" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Close wallet" }));
         const closing = within(screen.getByRole("alertdialog", { name: "Close wallet" }));
         await user.click(closing.getByRole("button", { name: "Close wallet" }));
         await screen.findByText("No wallets found.");

@@ -1,3 +1,5 @@
+import type { Account } from "@/features/accounts";
+import type { Card } from "@/features/cards/cardsApi";
 import { baseApi } from "@/shared/api/baseApi";
 import type { ListPage, ListQuery } from "@/shared/lib/useServerList";
 
@@ -5,8 +7,14 @@ export type MemberRole = "OWNER" | "ADMIN" | "MEMBER";
 export type AssignableRole = Exclude<MemberRole, "OWNER">;
 export interface Member {
     id: string;
-    account: { id: string; owner: { id: string } };
-    user: { id: string; email: string; firstName: string; lastName: string };
+    account: Account;
+    user: {
+        id: string;
+        email: string;
+        firstName: string;
+        lastName: string;
+        publicId: string | null;
+    };
     role: MemberRole;
     displayName: string | null;
     effectiveDisplayName: string;
@@ -23,13 +31,6 @@ interface Payment<Amount extends number | string = number> extends FinancialReco
     currency: string;
 }
 
-export interface Card extends FinancialRecord {
-    last4: string;
-    brand: string;
-    type: string;
-    cardHolder: { name: string } | null;
-    treasuryAccount: { name: string } | null;
-}
 export interface Transaction extends Payment {
     merchantName: string | null;
     bankName: string | null;
@@ -50,7 +51,8 @@ export interface Authorization extends Payment<number | string> {
 export interface Dispute extends Payment {
     reason: string | null;
     resolvedAt: string | null;
-    wallet: { name: string } | null;
+    transaction: { id: string; cardId: { walletDeleted?: boolean } | null } | null;
+    wallet: { id: string; name: string } | null;
 }
 
 export type MemberKey = { accountId: string; memberId: string };

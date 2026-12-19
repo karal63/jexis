@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import App from "@/app/App";
 import { createAppStore } from "@/app/store";
 import { sessionReceived } from "@/features/auth/model/sessionSlice";
+import type { CardAuthorization } from "@/features/cards/cardsApi";
 import type {
     AccountTransaction,
     TransactionDispute,
@@ -41,7 +42,12 @@ const row: AccountTransaction = {
 function mount(
     path: string,
     permissions = ["account.wallets.view", "account.cards.manage", "account.cardholders.manage"],
-    options: { pendingAuthorization?: boolean; dispute?: TransactionDispute } = {},
+    options: {
+        pendingAuthorization?: boolean;
+        authorization?: Partial<CardAuthorization>;
+        dispute?: TransactionDispute;
+        transaction?: Partial<AccountTransaction>;
+    } = {},
 ) {
     const listRequests: URL[] = [];
     const personalRequests: URL[] = [];
@@ -87,6 +93,28 @@ function mount(
                 totalItems: 1,
             });
         }
+        if (
+            url.pathname === "/authorizations/authorization-1" ||
+            url.pathname === "/authorizations/other"
+        ) {
+            const other = url.pathname.endsWith("/other");
+            return Response.json({
+                id: other ? "other" : "authorization-1",
+                merchantName: "Bookshop",
+                cardId: { id: "card-2", last4: "6789", user: { id: other ? "member" : "admin" } },
+                walletId: { id: "wallet-1", name: "Operations", account: { id: "acme" } },
+                amount: 2500,
+                currency: "usd",
+                status: options.pendingAuthorization ? "PENDING" : "CLOSED",
+                approved: !!options.pendingAuthorization,
+                canFreezeCard: !!options.pendingAuthorization && !cardFrozen,
+                cardDeleted: false,
+                walletDeleted: false,
+                transactionIds: [],
+                createdAt: row.createdAt,
+                ...options.authorization,
+            });
+        }
         if (url.pathname === myAuthorizations || url.pathname === accountAuthorizations) {
             const accountWide = url.pathname === accountAuthorizations;
             (accountWide ? accountAuthorizationRequests : authorizationRequests).push(url);
@@ -105,6 +133,7 @@ function mount(
                         ...(accountWide && {
                             cardholderName: "Alex Taylor",
                             declineReason: "verification_failed",
+                            merchantCity: "Warsaw",
                         }),
                     },
                 ],
@@ -118,7 +147,7 @@ function mount(
             url.pathname === `${transactions}/${row.id}` ||
             url.pathname === `${myTransactions}/${row.id}`
         ) {
-            return Response.json({ ...row, dispute });
+            return Response.json({ ...row, ...options.transaction, dispute });
         }
         if (url.pathname === `${transactions}/${row.id}/dispute/quote`) {
             return Response.json({ amount: "2500", currency: "usd" });
@@ -343,7 +372,248 @@ describe("my transactions", () => {
     });
 });
 
+describe("authorization details", () => {
+    const personalPath = `/app${myAuthorizations}/authorization-1`;
+    const accountPath = `/app${accountAuthorizations}/authorization-1`;
+
+    it("shows a signless request and refreshes the eligible card after freezing", async () => {
+        const user = userEvent.setup();
+        const { freezes } = mount(personalPath, [], {
+            pendingAuthorization: true,
+            authorization: { amount: "-2500" },
+        });
+        const receipt = within(await screen.findByRole("article"));
+        expect(receipt.getByText("$25.00")).toBeVisible();
+        expect(receipt.getByText("Amount requested")).toBeVisible();
+        expect(receipt.getByText("Approved")).toBeVisible();
+        expect(screen.getByText("Awaiting capture")).toBeVisible();
+        expect(screen.getByText("•••• 6789").closest("a")).toBeNull();
+        await user.click(receipt.getByRole("button", { name: "Copy authorization ID" }));
+        expect(await navigator.clipboard.readText()).toBe("authorization-1");
+        await user.click(screen.getByRole("button", { name: "Freeze card" }));
+        expect(freezes).toEqual([]);
+        const dialog = within(screen.getByRole("dialog"));
+        expect(dialog.getByText(/ending in 6789/)).toBeVisible();
+        await user.click(dialog.getByRole("button", { name: "Freeze card" }));
+        expect(await screen.findByText("Card frozen")).toBeVisible();
+        await waitFor(() =>
+            expect(screen.queryByRole("button", { name: "Freeze card" })).toBeNull(),
+        );
+        expect(freezes).toEqual([`${account}/authorizations/authorization-1/freeze-card`]);
+    });
+
+    it("shows a decline reason separately from the closed state", async () => {
+        mount(
+            accountPath,
+            ["account.authorizations.view", "account.wallets.view", "account.cards.manage"],
+            {
+                authorization: { declineReason: "verification_failed" },
+            },
+        );
+        expect(await screen.findByText("Declined")).toBeVisible();
+        expect(screen.getByText("Verification failed")).toBeVisible();
+        expect(screen.getByText("Authorization closed")).toBeVisible();
+        expect(screen.getByRole("link", { name: /6789/ })).toHaveAttribute(
+            "href",
+            "/app/accounts/acme/cards/card-2",
+        );
+        expect(screen.getByRole("link", { name: /Operations/ })).toHaveAttribute(
+            "href",
+            "/app/accounts/acme/wallets/wallet-1",
+        );
+        expect(screen.queryByText("Freeze card")).toBeNull();
+        expect(screen.queryByText("View transaction")).toBeNull();
+    });
+
+    it("shows a reversal without assuming that it became a charge", async () => {
+        mount(personalPath, [], { authorization: { approved: true, status: "REVERSED" } });
+        expect(await screen.findByText("Reversed")).toBeVisible();
+        expect(screen.getByText("Payment approved")).toBeVisible();
+        expect(screen.getByText("Authorization reversed")).toBeVisible();
+        expect(screen.queryByText("View transaction")).toBeNull();
+        expect(screen.queryByText("Awaiting capture")).toBeNull();
+    });
+
+    it("does not infer an approval decision when it is missing", async () => {
+        mount(personalPath, [], { authorization: { approved: null, status: "PENDING" } });
+        expect(within(await screen.findByRole("article")).getByText("Pending")).toBeVisible();
+        expect(screen.queryByText("Payment declined")).toBeNull();
+        expect(screen.queryByText("Payment approved")).toBeNull();
+        expect(screen.queryByText("Awaiting capture")).toBeNull();
+    });
+
+    it("links every capture and respects wallet and freeze permissions", async () => {
+        mount(accountPath, ["account.authorizations.view", "account.wallets.view"], {
+            authorization: {
+                approved: true,
+                status: "PENDING",
+                transactionIds: ["first", "second"],
+                canFreezeCard: false,
+            },
+        });
+        expect(await screen.findByRole("link", { name: "View transaction 1" })).toHaveAttribute(
+            "href",
+            `${directory}/first`,
+        );
+        expect(screen.getByRole("link", { name: "View transaction 2" })).toHaveAttribute(
+            "href",
+            `${directory}/second`,
+        );
+        expect(screen.queryByText("Awaiting capture")).toBeNull();
+        expect(screen.queryByText("Freeze card")).toBeNull();
+    });
+
+    it("hides account transaction links without wallet access", async () => {
+        mount(accountPath, ["account.authorizations.view"], {
+            authorization: { approved: true, transactionIds: [row.id] },
+        });
+        await screen.findByText("Authorization closed");
+        expect(screen.queryByText("View transaction")).toBeNull();
+    });
+
+    it("returns from a personal capture through the authorization to the filtered list", async () => {
+        const user = userEvent.setup();
+        mount(`/app${myAuthorizations}?status=CLOSED`, [], {
+            authorization: { approved: true, transactionIds: [row.id] },
+        });
+        const table = within(await screen.findByRole("table", { name: "Authorizations" }));
+        await user.click(await table.findByRole("link", { name: "Bookshop" }));
+        const link = await screen.findByRole("link", { name: "View transaction" });
+        expect(link).toHaveAttribute("href", `/app${myTransactions}/${row.id}`);
+        await user.click(link);
+        await user.click(await screen.findByRole("link", { name: "Back to authorization" }));
+        expect(await screen.findByRole("heading", { name: "Bookshop" })).toBeVisible();
+        await user.click(screen.getByRole("link", { name: "Back to authorizations" }));
+        expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue("CLOSED");
+    });
+});
+
 describe("account transactions", () => {
+    it("shows a purchase receipt, links accessible records and copies the full ID", async () => {
+        const user = userEvent.setup();
+        mount(`${directory}/${row.id}`, undefined, {
+            transaction: {
+                merchantCategory: "office_supplies",
+                merchantCity: "Tokyo",
+                card: { ...row.card!, deleted: false },
+            },
+        });
+        const receipt = within(await screen.findByRole("article"));
+        expect(receipt.getByRole("heading", { name: "Acme Supplies" })).toBeVisible();
+        expect(receipt.getByText("office supplies")).toBeVisible();
+        expect(receipt.getByText("Tokyo, JP")).toBeVisible();
+        expect(receipt.getByText("-$90,071,992,547,409.93")).toBeVisible();
+        expect(receipt.getByText("¥0")).toBeVisible();
+        expect(screen.getByRole("link", { name: /Operations/ })).toHaveAttribute(
+            "href",
+            `/app${account}/wallets/wallet-1`,
+        );
+        expect(screen.getByRole("link", { name: /4242/ })).toHaveAttribute(
+            "href",
+            `/app${account}/cards/card-1`,
+        );
+        expect(screen.queryByRole("list", { name: "Dispute timeline" })).not.toBeInTheDocument();
+        await user.click(receipt.getByRole("button", { name: "Copy transaction ID" }));
+        expect(await navigator.clipboard.readText()).toBe(row.id);
+        expect(await screen.findByText("Transaction ID copied")).toBeVisible();
+    });
+
+    it("shows the bank, transfer method and expected arrival without card actions", async () => {
+        mount(`${directory}/${row.id}`, undefined, {
+            transaction: {
+                type: "INBOUND_TRANSFER",
+                status: "PROCESSING",
+                direction: "CREDIT",
+                amount: "150000",
+                merchantName: null,
+                merchantCountry: null,
+                merchantAmount: null,
+                merchantCurrency: null,
+                card: null,
+                bankName: "Example Bank",
+                bankAccountLast4: "8522",
+                paymentMethod: "ACH",
+                expectedArrivalDate: "2026-01-05",
+            },
+        });
+        const receipt = within(await screen.findByRole("article"));
+        expect(receipt.getByRole("heading", { name: "Example Bank" })).toBeVisible();
+        expect(receipt.getByText("Processing")).toBeVisible();
+        expect(receipt.getByText("$1,500.00")).toBeVisible();
+        expect(receipt.getByText("Jan 5, 2026")).toHaveAttribute("datetime", "2026-01-05");
+        expect(screen.getByText("•••• 8522")).toBeVisible();
+        expect(screen.getByText("ACH")).toBeVisible();
+        expect(screen.queryByText("Original merchant amount")).not.toBeInTheDocument();
+        expect(screen.queryByText("Report unauthorized purchase")).not.toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: /Contact Jexis/ })).not.toBeInTheDocument();
+    });
+
+    it("keeps restricted relations as text and avoids repeating the same amount", async () => {
+        mount(`/app${myTransactions}/${row.id}`, [], {
+            transaction: {
+                card: { ...row.card!, deleted: false },
+                merchantAmount: row.amount,
+                merchantCurrency: "USD",
+            },
+        });
+        await screen.findByRole("article");
+        expect(screen.getByText("Operations").closest("a")).toBeNull();
+        expect(screen.getByText("•••• 4242").closest("a")).toBeNull();
+        expect(screen.queryByText("Original merchant amount")).not.toBeInTheDocument();
+        expect(screen.getByRole("link", { name: /Contact Jexis/ })).toHaveAttribute(
+            "href",
+            "mailto:hello@jexis.com",
+        );
+    });
+
+    it("opens a transaction by name from the sidebar and returns to the list", async () => {
+        const user = userEvent.setup();
+        mount(`/app${account}`, ["account.wallets.view", "account.authorizations.view"]);
+        await user.click(await screen.findByRole("link", { name: "Transactions" }));
+        const table = within(await screen.findByRole("table", { name: "Transactions" }));
+        const link = await table.findByRole("link", { name: row.merchantName! });
+        expect(link).toHaveAttribute("href", `${directory}/${row.id}`);
+        await user.click(link);
+        expect(await screen.findByRole("heading", { name: row.merchantName! })).toBeVisible();
+        await user.click(screen.getByRole("link", { name: "Back to transactions" }));
+        expect(await screen.findByRole("table", { name: "Transactions" })).toBeVisible();
+    });
+
+    it.each([
+        [
+            "Transactions",
+            accountAuthorizations,
+            ["account.wallets.view", "account.authorizations.view"],
+        ],
+        ["My transactions", myAuthorizations, []],
+    ] as const)(
+        "opens authorization names from %s and restores the filtered tab",
+        async (title, path, permissions) => {
+            const user = userEvent.setup();
+            mount(`/app${account}`, [...permissions]);
+            await user.click(await screen.findByRole("link", { name: title }));
+            const tabs = within(await screen.findByRole("navigation", { name: title }));
+            await user.click(tabs.getByRole("link", { name: "Authorizations" }));
+            await user.selectOptions(
+                await screen.findByRole("combobox", { name: "Approval" }),
+                "false",
+            );
+            const table = within(await screen.findByRole("table", { name: "Authorizations" }));
+            const link = await table.findByRole("link", { name: "Bookshop" });
+            expect(table.getAllByRole("link")).toHaveLength(1);
+            expect(link).toHaveAttribute("href", `/app${path}/authorization-1`);
+            await user.click(link);
+            expect(
+                await screen.findByRole("heading", { name: "Card authorization" }),
+            ).toBeVisible();
+            expect(screen.getByText("authorization-1")).toBeVisible();
+            const back = screen.getByRole("link", { name: "Back to authorizations" });
+            expect(back).toHaveAttribute("href", `/app${path}?approved=false`);
+            await user.click(back);
+            expect(await screen.findByRole("combobox", { name: "Approval" })).toHaveValue("false");
+        },
+    );
+
     it("opens the account Authorizations tab and filters declined attempts", async () => {
         const user = userEvent.setup();
         const { accountAuthorizationRequests, authorizationRequests } = mount(directory, [
@@ -358,7 +628,12 @@ describe("account transactions", () => {
         expect(await table.findByText("Bookshop")).toBeVisible();
         expect(table.getByText("Alex Taylor")).toBeVisible();
         expect(table.getByText("•••• 6789")).toBeVisible();
-        expect(table.getByText("Verification failed")).toBeVisible();
+        expect(
+            table.queryByRole("columnheader", { name: "Decline reason" }),
+        ).not.toBeInTheDocument();
+        expect(table.queryByRole("columnheader", { name: "City" })).not.toBeInTheDocument();
+        expect(table.queryByText("Verification failed")).not.toBeInTheDocument();
+        expect(table.queryByText("Warsaw")).not.toBeInTheDocument();
         expect(tabs.getByRole("link", { name: "Authorizations" })).toHaveAttribute(
             "aria-current",
             "page",
@@ -376,12 +651,29 @@ describe("account transactions", () => {
         expect(screen.queryByRole("link", { name: "Authorizations" })).not.toBeInTheDocument();
     });
 
-    it("denies the direct account authorizations route to members", async () => {
-        const { accountAuthorizationRequests } = mount(`/app${accountAuthorizations}`, []);
-        await screen.findByRole("heading", { name: "Acme" });
-        expect(screen.queryByRole("table", { name: "Authorizations" })).not.toBeInTheDocument();
-        expect(accountAuthorizationRequests).toEqual([]);
+    it("keeps other cardholders' authorizations out of My transactions for managers", async () => {
+        mount(`/app${myAuthorizations}/other`, ["account.authorizations.view"]);
+        expect(await screen.findByText("Authorization not found.")).toBeVisible();
+        expect(screen.queryByText("Bookshop")).not.toBeInTheDocument();
     });
+
+    it.each(["", "/authorization-1"])(
+        "denies the direct account authorizations route %s to members",
+        async (suffix) => {
+            const { accountAuthorizationRequests, fetch } = mount(
+                `/app${accountAuthorizations}${suffix}`,
+                [],
+            );
+            await screen.findByRole("heading", { name: "Acme" });
+            expect(screen.queryByRole("table", { name: "Authorizations" })).not.toBeInTheDocument();
+            expect(accountAuthorizationRequests).toEqual([]);
+            expect(
+                fetch.mock.calls.some(([request]) =>
+                    (request as Request).url.endsWith("/authorizations/authorization-1"),
+                ),
+            ).toBe(false);
+        },
+    );
 
     it("scopes both wallet tabs and restores the transaction tab and its filters", async () => {
         const user = userEvent.setup();
@@ -490,7 +782,7 @@ describe("account transactions", () => {
         await screen.findByRole("heading", { name: row.merchantName! });
         expect(screen.getByText("¥0")).toBeInTheDocument();
         expect(screen.getByText("•••• 4242")).toBeInTheDocument();
-        expect(screen.queryByRole("link", { name: "•••• 4242" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: /4242/ })).not.toBeInTheDocument();
 
         await user.click(screen.getByRole("link", { name: "Back to transactions" }));
         expect(await screen.findByRole("searchbox", { name: "Search" })).toHaveValue("supplies");

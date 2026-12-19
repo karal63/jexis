@@ -95,6 +95,10 @@ export default function TransactionsPage({
                     key={directory}
                     scope={{ accountId }}
                     useQuery={personal ? useMyAuthorizationsQuery : useAccountAuthorizationsQuery}
+                    details={{
+                        directory: `${directory}/authorizations`,
+                        state: { directorySearch: search },
+                    }}
                     empty={t(
                         personal
                             ? "transactions.myAuthorizationsEmpty"

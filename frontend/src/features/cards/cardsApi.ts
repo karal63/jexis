@@ -2,6 +2,13 @@ import type { Authorization, Dispute, Transaction } from "@/features/members/mem
 import { baseApi } from "@/shared/api/baseApi";
 import type { ListPage, ListQuery } from "@/shared/lib/useServerList";
 
+export const recentCardsQuery = {
+    page: 1,
+    pageSize: 3,
+    sortBy: "createdAt",
+    sortDirection: "desc",
+} as const;
+
 export const cardStatuses = ["active", "inactive", "canceled"] as const;
 export const replacementReasons = ["damaged", "expired", "lost", "stolen"] as const;
 export const spendingIntervals = [
@@ -25,6 +32,13 @@ export type SpendingLimitUsage = SpendingLimit & {
 
 type AccountList = { accountId: string; params: ListQuery };
 export type CardKey = { accountId: string; cardId: string };
+export interface CardAuthorization extends Authorization {
+    cardId: { id: string; last4: string; user: { id: string } };
+    walletId: { id: string; name: string; account: { id: string } };
+    walletDeleted: boolean;
+    cardDeleted: boolean;
+    transactionIds: string[];
+}
 export type CardOption = { id: string; name: string };
 export interface Card {
     id: string;
@@ -89,6 +103,10 @@ const cardsApi = baseApi.injectEndpoints({
                 providesTags: (_result, _error, { accountId }) => tags(accountId),
             },
         ),
+        cardAuthorization: builder.query<CardAuthorization, string>({
+            query: (authorizationId) => `/authorizations/${encodeURIComponent(authorizationId)}`,
+            providesTags: (row) => (row ? cardWithRelationsTags(row.walletId.account.id) : []),
+        }),
         cardDisputes: builder.query<ListPage<Dispute>, CardKey & { params: ListQuery }>({
             query: ({ cardId, params }) => ({ url: `${cardPath(cardId)}/disputes`, params }),
         }),
@@ -139,6 +157,7 @@ export const {
     useCardSpendingLimitUsageQuery,
     useCardTransactionsQuery,
     useCardAuthorizationsQuery,
+    useCardAuthorizationQuery,
     useCardDisputesQuery,
     useCreateCardMutation,
     useEditCardMutation,

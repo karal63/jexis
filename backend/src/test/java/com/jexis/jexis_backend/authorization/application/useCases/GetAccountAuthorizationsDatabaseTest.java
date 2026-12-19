@@ -7,6 +7,12 @@ import com.jexis.jexis_backend.card.domain.entities.Card;
 import com.jexis.jexis_backend.card.domain.enums.CardStatus;
 import com.jexis.jexis_backend.cardholder.domain.entities.CardHolder;
 import com.jexis.jexis_backend.cardholder.domain.enums.CardHolderStatus;
+import com.jexis.jexis_backend.member.domain.entities.Member;
+import com.jexis.jexis_backend.member.domain.enums.Role;
+import com.jexis.jexis_backend.transaction.domain.entities.Transaction;
+import com.jexis.jexis_backend.transaction.domain.enums.TransactionDirection;
+import com.jexis.jexis_backend.transaction.domain.enums.TransactionStatus;
+import com.jexis.jexis_backend.transaction.domain.enums.TransactionType;
 import com.jexis.jexis_backend.user.domain.entities.User;
 import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
 import jakarta.persistence.EntityManager;
@@ -26,6 +32,54 @@ import static org.assertj.core.api.Assertions.assertThat;
 class GetAccountAuthorizationsDatabaseTest {
     @Autowired EntityManager entities;
     @Autowired GetAccountAuthorizationsUseCase authorizations;
+    @Autowired GetAuthorizationUseCase records;
+    @Autowired tools.jackson.databind.ObjectMapper json;
+
+    @Test
+    void includesOnlyMatchingCapturesAndAllowsOnlyTheEligibleCardholderToFreeze() throws Exception {
+        var user = new User("Alex", "Taylor", UUID.randomUUID() + "@example.com", null, "password", null, List.of());
+        var manager = new User("Sam", "Smith", UUID.randomUUID() + "@example.com", null, "password", null, List.of());
+        entities.persist(user);
+        entities.persist(manager);
+        var wallet = wallet(user);
+        entities.persist(new Member(wallet.getAccount(), user, Role.OWNER));
+        entities.persist(new Member(wallet.getAccount(), manager, Role.ADMIN));
+        var card = card(wallet, wallet.getAccount(), user);
+        var hold = authorize(wallet, card, 500, true, "Corner Shop");
+        hold.setStatus(AuthorizationStatus.PENDING);
+        var first = capture(hold, wallet, card);
+        var second = capture(hold, wallet, card);
+        capture(hold, wallet, card(wallet, wallet.getAccount(), user));
+        capture(hold, wallet(user), card);
+        capture(hold, wallet, card).setStatus(TransactionStatus.FAILED);
+        capture(hold, wallet, card).setType(TransactionType.CARD_REFUND);
+        entities.flush();
+
+        var response = records.details(hold.getId(), user.getId());
+        assertThat(response.transactionIds()).containsExactlyInAnyOrder(first.getId(), second.getId());
+        assertThat(response.canFreezeCard()).isTrue();
+        var body = json.readTree(json.writeValueAsString(response));
+        assertThat(body.get("id").asString()).isEqualTo(hold.getId().toString());
+        assertThat(body.get("cardId").get("last4").asString()).isEqualTo("4242");
+        assertThat(body.get("transactionIds").size()).isEqualTo(2);
+        assertThat(records.details(hold.getId(), manager.getId()).canFreezeCard()).isFalse();
+        card.setStatus(CardStatus.inactive);
+        assertThat(records.details(hold.getId(), user.getId()).canFreezeCard()).isFalse();
+        var declined = authorize(wallet, card, 500, false, "Bookshop");
+        declined.setDeclineReason("insufficient_funds");
+        var rejection = records.details(declined.getId(), user.getId());
+        assertThat(rejection.declineReason()).isEqualTo("insufficient_funds");
+        assertThat(rejection.transactionIds()).isEmpty();
+    }
+
+    private Transaction capture(Authorization authorization, Wallet wallet, Card card) {
+        var transaction = new Transaction(wallet, null, UUID.randomUUID().toString(), TransactionType.CARD_TRANSACTION,
+                -100L, "usd", TransactionStatus.COMPLETED, TransactionDirection.DEBIT);
+        transaction.setAuthorization(authorization);
+        transaction.setCard(card);
+        entities.persist(transaction);
+        return transaction;
+    }
 
     @Test
     void filtersAndPaginatesAcrossAccountCardsWithoutLeakingOtherAccounts() {

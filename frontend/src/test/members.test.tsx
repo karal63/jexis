@@ -12,8 +12,14 @@ const appPath = "/app/accounts/acme";
 const teamGrant = ["account.members.manage"];
 const member = {
     id: "m-1",
-    user: { id: "person", firstName: "Jane", lastName: "Doe", email: "jane@example.com" },
-    account: { id: "acme", owner: { id: "owner" } },
+    user: {
+        id: "person",
+        firstName: "Jane",
+        lastName: "Doe",
+        email: "jane@example.com",
+        publicId: "jane-doe-23",
+    },
+    account: { id: "acme", firstName: "Acme", owner: { id: "owner" } },
     role: "MEMBER",
     displayName: "Jane at Acme",
     effectiveDisplayName: "Jane at Acme",
@@ -153,6 +159,221 @@ describe("account Team", () => {
         await user.click(screen.getByRole("link", { name: "Back to members" }));
         await screen.findByRole("link", { name: "Jane at Acme" });
         expect(screen.getByRole("searchbox")).toHaveValue("Jane");
+    });
+
+    const recordGrants = [
+        ...teamGrant,
+        "account.cards.manage",
+        "account.wallets.view",
+        "account.cardholders.manage",
+        "account.authorizations.view",
+    ];
+    const createdAt = "2026-01-01T10:00:00";
+    const wallet = {
+        id: "w1",
+        name: "Operations",
+        currency: "usd",
+        createdAt,
+        updatedAt: createdAt,
+    };
+    const holder = {
+        id: "h1",
+        name: "Jane Doe",
+        user: member.user,
+        status: "active",
+        billingCountry: "US",
+        createdAt,
+    };
+    const card = {
+        id: "c1",
+        last4: "4242",
+        brand: "visa",
+        type: "virtual",
+        status: "active",
+        user: member.user,
+        cardHolder: holder,
+        treasuryAccount: wallet,
+        createdAt,
+        currency: "usd",
+    };
+    const payment = { amount: 1250, currency: "usd", createdAt, merchantName: "Bookshop" };
+    const transaction = {
+        ...payment,
+        id: "tx1",
+        status: "COMPLETED",
+        type: "CARD_TRANSACTION",
+        direction: "DEBIT",
+    };
+    const authorization = { ...payment, id: "au1", status: "CLOSED", approved: true };
+    const dispute = {
+        ...payment,
+        id: "d1",
+        reason: "fraudulent",
+        status: "WON",
+        wallet,
+        transaction,
+    };
+
+    function recordResponse(_request: Request, url: URL) {
+        switch (url.pathname) {
+            case "/accounts/acme/members":
+                return page([member]);
+            case memberPath:
+                return json(member);
+            case memberPath + "/cards":
+                return page([card]);
+            case memberPath + "/transactions":
+                return page([transaction]);
+            case memberPath + "/authorizations":
+                return page([authorization]);
+            case memberPath + "/disputes":
+                return page([dispute]);
+            case "/accounts/acme/cards/c1":
+                return json(card);
+            case "/accounts/acme/card-holders/h1":
+                return json(holder);
+            case "/accounts/acme/wallets/w1":
+                return json(wallet);
+            case "/accounts/acme/transactions":
+                return page([]);
+            case "/accounts/acme/transactions/tx1":
+                return json({ ...transaction, wallet, card, dispute });
+            case "/authorizations/au1":
+                return json({
+                    ...authorization,
+                    cardId: card,
+                    walletId: { ...wallet, account: member.account },
+                });
+        }
+    }
+
+    it("shows a member profile and returns from an assigned card to the overview", async () => {
+        const user = userEvent.setup();
+        const queries: URLSearchParams[] = [];
+        mount(appPath + "/members?role=MEMBER", recordGrants, (request, url) => {
+            if (url.pathname === memberPath + "/cards") queries.push(url.searchParams);
+            return recordResponse(request, url);
+        });
+        await user.click(await screen.findByRole("link", { name: member.effectiveDisplayName }));
+        const tabs = within(await screen.findByRole("navigation", { name: "Member records" }));
+        expect(tabs.getByRole("link", { name: "Overview" })).toHaveAttribute(
+            "aria-current",
+            "page",
+        );
+        expect(screen.getByText("JD")).toBeVisible();
+        expect(screen.getByText("Jane Doe")).toBeVisible();
+        expect(screen.getByRole("link", { name: member.user.email })).toHaveAttribute(
+            "href",
+            "mailto:jane@example.com",
+        );
+        await user.click(screen.getByRole("button", { name: "Copy email address" }));
+        expect(await navigator.clipboard.readText()).toBe(member.user.email);
+        await user.click(screen.getByRole("button", { name: "Copy public ID" }));
+        expect(await navigator.clipboard.readText()).toBe(member.user.publicId);
+        const preview = await screen.findByRole("link", { name: /Card ending in 4242/ });
+        expect(queries[0].get("pageSize")).toBe("3");
+        expect(queries[0].get("sortBy")).toBe("createdAt");
+        expect(queries[0].get("sortDirection")).toBe("desc");
+        await user.click(preview);
+        await user.click(await screen.findByRole("link", { name: "Back to member" }));
+        await screen.findByRole("heading", { name: "Assigned cards" });
+        await user.click(screen.getByRole("link", { name: "Show all cards" }));
+        await screen.findByRole("table", { name: "Cards" });
+        expect(screen.getByRole("link", { name: "Back to members" })).toHaveAttribute(
+            "href",
+            appPath + "/members?role=MEMBER",
+        );
+        await waitFor(() => expect(queries.at(-1)?.get("pageSize")).toBe("20"));
+    });
+
+    it("keeps card previews read-only with Team access and protects owner actions", async () => {
+        mount("/app" + memberPath, [...teamGrant, "account.members.roles.edit"], (request, url) =>
+            url.pathname === memberPath
+                ? json({
+                      ...member,
+                      role: "OWNER",
+                      user: { ...member.user, id: "owner", publicId: null },
+                  })
+                : recordResponse(request, url),
+        );
+        await screen.findByText("•••• 4242");
+        expect(screen.queryByRole("link", { name: /Card ending in/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Change role" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Actions" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Copy public ID" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Edit display name" })).toBeVisible();
+    });
+
+    it.each([
+        ["Cards", "Card ending in 4242", "/cards/c1", "Card ending in 4242"],
+        ["Cards", "Jane Doe", "/cardholders/h1", "Jane Doe"],
+        ["Cards", "Operations", "/wallets/w1", "Operations"],
+        ["Transactions", "Bookshop", "/transactions/tx1", "Bookshop"],
+        ["Authorizations", "Bookshop", "/transactions/authorizations/au1", "Card authorization"],
+        ["Disputes", "Fraudulent", "/transactions/tx1", "Bookshop"],
+        ["Disputes", "Operations", "/wallets/w1", "Operations"],
+    ])(
+        "opens %s → %s and restores the member tab and Team filters",
+        async (tab, name, path, title) => {
+            const user = userEvent.setup();
+            mount(appPath + "/members?role=MEMBER", recordGrants, recordResponse);
+            await user.click(
+                await screen.findByRole("link", { name: member.effectiveDisplayName }),
+            );
+            const tabs = within(await screen.findByRole("navigation", { name: "Member records" }));
+            await user.click(tabs.getByRole("link", { name: tab }));
+            await user.selectOptions(
+                await screen.findByRole("combobox", { name: "Rows per page" }),
+                "50",
+            );
+            const table = within(await screen.findByRole("table", { name: tab }));
+            const link = await table.findByRole("link", { name });
+            expect(link).toHaveAttribute("href", appPath + path);
+            await user.click(link);
+            expect(await screen.findByRole("heading", { name: title })).toBeVisible();
+            if (name === "Fraudulent")
+                expect(screen.getByRole("list", { name: "Dispute timeline" })).toBeVisible();
+            await user.click(screen.getByRole("link", { name: "Back to member" }));
+            expect(await screen.findByRole("table", { name: tab })).toBeVisible();
+            expect(await screen.findByRole("combobox", { name: "Rows per page" })).toHaveValue(
+                "50",
+            );
+            expect(screen.getByRole("link", { name: "Back to members" })).toHaveAttribute(
+                "href",
+                appPath + "/members?role=MEMBER",
+            );
+        },
+    );
+
+    it.each(["cards", "transactions", "authorizations", "disputes"])(
+        "shows member %s without links when only Team access is granted",
+        async (tab) => {
+            mount("/app" + memberPath + "/" + tab, teamGrant, recordResponse);
+            const table = within(await screen.findByRole("table"));
+            await table.findByRole("cell", {
+                name:
+                    tab === "cards"
+                        ? /•••• 4242$/
+                        : tab === "disputes"
+                          ? /Fraudulent$/
+                          : /Bookshop$/,
+            });
+            expect(table.queryByRole("link")).not.toBeInTheDocument();
+        },
+    );
+
+    it("keeps deleted cardholders and wallets as text", async () => {
+        mount("/app" + memberPath + "/cards", recordGrants, (request, url) =>
+            url.pathname === memberPath + "/cards"
+                ? page([{ ...card, cardholderDeleted: true, walletDeleted: true }])
+                : recordResponse(request, url),
+        );
+        const table = within(await screen.findByRole("table"));
+        expect(await table.findByText("Jane Doe")).toBeVisible();
+        expect(table.getByText("Operations")).toBeVisible();
+        expect(table.getAllByRole("link")).toEqual([
+            table.getByRole("link", { name: "Card ending in 4242" }),
+        ]);
     });
 
     it("resets pagination when a text filter changes and clears it without submitting", async () => {
@@ -319,7 +540,8 @@ describe("account Team", () => {
             }
             if (url.pathname === "/accounts/acme/members") return page([]);
         });
-        await user.click(await screen.findByRole("button", { name: "Remove member" }));
+        await user.click(await screen.findByRole("button", { name: "Actions" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Remove member" }));
         const dialog = screen.getByRole("alertdialog", { name: "Remove member" });
         await user.click(within(dialog).getByRole("button", { name: "Remove member" }));
         await screen.findByRole("heading", { name: "Members" });
@@ -338,7 +560,8 @@ describe("account Team", () => {
             if (url.pathname === memberPath + "/remove")
                 return json({ code: "CARD_REPLACEMENT_PENDING" }, 409);
         });
-        await user.click(await screen.findByRole("button", { name: "Remove member" }));
+        await user.click(await screen.findByRole("button", { name: "Actions" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Remove member" }));
         const dialog = screen.getByRole("alertdialog");
         expect(dialog).toHaveTextContent("Their cards in this account will be canceled.");
         await user.click(within(dialog).getByRole("button", { name: "Remove member" }));

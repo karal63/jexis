@@ -1,4 +1,7 @@
+import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
+import { cn } from "@/shared/lib/utils";
+import { TransactionStatusBadge } from "./TransactionReceipt";
 import { useRecordFormat } from "@/features/records/recordFormat";
 import {
     myTransactionsDirectory,
@@ -9,6 +12,20 @@ import {
 import { useAccountTransactionsQuery, type AccountTransaction } from "./transactionsApi";
 import { useServerList, type ListColumn } from "@/shared/lib/useServerList";
 import { ServerList } from "@/shared/ui/server-list";
+
+function DirectionIcon({ credit }: { credit: boolean }) {
+    const Icon = credit ? ArrowDownLeft : ArrowUpRight;
+    return (
+        <span
+            className={cn(
+                "hidden size-8 shrink-0 place-items-center rounded-full @4xl/list:grid",
+                credit ? "bg-brand-leaf/10 text-brand-leaf" : "bg-muted text-foreground",
+            )}
+        >
+            <Icon size={17} aria-hidden="true" />
+        </span>
+    );
+}
 
 export function TransactionsTable({
     accountId,
@@ -29,6 +46,23 @@ export function TransactionsTable({
     const directory = personal
         ? myTransactionsDirectory(accountId)
         : transactionsDirectory(accountId);
+    const amountColumn: ListColumn<AccountTransaction> = {
+        id: "amount",
+        label: t("team.amount"),
+        render: (row) =>
+            fromWallet ? (
+                <span
+                    className={cn(
+                        "font-semibold tabular-nums @3xl/list:whitespace-nowrap",
+                        row.direction === "CREDIT" && "text-brand-leaf",
+                    )}
+                >
+                    {amount(row, { signDisplay: "exceptZero" })}
+                </span>
+            ) : (
+                <span className="font-medium tabular-nums">{amount(row)}</span>
+            ),
+    };
     const columns: ListColumn<AccountTransaction>[] = [
         {
             id: "transaction",
@@ -37,26 +71,29 @@ export function TransactionsTable({
                 <Link
                     to={`${directory}/${row.id}`}
                     state={detailsState}
-                    className="font-semibold text-brand-leaf underline-offset-4 hover:underline focus-visible:outline-ring"
+                    className={cn(
+                        "font-semibold text-brand-leaf underline-offset-4 hover:underline focus-visible:outline-ring",
+                        fromWallet && "inline-flex items-center gap-3 wrap-anywhere",
+                    )}
                 >
+                    {fromWallet && <DirectionIcon credit={row.direction === "CREDIT"} />}
                     {transactionTitle(t, row)}
                 </Link>
             ),
         },
-        {
-            id: "amount",
-            label: t("team.amount"),
-            render: (row) => <span className="font-medium tabular-nums">{amount(row)}</span>,
-        },
+        ...(fromWallet ? [] : [amountColumn]),
         {
             id: "status",
             label: t("team.status"),
             sortBy: "status",
-            render: (row) => (
-                <span className="inline-flex rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
-                    {value(row.status)}
-                </span>
-            ),
+            render: (row) =>
+                fromWallet ? (
+                    <TransactionStatusBadge status={row.status} />
+                ) : (
+                    <span className="inline-flex rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
+                        {value(row.status)}
+                    </span>
+                ),
         },
         { id: "type", label: t("team.type"), sortBy: "type", render: (row) => value(row.type) },
         {
@@ -82,7 +119,9 @@ export function TransactionsTable({
             render: (row) => date(row.createdAt),
         },
     ];
-    const visibleColumns = fromWallet ? columns.filter(({ id }) => id !== "wallet") : columns;
+    const visibleColumns = fromWallet
+        ? [...columns.filter(({ id }) => id !== "wallet"), amountColumn]
+        : columns;
     const filters = transactionFilters(t, personal);
     const state = useServerList({
         columns: visibleColumns,
@@ -103,10 +142,21 @@ export function TransactionsTable({
         <ServerList
             label={t(personal ? "accounts.navMyTransactions" : "accounts.navTransactions")}
             columns={visibleColumns}
+            stackedOrder={
+                fromWallet
+                    ? ["transaction", "amount", "type", "status", "createdAt", "direction"]
+                    : undefined
+            }
             filters={filters}
             state={state}
             result={result}
-            searchPlaceholder={t(personal ? "transactions.mySearch" : "transactions.search")}
+            searchPlaceholder={t(
+                fromWallet
+                    ? "wallets.searchTransactions"
+                    : personal
+                      ? "transactions.mySearch"
+                      : "transactions.search",
+            )}
             empty={t(personal ? "transactions.myEmpty" : "transactions.empty")}
         />
     );

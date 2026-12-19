@@ -1,18 +1,15 @@
 import { ArrowLeft, ArrowLeftRight, Eye, FlaskConical, Pencil, Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, type To } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
+import { useAccountPermissions } from "@/features/accounts";
 import { cardholderDetailsPath } from "@/features/cardholders/cardholderLabels";
 import { CardActionDialog, type CardAction } from "@/features/cards/CardActionDialog";
-import { CardRelationLink } from "@/features/cards/CardRelationLink";
+import { CardOverview } from "@/features/cards/CardOverview";
 import { CardSecretsDialog } from "@/features/cards/CardSecretsDialog";
 import { CardSpendingLimits } from "@/features/cards/CardSpendingLimits";
-import {
-    cardsDirectory,
-    cardStatusLabel,
-    cardTypeLabel,
-    myCardsDirectory,
-} from "@/features/cards/cardLabels";
+import { CardStatusBadge } from "@/features/cards/CardStatusBadge";
+import { cardsDirectory, myCardsDirectory } from "@/features/cards/cardLabels";
 import {
     useAccountCardQuery,
     useCardAuthorizationsQuery,
@@ -26,6 +23,8 @@ import {
     DisputeRecords,
     TransactionRecords,
 } from "@/features/records/FinancialRecords";
+import { transactionsDirectory } from "@/features/transactions/transactionLabels";
+import { useMemberReturn } from "@/features/members/useMemberReturn";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
@@ -51,37 +50,31 @@ function CardRecord({
 }) {
     const { t, locale } = useI18n();
     const navigate = useNavigate();
-    const { state: detailsState } = useLocation();
+    const { search, state: detailsState } = useLocation();
+    const { can } = useAccountPermissions(cardKey.accountId);
+    const activityState = { cardReturn: { cardId: cardKey.cardId, search, state: detailsState } };
     const detailsPath = `${directory}/${cardKey.cardId}`;
     const userId = useAppSelector((state) => state.session.user?.id);
     const [action, setAction] = useState<CardAction | null>(null);
     const [revealing, setRevealing] = useState(false);
     const canReveal = userId === card.user.id;
     const pendingReplacement = !!card.pendingReplacementReason;
-    const person =
-        [card.user.firstName, card.user.lastName].filter(Boolean).join(" ") || card.user.email;
-    const fields: Record<string, ReactNode> = {
-        [t("team.status")]: cardStatusLabel(t, card.status),
-        [t("team.cardholder")]: (
-            <CardRelationLink accountId={cardKey.accountId} card={card} relation="cardholder" />
-        ),
-        [t("cards.assignedTo")]: person,
-        [t("team.wallet")]: (
-            <CardRelationLink accountId={cardKey.accountId} card={card} relation="wallet" />
-        ),
-        [t("team.brand")]: card.brand,
-        [t("team.type")]: cardTypeLabel(t, card.type),
-        [t("team.currency")]: card.currency.toUpperCase(),
-        [t("cards.expiryYear")]: card.expYear,
-        [t("team.createdAt")]: new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
-            new Date(card.createdAt),
-        ),
-    };
 
     return (
         <>
             <RecordHeader
                 title={t("cards.endingIn", { last4: card.last4 })}
+                badge={<CardStatusBadge status={card.status} />}
+                subtitle={
+                    <>
+                        {t("team.createdAt")}{" "}
+                        <time dateTime={card.createdAt}>
+                            {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
+                                new Date(card.createdAt),
+                            )}
+                        </time>
+                    </>
+                }
                 actions={[
                     canReveal && {
                         label: t("cards.reveal"),
@@ -90,17 +83,20 @@ function CardRecord({
                     },
                     card.status !== "canceled" && {
                         label: t("cards.edit"),
+                        variant: "primary",
                         icon: <Pencil aria-hidden="true" size={16} />,
                         onSelect: () => setAction("edit"),
                     },
                     (card.status !== "canceled" || pendingReplacement) && {
                         label: t(pendingReplacement ? "cards.resumeReplacement" : "cards.replace"),
+                        overflow: !pendingReplacement,
                         icon: <ArrowLeftRight aria-hidden="true" size={16} />,
                         onSelect: () => setAction("replace"),
                     },
                     import.meta.env.DEV &&
                         card.status === "active" && {
                             label: t("cards.testPayment"),
+                            overflow: true,
                             icon: <FlaskConical aria-hidden="true" size={16} />,
                             onSelect: () => setAction("testPayment"),
                         },
@@ -108,11 +104,13 @@ function CardRecord({
                         label: t("cards.delete"),
                         icon: <Trash2 aria-hidden="true" size={16} />,
                         destructive: true,
+                        overflow: true,
                         onSelect: () => setAction("delete"),
                     },
                 ]}
             />
             <RecordTabs
+                compactOnMobile
                 label={t("accounts.navCards")}
                 tabs={[
                     { id: "details", label: t("cards.details"), to: detailsPath },
@@ -126,30 +124,34 @@ function CardRecord({
                 state={detailsState}
             />
             {resource === "transactions" ? (
-                <TransactionRecords scope={cardKey} useQuery={useCardTransactionsQuery} />
+                <TransactionRecords
+                    scope={cardKey}
+                    useQuery={useCardTransactionsQuery}
+                    details={
+                        can("account.wallets.view")
+                            ? {
+                                  directory: transactionsDirectory(cardKey.accountId),
+                                  state: activityState,
+                              }
+                            : undefined
+                    }
+                />
             ) : resource === "authorizations" ? (
                 <AuthorizationRecords
                     scope={cardKey}
                     useQuery={useCardAuthorizationsQuery}
+                    details={{ directory: `${detailsPath}/authorizations`, state: activityState }}
                     empty={t("cards.noAuthorizations")}
                 />
             ) : resource === "disputes" ? (
                 <DisputeRecords scope={cardKey} useQuery={useCardDisputesQuery} />
             ) : (
                 <>
-                    <dl className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-2 lg:grid-cols-3">
-                        {Object.entries(fields).map(([label, value]) => (
-                            <div className="min-w-0" key={label}>
-                                <dt className="text-sm text-muted-foreground">{label}</dt>
-                                <dd className="mt-1 text-sm font-medium wrap-anywhere">
-                                    {value ?? "—"}
-                                </dd>
-                            </div>
-                        ))}
-                    </dl>
-                    <CardSpendingLimits card={card} cardKey={cardKey} />
                     {pendingReplacement && (
-                        <p role="status" className="text-sm text-muted-foreground">
+                        <p
+                            role="status"
+                            className="rounded-lg bg-accent px-4 py-3 text-sm font-medium"
+                        >
                             {t("cards.replacementPending")}
                         </p>
                     )}
@@ -162,6 +164,18 @@ function CardRecord({
                             {t("cards.viewReplacement")}
                         </Link>
                     )}
+                    <div className="grid items-start gap-8 pt-2 @2xl:grid-cols-[minmax(0,0.82fr)_minmax(0,1fr)] @4xl:gap-16">
+                        <CardOverview card={card} accountId={cardKey.accountId} />
+                        <CardSpendingLimits
+                            card={card}
+                            cardKey={cardKey}
+                            onEdit={
+                                card.status !== "canceled"
+                                    ? () => setAction("editLimits")
+                                    : undefined
+                            }
+                        />
+                    </div>
                 </>
             )}
             {action && (
@@ -192,6 +206,7 @@ function CardRecord({
 }
 
 export default function CardDetailsPage() {
+    const memberReturn = useMemberReturn();
     const { accountId = "", cardId = "", resource } = useParams();
     const activity = activityTabs.find((tab) => tab === resource);
     const { t } = useI18n();
@@ -224,11 +239,13 @@ export default function CardDetailsPage() {
           }
         : cardholderReturn && card
           ? {
-                pathname: `${cardholderDetailsPath(accountId, card.cardHolder.id)}/cards`,
+                pathname: cardholderReturn.fromOverview
+                    ? cardholderDetailsPath(accountId, card.cardHolder.id)
+                    : `${cardholderDetailsPath(accountId, card.cardHolder.id)}/cards`,
                 search: cardholderReturn.search,
             }
-          : returnDirectory + directorySearch;
-    const backState = walletReturn?.state ?? cardholderReturn?.state;
+          : (memberReturn?.to ?? returnDirectory + directorySearch);
+    const backState = memberReturn?.state ?? walletReturn?.state ?? cardholderReturn?.state;
     const backLabel = walletReturn
         ? "wallets.backToWallet"
         : cardholderReturn
@@ -242,14 +259,14 @@ export default function CardDetailsPage() {
     }
 
     return (
-        <section className="space-y-5">
+        <section className="@container mx-auto max-w-5xl space-y-5">
             <Link
                 to={backTo}
                 state={backState}
                 className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
             >
                 <ArrowLeft size={16} aria-hidden="true" />
-                {t(backLabel)}
+                {memberReturn?.label ?? t(backLabel)}
             </Link>
             {error ? (
                 <div className="flex flex-wrap items-center gap-3">

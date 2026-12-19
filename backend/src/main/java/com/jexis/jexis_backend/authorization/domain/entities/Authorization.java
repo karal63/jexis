@@ -2,6 +2,7 @@ package com.jexis.jexis_backend.authorization.domain.entities;
 
 import com.jexis.jexis_backend.authorization.domain.enums.AuthorizationStatus;
 import com.jexis.jexis_backend.card.domain.entities.Card;
+import com.jexis.jexis_backend.card.domain.enums.CardStatus;
 import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -119,6 +120,12 @@ public class Authorization {
 
     public void setCard(Card card) {
         this.card = card;
+    }
+
+    public boolean canFreezeCard() {
+        return Boolean.TRUE.equals(approved) && status == AuthorizationStatus.PENDING
+                && card.getStatus() == CardStatus.active && !Boolean.TRUE.equals(card.getIsDeleted())
+                && !card.isReplacementPending();
     }
 
     public Boolean getApproved() {
