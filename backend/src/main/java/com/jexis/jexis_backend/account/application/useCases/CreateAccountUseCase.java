@@ -66,6 +66,7 @@ public class CreateAccountUseCase {
         logger.info("ACCOUNT", "Account created successfully: " + saved.getFirstName() + " " + saved.getLastName());
 
         initializeOwner(saved, user);
+        audit.accountCreated(saved.getId());
         createFreeSubscriptionUseCase.execute(saved);
         logger.info("MEMBER", "Initial member created successfully");
         return dtoHelper.toAccountDto(saved);

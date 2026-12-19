@@ -26,6 +26,21 @@ public class RecordAuditLogUseCase {
     private final AuditLogRepository logs;
     private final MemberRepository members;
 
+    public void accountCreated(UUID id) {
+        user(id, AuditAction.ACCOUNT_CREATED, ResourceType.ACCOUNT, id, id.toString(),
+                Map.of("status", new Change(null, "OPEN")), Map.of());
+    }
+
+    public void accountDeleted(UUID id) {
+        user(id, AuditAction.ACCOUNT_DELETED, ResourceType.ACCOUNT, id, id.toString(),
+                Map.of("status", new Change("OPEN", "REMOVED")), Map.of());
+    }
+
+    public void accountUpdated(UUID id, Map<String, Change> changes) {
+        if (!changes.isEmpty()) stripe(id, AuditAction.ACCOUNT_UPDATED, ResourceType.ACCOUNT, id,
+                id.toString(), changes, Map.of());
+    }
+
     public void memberAdded(Member member) {
         record(member, AuditAction.MEMBER_ADDED, "role", null, member.getRole().name());
     }

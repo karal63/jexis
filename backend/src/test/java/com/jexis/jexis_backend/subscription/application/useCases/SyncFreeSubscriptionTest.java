@@ -39,6 +39,7 @@ class SyncFreeSubscriptionTest {
     @Mock LockAccountUseCase lockAccount;
     @Mock PendingSubscriptionOperationRepository pendingOperations;
     @Mock CancelDuplicateStripeSubscriptionUseCase cancelDuplicate;
+    @Mock com.jexis.jexis_backend.audit.application.SubscriptionAudit audit;
     @InjectMocks SyncSubscriptionUseCase sync;
 
     @ParameterizedTest

@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.subscription.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.SubscriptionAudit;
+
 import com.jexis.jexis_backend.account.application.useCases.LockAccountUseCase;
 import com.jexis.jexis_backend.subscription.domain.entities.PendingSubscriptionOperation;
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
@@ -21,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class SubscriptionOperationCommands {
+    private final SubscriptionAudit audit;
     private final PendingSubscriptionOperationRepository operations;
     private final SubscriptionRepository subscriptions;
     private final LockAccountUseCase lockAccount;
@@ -87,7 +90,9 @@ public class SubscriptionOperationCommands {
         operation.setType(type);
         operation.setPaymentMethodId(paymentMethodId);
         operation.setCreatedAt(Instant.now());
-        return new Preparation(null, operations.save(operation));
+        var saved = operations.save(operation);
+        audit.requested(saved);
+        return new Preparation(null, saved);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

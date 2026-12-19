@@ -1,5 +1,8 @@
 package com.jexis.jexis_backend.subscription.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.SubscriptionAudit;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.jexis.jexis_backend.plan.domain.entities.Plan;
 import com.jexis.jexis_backend.plan.domain.entities.Price;
 import com.jexis.jexis_backend.stripe.application.useCases.subscription.ScheduleStripeSubscriptionDowngradeUseCase;
@@ -13,8 +16,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 @Service
+@Transactional
 @RequiredArgsConstructor
 public class HandleExistingSubscriptionUseCase {
+    private final SubscriptionAudit audit;
     private final UpgradeStripeSubscriptionUseCase upgradeStripeSubscriptionUseCase;
     private final ScheduleStripeSubscriptionDowngradeUseCase scheduleStripeSubscriptionDowngradeUseCase;
     private final SubscriptionRepository subscriptionRepository;
@@ -31,6 +36,7 @@ public class HandleExistingSubscriptionUseCase {
             throw new SubscriptionExistsForAccountException();
         }
 
+        var before = audit.snapshot(activeSubscription);
         SubscriptionChangeType changeType = activeSubscription.determineChange(price);
 
         if (changeType != SubscriptionChangeType.UPGRADE) {
@@ -42,7 +48,6 @@ public class HandleExistingSubscriptionUseCase {
             if (schedule != null) {
                 activeSubscription.setStripeScheduleId(schedule.getId());
             }
-            subscriptionRepository.save(activeSubscription);
         } else {
             upgradeStripeSubscriptionUseCase.execute(
                     activeSubscription.getStripeSubscriptionId(),
@@ -50,7 +55,9 @@ public class HandleExistingSubscriptionUseCase {
             );
             activeSubscription.setScheduledPlan(null);
             activeSubscription.setStripeScheduleId(null);
-            subscriptionRepository.save(activeSubscription);
         }
+        subscriptionRepository.save(activeSubscription);
+        audit.planRequested(activeSubscription, plan, price);
+        audit.changed(activeSubscription, before, false);
     }
 }

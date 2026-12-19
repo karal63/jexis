@@ -22,7 +22,7 @@ import static org.mockito.Mockito.when;
 class EditAccountUseCaseTest {
     @Mock AccountRepository accountRepo;
     @Mock RetrieveAccountByIdUseCase retrieveAccountByIdUseCase;
-    @Mock GetAccountByStripeIdUseCase getAccountByStripeIdUseCase;
+    @Mock com.jexis.jexis_backend.audit.application.RecordAuditLogUseCase audit;
     @InjectMocks EditAccountUseCase useCase;
 
     @ParameterizedTest
@@ -33,7 +33,7 @@ class EditAccountUseCaseTest {
         var account = new Account();
         when(retrieveAccountByIdUseCase.execute("acct_123")).thenReturn(stripe);
         when(stripe.getId()).thenReturn("acct_123");
-        when(getAccountByStripeIdUseCase.execute("acct_123")).thenReturn(account);
+        when(accountRepo.lockByConnectId("acct_123")).thenReturn(java.util.Optional.of(account));
         when(stripe.getBusinessType()).thenReturn(businessType);
         when(stripe.getCompany().getName()).thenReturn("Organization");
         when(stripe.getBusinessProfile().getName()).thenReturn("Trading name");
@@ -57,7 +57,7 @@ class EditAccountUseCaseTest {
         var account = new Account();
         when(retrieveAccountByIdUseCase.execute("acct_123")).thenReturn(stripe);
         when(stripe.getId()).thenReturn("acct_123");
-        when(getAccountByStripeIdUseCase.execute("acct_123")).thenReturn(account);
+        when(accountRepo.lockByConnectId("acct_123")).thenReturn(java.util.Optional.of(account));
         when(stripe.getBusinessType()).thenReturn("individual");
         when(stripe.getIndividual().getFirstName()).thenReturn("Alex");
         when(stripe.getIndividual().getLastName()).thenReturn("Smith");

@@ -1,5 +1,8 @@
 package com.jexis.jexis_backend.account.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.RecordAuditLogUseCase;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.jexis.jexis_backend.stripe.application.useCases.RetrieveAccountByIdUseCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -7,35 +10,31 @@ import org.springframework.stereotype.Service;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.account.infrastructure.AccountRepository;
 import com.stripe.model.Address;
+import com.jexis.jexis_backend.audit.domain.AuditLog.Change;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Objects;
 
-/**
- * EditAccountUseCase
- * This service class implements the use case for editing an existing account.
- * It contains the business logic related to updating an account, such as
- * interacting with the repository to fetch and save the updated data, and
- * validating if user with given id exists.
- * Author: Leo
- */
 @Service
+@Transactional
 @RequiredArgsConstructor
 public class EditAccountUseCase {
+    private final RecordAuditLogUseCase audit;
     private final AccountRepository accountRepo;
     private final RetrieveAccountByIdUseCase retrieveAccountByIdUseCase;
-    private final GetAccountByStripeIdUseCase getAccountByStripeIdUseCase;
 
-    /**
-     * Handles account editing.
-     * Accepts a {@link EditAccountDto} payload and {@param id} from controller,
-     * looks for
-     * the account, calls the repository to update the account, and returns
-     * the updated {@link Account}.
-     *
-     * @param accountId the ID of the account to edit
-     * @return the updated account
-     */
+    private static java.util.List<String> address(Account a) {
+        return Arrays.asList(a.getCity(), a.getCountry(), a.getLine1(), a.getLine2(), a.getPostalCode(), a.getState());
+    }
+
     public void execute(String accountId) {
         com.stripe.model.Account stripeAccount = retrieveAccountByIdUseCase.execute(accountId);
-        Account dbAccount = getAccountByStripeIdUseCase.execute(stripeAccount.getId());
+        Account dbAccount = accountRepo.lockByConnectId(stripeAccount.getId())
+                .orElseThrow(com.jexis.jexis_backend.account.domain.exception.AccountNotFoundException::new);
+        var name = Arrays.asList(dbAccount.getFirstName(), dbAccount.getLastName());
+        var previousAddress = address(dbAccount);
+        var email = dbAccount.getEmail();
+        var phone = dbAccount.getPhone();
 
         String businessType = stripeAccount.getBusinessType();
         Address address;
@@ -63,5 +62,12 @@ public class EditAccountUseCase {
         dbAccount.setEmail(stripeAccount.getEmail());
 
         accountRepo.save(dbAccount);
+        var changes = new LinkedHashMap<String, Change>();
+        var updated = new Change(null, "UPDATED");
+        if (!name.equals(Arrays.asList(dbAccount.getFirstName(), dbAccount.getLastName()))) changes.put("name", updated);
+        if (!previousAddress.equals(address(dbAccount))) changes.put("address", updated);
+        if (!Objects.equals(email, dbAccount.getEmail())) changes.put("email", updated);
+        if (!Objects.equals(phone, dbAccount.getPhone())) changes.put("phone", updated);
+        audit.accountUpdated(dbAccount.getId(), changes);
     }
 }

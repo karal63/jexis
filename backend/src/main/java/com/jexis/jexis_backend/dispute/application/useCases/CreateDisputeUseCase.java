@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.dispute.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.DisputeAudit;
+
 import com.jexis.jexis_backend.dispute.application.dto.CreateDisputeDto;
 import com.jexis.jexis_backend.dispute.application.dto.DisputeEvidenceDto;
 import com.jexis.jexis_backend.dispute.application.dto.DisputeReason;
@@ -28,6 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @RequiredArgsConstructor
 public class CreateDisputeUseCase {
+    private final DisputeAudit audit;
     private final GetTransactionUseCase getTransaction;
     private final DisputeRepository disputes;
     private final DisputeSubmissionRepository submissions;
@@ -104,6 +107,7 @@ public class CreateDisputeUseCase {
                 command.setSubmitRequested(true);
                 command.setFiledBy(filer);
                 command.setConfirmedAt(Instant.now());
+                audit.requested(transaction, amount, true);
             }
             return DisputeSummary.from(dispute, command, transaction.getCurrency());
         }
@@ -123,6 +127,7 @@ public class CreateDisputeUseCase {
         pending.setNextAttemptAt(now);
         pending.setErrorCode(null);
         submissions.save(pending);
+        audit.requested(transaction, amount, submit);
         return DisputeSummary.from(dispute, pending, transaction.getCurrency());
     }
 

@@ -102,6 +102,10 @@ class ResourceLimitsDatabaseTest {
             GetCardUseCase.class, EditCardUseCase.class, DeleteCardUseCase.class, CreateCardHolderUseCase.class,
             CreateWalletUseCase.class})
     static class Config {
+        @Bean com.jexis.jexis_backend.audit.application.SubscriptionAudit subscriptionAudit() {
+            return org.mockito.Mockito.mock(com.jexis.jexis_backend.audit.application.SubscriptionAudit.class);
+        }
+
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource("jdbc:h2:mem:limits;MODE=PostgreSQL;NON_KEYWORDS=KEY,VALUE,INTERVAL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000", "sa", "");
         }

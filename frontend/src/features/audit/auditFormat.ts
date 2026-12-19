@@ -28,8 +28,19 @@ export function useAuditFormat(entry: AuditEntry) {
             return currency ? amount({ amount: value, currency }) : value;
         }
         if (value == null) return null;
+        if (key === "amount" && currency) return amount({ amount: value, currency });
+        if (value === "UPDATED" && entry.resourceType === "ACCOUNT") return t("audit.UPDATED");
         if (key === "arrival") return calendarDate(value);
-        if (["status", "cancellation", "setupLink", "billingAddress"].includes(key)) {
+        if (
+            [
+                "status",
+                "cancellation",
+                "setupLink",
+                "billingAddress",
+                "paymentMethod",
+                "fundsStatus",
+            ].includes(key)
+        ) {
             return translated(t, "audit." + value, valueLabel(t, value));
         }
         return value;

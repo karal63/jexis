@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.dispute.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.DisputeAudit;
+
 import com.jexis.jexis_backend.dispute.application.dto.DisputeReason;
 import com.jexis.jexis_backend.dispute.domain.entities.Dispute;
 import com.jexis.jexis_backend.dispute.domain.enums.DisputeStatus;
@@ -21,6 +23,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class SynchronizeDisputeUseCase {
+    private final DisputeAudit audit;
     private final DisputeRepository disputes;
     private final TransactionRepository transactions;
     private final DisputeTransactionLock lock;
@@ -50,7 +53,9 @@ public class SynchronizeDisputeUseCase {
             Long previous = dispute.getFundsEventCreated();
             if (previous == null || eventCreated > previous
                     || (eventCreated.equals(previous) && "RESCINDED".equals(fundsStatus))) {
+                var oldFunds = dispute.getFundsStatus();
                 dispute.setFundsStatus(fundsStatus);
+                audit.updated(dispute, dispute.getStatus(), dispute.getAmount(), oldFunds);
                 dispute.setFundsEventCreated(eventCreated);
             }
         }
@@ -85,15 +90,19 @@ public class SynchronizeDisputeUseCase {
             var dispute = new Dispute(stripe.getId(), purchase, purchase.getWallet(), stripe.getAmount(),
                     stripe.getCurrency(), status, reason);
             if (status.isTerminal()) dispute.setResolvedAt(LocalDateTime.now(ZoneOffset.UTC));
-            return disputes.save(dispute);
+            disputes.save(dispute);
+            audit.updated(dispute, null, null, null);
+            return dispute;
         }
         var dispute = existing.get();
         var current = dispute.getStatus();
         if (current.isTerminal() || status.getPriority() < current.getPriority()) return dispute;
+        var previousAmount = dispute.getAmount();
         dispute.setAmount(stripe.getAmount());
         dispute.setCurrency(stripe.getCurrency());
         if (reason != null) dispute.setReason(reason);
         dispute.setStatus(status);
+        audit.updated(dispute, current, previousAmount, dispute.getFundsStatus());
         if (status.isTerminal()) dispute.setResolvedAt(LocalDateTime.now(ZoneOffset.UTC));
         return dispute;
     }

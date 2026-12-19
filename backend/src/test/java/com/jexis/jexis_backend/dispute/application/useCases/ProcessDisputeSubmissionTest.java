@@ -51,8 +51,8 @@ class ProcessDisputeSubmissionTest {
     private final DisputeTransactionLock lock = mock(DisputeTransactionLock.class);
     private final JsonMapper json = JsonMapper.builder().build();
     private final SynchronizeDisputeUseCase synchronize = new SynchronizeDisputeUseCase(
-            disputes, purchaseRepo, lock, mock(GetStripeDebitTransactionUseCase.class));
-    private final CreateDisputeUseCase create = new CreateDisputeUseCase(transactions, disputes, commands, lock, stripe, json);
+            mock(com.jexis.jexis_backend.audit.application.DisputeAudit.class), disputes, purchaseRepo, lock, mock(GetStripeDebitTransactionUseCase.class));
+    private final CreateDisputeUseCase create = new CreateDisputeUseCase(mock(com.jexis.jexis_backend.audit.application.DisputeAudit.class), transactions, disputes, commands, lock, stripe, json);
     private final ProcessDisputeSubmission processor = new ProcessDisputeSubmission(
             transactions, commands, disputes, lock, synchronize, stripe, json);
     private final AtomicReference<DisputeSubmission> command = new AtomicReference<>();

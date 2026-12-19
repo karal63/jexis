@@ -63,6 +63,17 @@ The API returns monetary values as strings in minor units. Use
 the transfer amount. The dashboard displays the magnitude with the direction.
 Spending limit changes are keyed by interval, for example `limit.daily`.
 
+## Company, subscription and dispute activity
+
+| Resource | Actions | Details |
+| --- | --- | --- |
+| `ACCOUNT` | `ACCOUNT_CREATED`, `ACCOUNT_UPDATED`, `ACCOUNT_DELETED` | Creation and soft deletion by a user, plus markers for name, address, email and phone changes from Stripe `account.updated`. A deleted company is no longer accessible in the dashboard. |
+| `SUBSCRIPTION` | `SUBSCRIPTION_REQUESTED`, `SUBSCRIPTION_CHANGED` | A new checkout or direct request uses its operation ID. Changes to an existing subscription use its subscription ID. Includes the initial free plan, plan, price, status, scheduled changes, cancellation and a payment method change marker. |
+| `DISPUTE` | `DISPUTE_DRAFT_REQUESTED`, `DISPUTE_SUBMISSION_REQUESTED`, `DISPUTE_UPDATED` | Follow the purchase UUID from the request through Stripe status, amount and funds updates. The resource name is the wallet. Evidence is excluded. |
+
+A request records intent. A Stripe confirmation can arrive separately. These events
+start with the expanded audit writer and require no historical backfill.
+
 ## API
 
 `GET /api/accounts/{accountId}/audit-logs` requires `account.audit.view` on

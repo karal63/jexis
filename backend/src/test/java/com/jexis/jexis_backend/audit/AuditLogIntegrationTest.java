@@ -1,6 +1,16 @@
 package com.jexis.jexis_backend.audit;
 
 import com.jexis.jexis_backend.account.application.useCases.CheckAccountResourceLimitUseCase;
+import com.jexis.jexis_backend.account.application.useCases.EditAccountUseCase;
+import com.jexis.jexis_backend.audit.application.SubscriptionAudit;
+import com.jexis.jexis_backend.audit.application.DisputeAudit;
+import com.jexis.jexis_backend.dispute.domain.entities.Dispute;
+import com.jexis.jexis_backend.dispute.domain.enums.DisputeStatus;
+import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
+import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
+import com.jexis.jexis_backend.plan.domain.entities.Plan;
+import com.jexis.jexis_backend.plan.domain.entities.Price;
+import com.jexis.jexis_backend.transaction.domain.entities.Transaction;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.account.infrastructure.AccountRepository;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
@@ -42,6 +52,10 @@ import static org.assertj.core.api.Assertions.*;
 @ActiveProfiles("test")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AuditLogIntegrationTest {
+    @Autowired SubscriptionAudit billing;
+    @Autowired DisputeAudit disputes;
+    @Autowired EditAccountUseCase syncAccount;
+    @MockitoBean RetrieveAccountByIdUseCase retrieveAccount;
     @Autowired UserRepository users;
     @Autowired AccountRepository accounts;
     @Autowired MemberRepository members;
@@ -113,6 +127,49 @@ class AuditLogIntegrationTest {
     private CardHolder holder() {
         return holders.saveAndFlush(new CardHolder("ich_" + UUID.randomUUID(), account, owner,
                 "Alex", "Private address", "City", "State", "US", "12345", CardHolderStatus.active));
+    }
+
+    @Test void recordsCompanyFieldMarkersOnceWithoutContactValues() throws Exception {
+        var stripe = mock(com.stripe.model.Account.class, RETURNS_DEEP_STUBS);
+        when(retrieveAccount.execute(account.getConnectAccountId())).thenReturn(stripe);
+        when(stripe.getId()).thenReturn(account.getConnectAccountId());
+        when(stripe.getBusinessType()).thenReturn("company");
+        when(stripe.getCompany().getAddress().getCity()).thenReturn("Private city");
+        when(stripe.getCompany().getPhone()).thenReturn("Private phone");
+        when(stripe.getEmail()).thenReturn("private@example.com");
+        syncAccount.execute(account.getConnectAccountId());
+        syncAccount.execute(account.getConnectAccountId());
+        var events = history("?action=ACCOUNT_UPDATED").get("items");
+        assertThat(events.size()).isOne();
+        assertThat(events.at("/0/changes/address/after").asString()).isEqualTo("UPDATED");
+        assertThat(events.toString()).contains("phone", "email").doesNotContain("Private", "@example.com");
+    }
+
+    @Test void recordsOnlyChangedSubscriptionAndDisputeValues() throws Exception {
+        var plan = new Plan();
+        plan.setName("Pro");
+        var price = new Price();
+        price.setId(UUID.randomUUID());
+        var subscription = new Subscription(owner, account, plan, price, "sub_private",
+                SubscriptionStatus.ACTIVE, null, null, false);
+        subscription.setId(UUID.randomUUID());
+        var purchase = mock(Transaction.class);
+        when(purchase.getId()).thenReturn(UUID.randomUUID());
+        var dispute = new Dispute("dp_private", purchase, new Wallet("Travel", "fa_test", account),
+                4500L, "usd", DisputeStatus.WON, null);
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var before = billing.snapshot(subscription);
+            subscription.setStripePaymentMethodId("pm_private");
+            subscription.setStatus(SubscriptionStatus.PAUSED);
+            billing.changed(subscription, before, true);
+            billing.changed(subscription, billing.snapshot(subscription), true);
+            disputes.updated(dispute, DisputeStatus.UNDER_REVIEW, 4500L, null);
+            disputes.updated(dispute, DisputeStatus.WON, 4500L, null);
+        });
+        var events = history("").get("items");
+        assertThat(events.size()).isEqualTo(2);
+        assertThat(events.toString()).contains("WON", "UNDER_REVIEW", "PAUSED", "paymentMethod")
+                .doesNotContain("_private");
     }
 
     @Test void protectsCardholderAddressesAndInvitationTokens() throws Exception {

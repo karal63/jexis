@@ -2,6 +2,9 @@ import { baseApi } from "@/shared/api/baseApi";
 import type { ListPage, ListQuery } from "@/shared/lib/useServerList";
 
 export const auditResources = [
+    "ACCOUNT",
+    "SUBSCRIPTION",
+    "DISPUTE",
     "MEMBER",
     "WALLET",
     "CARDHOLDER",
@@ -10,6 +13,14 @@ export const auditResources = [
     "TRANSFER",
 ] as const;
 export const auditActions = [
+    "ACCOUNT_CREATED",
+    "ACCOUNT_UPDATED",
+    "ACCOUNT_DELETED",
+    "SUBSCRIPTION_REQUESTED",
+    "SUBSCRIPTION_CHANGED",
+    "DISPUTE_DRAFT_REQUESTED",
+    "DISPUTE_SUBMISSION_REQUESTED",
+    "DISPUTE_UPDATED",
     "MEMBER_ADDED",
     "MEMBER_REMOVED",
     "MEMBER_ROLE_CHANGED",
