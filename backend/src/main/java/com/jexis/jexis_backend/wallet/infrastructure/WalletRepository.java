@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -14,6 +15,17 @@ import org.springframework.data.repository.query.Param;
 import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
 
 public interface WalletRepository extends JpaRepository<Wallet, UUID> {
+    interface FundingWallet {
+        String getFinancialId();
+        String getConnectId();
+    }
+
+    @Query("""
+            SELECT w.stripeFinancialAccountId AS financialId, w.account.connectAccountId AS connectId
+            FROM Wallet w WHERE w.isDeleted = false AND w.account.isDeleted = false ORDER BY w.id
+            """)
+    Slice<FundingWallet> findFundingWallets(Pageable pageable);
+
     interface OverviewWalletBalance {
         UUID getId();
         String getName();

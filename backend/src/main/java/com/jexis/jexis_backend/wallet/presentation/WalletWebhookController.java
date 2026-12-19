@@ -20,7 +20,7 @@ public class WalletWebhookController {
     @Value("${stripe.webhook.secret.wallet}")
     private String webhookSecret;
     private final AsyncLogger logger;
-    private final CreateBankTransactionUseCase createBankTransactionUseCase;
+    private final SynchronizeReceivedCredit synchronizeReceivedCredit;
     private final UpdateOutboundTransferExpectedArrivalDateUseCase updateOutboundTransferExpectedArrivalDateUseCase;
     private final SynchronizeOutboundTransfer synchronizeOutboundTransfer;
 
@@ -39,14 +39,10 @@ public class WalletWebhookController {
 
         switch (event.getType()) {
             case "treasury.received_credit.created":
-                logger.info("STRIPE_WEBHOOK", "Webhook received credit created");
-                ReceivedCredit createdReceivedCredits = (ReceivedCredit) event
-                        .getDataObjectDeserializer()
-                        .getObject()
-                        .orElseThrow();
-
-                createBankTransactionUseCase.execute(event.getAccount(), createdReceivedCredits);
-                logger.info("STRIPE_WEBHOOK", "Received treasury credit created");
+            case "treasury.received_credit.succeeded":
+            case "treasury.received_credit.failed":
+                var credit = (ReceivedCredit) event.getDataObjectDeserializer().getObject().orElseThrow();
+                synchronizeReceivedCredit.synchronize(event.getAccount(), credit);
                 break;
             case "treasury.outbound_transfer.created":
                 logger.info("STRIPE_WEBHOOK", "Webhook outbound transfer created");
