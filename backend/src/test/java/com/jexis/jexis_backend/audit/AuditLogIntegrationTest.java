@@ -1,0 +1,155 @@
+package com.jexis.jexis_backend.audit;
+
+import com.jexis.jexis_backend.account.application.useCases.CheckAccountResourceLimitUseCase;
+import com.jexis.jexis_backend.account.domain.entities.Account;
+import com.jexis.jexis_backend.account.infrastructure.AccountRepository;
+import com.jexis.jexis_backend.auth.application.dto.AuthUser;
+import com.jexis.jexis_backend.auth.application.security.AuthSessionService;
+import com.jexis.jexis_backend.member.application.dto.EditMemberDto;
+import com.jexis.jexis_backend.member.application.useCases.EditMemberUseCase;
+import com.jexis.jexis_backend.member.domain.entities.Member;
+import com.jexis.jexis_backend.member.domain.enums.Role;
+import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
+import com.jexis.jexis_backend.user.domain.entities.User;
+import com.jexis.jexis_backend.user.domain.enums.UserRole;
+import com.jexis.jexis_backend.user.infrastructure.UserRepository;
+import java.net.URI;
+import java.net.http.*;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.*;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import static org.assertj.core.api.Assertions.*;
+
+@ActiveProfiles("test")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class AuditLogIntegrationTest {
+    @Autowired UserRepository users;
+    @Autowired AccountRepository accounts;
+    @Autowired MemberRepository members;
+    @Autowired AuthSessionService sessions;
+    @Autowired EditMemberUseCase edit;
+    @Autowired PlatformTransactionManager transactions;
+    @Autowired ObjectMapper json;
+    @MockitoBean CheckAccountResourceLimitUseCase limits;
+    @Value("${local.server.port}") int port;
+    User owner;
+    Account account;
+    String token, path;
+
+    private User user(String name) {
+        String key = UUID.randomUUID().toString();
+        return users.saveAndFlush(new User(name, "Test", key + "@example.com", null,
+                "unused-hash", null, List.of(UserRole.USER)));
+    }
+
+    private String login(User user) {
+        return sessions.create(user.getId()).getAccessToken();
+    }
+
+    @BeforeEach void setup() {
+        owner = user("Alex");
+        token = login(owner);
+        account = accounts.saveAndFlush(new Account(owner.getEmail(), "acct_" + UUID.randomUUID(), owner));
+        var member = new Member(account, owner, Role.OWNER);
+        member.setDisplayName("Alex Lee");
+        members.saveAndFlush(member);
+        path = "/accounts/" + account.getId();
+    }
+
+    private HttpResponse<String> send(String actor, String method, String url, String data) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api" + url))
+                .header("Cookie", "access_token=" + actor).header("Content-Type", "application/json")
+                .method(method, data == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(data));
+        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private JsonNode history(String params) throws Exception {
+        var response = send(token, "GET", path + "/audit-logs" + params, null);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return json.readTree(response.body());
+    }
+
+    @Test void tracksChangesWithoutDuplicatesAndRetainsHistoricalNamesAfterRemoval() throws Exception {
+        var target = user("Sam");
+        var added = send(token, "POST", "/members/add", """
+                {"accountId":"%s","userId":"%s","role":"MEMBER"}
+                """.formatted(account.getId(), target.getId()));
+        assertThat(added.statusCode()).as(added.body()).isEqualTo(200);
+        var memberId = members.findByAccountIdAndUserId(account.getId(), target.getId()).orElseThrow().getId();
+        var url = path + "/members/" + memberId;
+        for (int i = 0; i < 2; i++) {
+            assertThat(send(token, "PATCH", url + "/edit", "{\"role\":\"ADMIN\"}").statusCode()).isEqualTo(200);
+            assertThat(send(token, "PUT", url + "/display-name", "{\"displayName\":\" Sam_1 \"}").statusCode()).isEqualTo(200);
+        }
+        assertThat(send(login(target), "POST", url + "/remove", null).statusCode()).isEqualTo(200);
+        var history = history("");
+        assertThat(history.get("totalItems").asInt()).isEqualTo(4);
+        var items = history.get("items");
+        assertThat(items.toString()).doesNotContain("@example.com", "unused-hash", "access_token");
+        assertThat(items.get(0).get("actorName").asString()).isEqualTo("Sam_1");
+        assertThat(items.get(0).get("action").asString()).isEqualTo("MEMBER_REMOVED");
+        assertThat(items.get(0).at("/changes/role/after").isNull()).isTrue();
+        assertThat(items.get(1).at("/changes/displayName/after").asString()).isEqualTo("Sam_1");
+        assertThat(items.get(2).get("actorName").asString()).isEqualTo("Alex Lee");
+        assertThat(items.get(2).get("resourceName").asString()).isEqualTo("Sam Test");
+        assertThat(items.get(2).at("/changes/role/before").asString()).isEqualTo("MEMBER");
+        assertThat(items.get(2).at("/changes/role/after").asString()).isEqualTo("ADMIN");
+        assertThat(items.get(3).get("action").asString()).isEqualTo("MEMBER_ADDED");
+        assertThat(history("?actorId=" + owner.getId() + "&resourceId=" + memberId +
+                "&actor=alex&action=MEMBER_ROLE_CHANGED&resourceType=MEMBER").get("totalItems").asInt()).isOne();
+        assertThat(history("?search=_").get("totalItems").asInt()).isOne();
+        assertThat(history("?pageSize=1&page=2&sortDirection=asc").at("/items/0/id")).isEqualTo(items.get(2).get("id"));
+        var boundary = items.get(2).get("createdAt").asString();
+        assertThat(history("?to=" + boundary).get("totalItems").asInt()).isOne();
+        assertThat(history("?from=" + boundary).get("totalItems").asInt()).isEqualTo(3);
+    }
+
+    @Test void onlyManagersOfThisCompanyCanReadAndFilterItsHistory() throws Exception {
+        var admin = user("Admin");
+        var member = user("Member");
+        members.saveAndFlush(new Member(account, admin, Role.ADMIN));
+        members.saveAndFlush(new Member(account, member, Role.MEMBER));
+        var other = accounts.saveAndFlush(new Account(owner.getEmail(), "acct_" + UUID.randomUUID(), owner));
+        var otherOwner = members.saveAndFlush(new Member(other, owner, Role.OWNER));
+        var otherPath = "/accounts/" + other.getId();
+        assertThat(send(token, "PUT", otherPath + "/members/" + otherOwner.getId() + "/display-name",
+                "{\"displayName\":\"Private\"}").statusCode()).isEqualTo(200);
+        assertThat(history("?actorId=" + owner.getId()).get("totalItems").asInt()).isZero();
+        var adminToken = login(admin);
+        assertThat(send(adminToken, "GET", path + "/audit-logs", null).statusCode()).isEqualTo(200);
+        assertThat(send(adminToken, "GET", otherPath + "/audit-logs", null).statusCode()).isEqualTo(403);
+        assertThat(send(login(member), "GET", path + "/audit-logs", null).statusCode()).isEqualTo(403);
+        for (var invalid : List.of("pageSize=101", "page=0", "action=INVALID", "from=bad",
+                "from=2026-03-01T00:00:00Z&to=2026-01-01T00:00:00Z")) {
+            assertThat(send(token, "GET", path + "/audit-logs?" + invalid, null).statusCode()).as(invalid).isEqualTo(400);
+        }
+    }
+
+    @Test void rollbackDiscardsBothTheMemberChangeAndItsAuditEntry() throws Exception {
+        var member = members.saveAndFlush(new Member(account, user("Sam"), Role.MEMBER));
+        var actor = new AuthUser(owner.getId(), "Alex", owner.getEmail(), true, List.of());
+        try {
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(actor, null, List.of()));
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                edit.execute(account.getId(), member.getId(), new EditMemberDto(Role.ADMIN));
+                members.flush();
+                status.setRollbackOnly();
+            });
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        assertThat(members.findById(member.getId()).orElseThrow().getRole()).isEqualTo(Role.MEMBER);
+        assertThat(history("").get("totalItems").asInt()).isZero();
+    }
+}

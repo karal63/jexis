@@ -195,7 +195,7 @@ class AccountPermissionsControllerTest {
                 .andExpect(content().json("""
                         ["account.settings.manage","account.delete","account.subscription.manage",
                          "account.onboarding.manage","account.cards.manage","account.members.manage",
-                         "account.members.roles.edit","account.wallets.view","account.authorizations.view",
+                         "account.members.roles.edit","account.wallets.view","account.authorizations.view","account.audit.view",
                          "account.wallets.manage","account.cardholders.manage"]
                         """, JsonCompareMode.STRICT));
     }
@@ -204,7 +204,7 @@ class AccountPermissionsControllerTest {
         mvc.perform(get("/accounts/{id}/permissions", accountId)).andExpect(status().isOk())
                 .andExpect(content().json("""
                         ["account.onboarding.manage","account.cards.manage",
-                         "account.members.manage","account.wallets.view","account.authorizations.view",
+                         "account.members.manage","account.wallets.view","account.authorizations.view","account.audit.view",
                          "account.cardholders.manage"]
                         """, JsonCompareMode.STRICT));
         mvc.perform(post("/accounts/{id}/delete", accountId)).andExpect(status().isForbidden());
