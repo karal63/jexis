@@ -9,6 +9,7 @@
 | `account.delete` | Yes | No | No |
 | `account.wallets.view` | Yes | Yes | No |
 | `account.authorizations.view` | Yes | Yes | No |
+| [`account.audit.view`](audit-logs.md) | Yes | Yes | No |
 | `account.wallets.manage` | Yes | No | No |
 | `account.cardholders.manage` | Yes | Yes | No |
 | `account.cards.manage` | Yes | Yes | No |

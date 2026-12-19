@@ -439,6 +439,11 @@ class AuthSessionIntegrationTest {
         assertThat(request("POST", "/users/" + target.getId() + "/delete", cookie(pair), null).statusCode()).isEqualTo(200);
         assertThat(members.findById(targetMember.getId())).isEmpty();
         assertThat(members.findById(otherMember.getId())).isPresent();
+        var history = request("GET", "/accounts/" + account.getId() + "/audit-logs",
+                cookie(sessions.create(other.getId())), null);
+        assertThat(history.statusCode()).isEqualTo(200);
+        assertThat(history.body()).contains("MEMBER_REMOVED", target.getId().toString(), targetMember.getId().toString())
+                .doesNotContain(otherMember.getId().toString(), target.getEmail());
     }
 
     @Test void deletedFlagAloneBlocksAccessAndRefresh() throws Exception {

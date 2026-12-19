@@ -45,6 +45,7 @@ API reference at `http://localhost:3000/api/swagger-ui/index.html`.
 
 ## Product and operations guides
 
+- [Company audit logs](docs/audit-logs.md) — membership history, access and API filters.
 - [Authentication sessions](docs/auth-sessions.md) — refresh rotation, revocation,
   and client session expectations.
 - [Rate limiting](docs/rate-limiting.md) — limits, responses, and Redis outage

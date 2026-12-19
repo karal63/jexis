@@ -124,6 +124,12 @@ class AuditLogIntegrationTest {
         var otherPath = "/accounts/" + other.getId();
         assertThat(send(token, "PUT", otherPath + "/members/" + otherOwner.getId() + "/display-name",
                 "{\"displayName\":\"Private\"}").statusCode()).isEqualTo(200);
+        var renamed = send(token, "GET", otherPath + "/audit-logs", null);
+        assertThat(renamed.statusCode()).isEqualTo(200);
+        var event = json.readTree(renamed.body()).at("/items/0");
+        assertThat(event.get("actorName").asString()).isEqualTo("Alex Test");
+        assertThat(event.get("resourceName").asString()).isEqualTo("Alex Test");
+        assertThat(event.at("/changes/displayName/after").asString()).isEqualTo("Private");
         assertThat(history("?actorId=" + owner.getId()).get("totalItems").asInt()).isZero();
         var adminToken = login(admin);
         assertThat(send(adminToken, "GET", path + "/audit-logs", null).statusCode()).isEqualTo(200);
