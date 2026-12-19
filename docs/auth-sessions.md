@@ -64,11 +64,18 @@ expiry or participates in authentication.
 
 ## Deployment and client behavior
 
-Flyway applies `V5__auth_sessions.sql` automatically. Earlier tokens have no
-registered session and are rejected, so all users must log in again after this
-change is deployed. No token backfill is needed.
+Flyway applies `V20__session_management.sql` automatically. Users with existing
+database-backed sessions stay signed in. Only the original V5 rollout required
+users with unregistered, pre-V5 tokens to sign in again.
 
-The frontend must serialize refresh requests for a session, including requests
+The frontend shares an in-flight refresh within a store and serializes refreshes
+between tabs where Web Locks are available. Successful logout and logout
+everywhere clear cached resources and notify other open tabs via BroadcastChannel.
+Without BroadcastChannel, other tabs detect revocation on their next authenticated
+request, as do remote devices. Hidden tabs and pages without an interaction in
+the last minute mark requests as background.
+
+Clients must serialize refresh requests for a session, including requests
 from multiple tabs. Do not automatically replay an old refresh request after an
 uncertain network failure: token reuse intentionally signs that session out.
 On a refresh 401, clear client authentication state and return to login.

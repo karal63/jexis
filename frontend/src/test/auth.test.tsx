@@ -257,6 +257,44 @@ describe("session lifecycle", () => {
         second.unsubscribe();
         store.dispatch(baseApi.util.resetApiState());
     });
+    it("serializes rotating refresh cookies across stores with Web Locks", async () => {
+        let queue = Promise.resolve();
+        const lock = vi.fn((_name: string, task: () => Promise<void>) => {
+            queue = queue.then(task);
+            return queue;
+        });
+        const original = Object.getOwnPropertyDescriptor(navigator, "locks");
+        Object.defineProperty(navigator, "locks", { value: { request: lock }, configurable: true });
+        try {
+            let inFlight = 0;
+            let peak = 0;
+            let requests = 0;
+            mockFetch(async (request) => {
+                if (!request.url.endsWith("/refresh"))
+                    return ++requests <= 2 ? json({}, 401) : json(user);
+                peak = Math.max(peak, ++inFlight);
+                await new Promise((resolve) => setTimeout(resolve, 10));
+                inFlight--;
+                return json(user);
+            });
+            const results = await Promise.all(
+                [createAppStore(), createAppStore()].map((store) =>
+                    store
+                        .dispatch(
+                            authApi.endpoints.currentUser.initiate(undefined, { subscribe: false }),
+                        )
+                        .unwrap(),
+                ),
+            );
+            expect(results).toEqual([user, user]);
+            expect(lock).toHaveBeenCalledTimes(2);
+            expect(peak).toBe(1);
+        } finally {
+            if (original) Object.defineProperty(navigator, "locks", original);
+            else Reflect.deleteProperty(navigator, "locks");
+        }
+    });
+
     it("ends the session and clears cached resources when refresh is rejected", async () => {
         const store = createAppStore();
         store.dispatch(sessionReceived(user));
