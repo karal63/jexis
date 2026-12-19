@@ -1,4 +1,4 @@
-import { CalendarDays, CreditCard, LoaderCircle, ReceiptText } from "lucide-react";
+import { CalendarDays, CreditCard, ReceiptText } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { paymentMethodLabel } from "@/features/paymentMethods/paymentMethodLabel";
 import { getApiError } from "@/shared/api/apiError";
@@ -9,12 +9,10 @@ import { Dialog } from "@/shared/ui/dialog";
 import { ChangeSubscriptionPaymentMethodDialog } from "./ChangeSubscriptionPaymentMethodDialog";
 import {
     useCancelSubscriptionMutation,
-    usePaySubscriptionInvoiceMutation,
     useSubscriptionPaymentMethodQuery,
     type AccountSubscriptionPlan,
 } from "./subscriptionsApi";
-
-type BillingAction = { type: "cancel" } | { type: "pay"; invoiceId: string };
+import { PayInvoiceButton } from "./PayInvoiceButton";
 
 export function CurrentSubscription({
     accountId,
@@ -28,14 +26,13 @@ export function CurrentSubscription({
     refreshSubscription: () => void;
 }) {
     const { t, locale } = useI18n();
-    const [action, setAction] = useState<BillingAction | null>(null);
+    const [confirming, setConfirming] = useState(false);
     const [changingMethod, setChangingMethod] = useState(false);
     const [methodSaved, setMethodSaved] = useState(false);
     const billingMethod = useSubscriptionPaymentMethodQuery(subscription.subscriptionId, {
         refetchOnMountOrArgChange: true,
     });
     const [cancelSubscription, cancellation] = useCancelSubscriptionMutation();
-    const [payInvoice, payment] = usePaySubscriptionInvoiceMutation();
     const planTitle = useRef<HTMLHeadingElement>(null);
     const endsThisPeriod = subscription.cancelAtPeriodEnd || cancellation.isSuccess;
     const paymentNeedsAttention =
@@ -54,44 +51,25 @@ export function CurrentSubscription({
             : null;
     const showBillingDate = periodEndLabel && (endsThisPeriod || hasRenewal);
     const canCancel = subscription.canCancel && !endsThisPeriod && !paymentNeedsAttention;
-    const invoiceId = subscription.payableInvoiceId;
-    const paymentSubmitted =
-        paymentNeedsAttention && payment.isSuccess && payment.originalArgs?.invoiceId === invoiceId;
-    const checkingPayment = paymentNeedsAttention && (!invoiceId || paymentSubmitted);
-    const paying = action?.type === "pay";
-    const activeMutation = paying ? payment : cancellation;
-    const actionError = activeMutation.error && getApiError(activeMutation.error, t);
-    const actionAvailable =
-        action?.type === "pay"
-            ? paymentNeedsAttention && action.invoiceId === invoiceId && !paymentSubmitted
-            : canCancel;
+    const actionError = cancellation.error && getApiError(cancellation.error, t);
 
     useEffect(() => {
-        if ((cancellation.isSuccess || payment.isSuccess) && !action) planTitle.current?.focus();
-    }, [cancellation.isSuccess, payment.isSuccess, action]);
-
-    useEffect(() => {
-        if (!checkingPayment) return;
-        const poll = window.setInterval(refreshSubscription, 3000);
-        const timeout = window.setTimeout(() => window.clearInterval(poll), 30000);
-        return () => {
-            window.clearInterval(poll);
-            window.clearTimeout(timeout);
-        };
-    }, [checkingPayment, refreshSubscription]);
+        if (cancellation.isSuccess && !confirming) planTitle.current?.focus();
+    }, [cancellation.isSuccess, confirming]);
 
     function dismiss() {
-        if (activeMutation.isLoading) return;
-        activeMutation.reset();
-        setAction(null);
+        if (cancellation.isLoading) return;
+        cancellation.reset();
+        setConfirming(false);
     }
 
-    async function confirmAction() {
-        if (!action || !actionAvailable || activeMutation.isLoading) return;
-        const result = await (action.type === "pay"
-            ? payInvoice({ accountId, invoiceId: action.invoiceId })
-            : cancelSubscription({ accountId, subscriptionId: subscription.subscriptionId }));
-        if ("data" in result) setAction(null);
+    async function confirmCancellation() {
+        if (!canCancel || cancellation.isLoading) return;
+        const result = await cancelSubscription({
+            accountId,
+            subscriptionId: subscription.subscriptionId,
+        });
+        if ("data" in result) setConfirming(false);
     }
 
     return (
@@ -167,54 +145,19 @@ export function CurrentSubscription({
                             aria-haspopup="dialog"
                             className="border-danger-line text-danger hover:bg-danger-bg"
                             disabled={refreshing}
-                            onClick={() => setAction({ type: "cancel" })}
+                            onClick={() => setConfirming(true)}
                         >
                             {t("subscriptions.cancel")}
                         </Button>
                     )}
                     {paymentNeedsAttention && (
-                        <>
-                            <Button
-                                size="small"
-                                aria-haspopup="dialog"
-                                disabled={!invoiceId || paymentSubmitted || refreshing}
-                                onClick={() => {
-                                    if (!invoiceId) return;
-                                    payment.reset();
-                                    setAction({ type: "pay", invoiceId });
-                                }}
-                            >
-                                {t("subscriptions.pay")}
-                            </Button>
-                            {checkingPayment && (
-                                <span className="flex flex-wrap items-center gap-2">
-                                    <span
-                                        role="status"
-                                        className="inline-flex text-muted-foreground"
-                                    >
-                                        <LoaderCircle
-                                            aria-hidden="true"
-                                            className="size-4 motion-safe:animate-spin"
-                                        />
-                                        <span className="sr-only">
-                                            {t(
-                                                paymentSubmitted
-                                                    ? "subscriptions.paymentSubmitted"
-                                                    : "subscriptions.invoicePending",
-                                            )}
-                                        </span>
-                                    </span>
-                                    <Button
-                                        size="small"
-                                        variant="secondary"
-                                        onClick={refreshSubscription}
-                                        disabled={refreshing}
-                                    >
-                                        {t("subscriptions.refreshStatus")}
-                                    </Button>
-                                </span>
-                            )}
-                        </>
+                        <PayInvoiceButton
+                            accountId={accountId}
+                            invoiceId={subscription.payableInvoiceId}
+                            refreshing={refreshing}
+                            refresh={refreshSubscription}
+                            onSubmitted={() => planTitle.current?.focus()}
+                        />
                     )}
                 </div>
             )}
@@ -273,23 +216,19 @@ export function CurrentSubscription({
                     }}
                 />
             )}
-            {action && (
+            {confirming && (
                 <Dialog
-                    title={t(paying ? "subscriptions.payTitle" : "subscriptions.cancelTitle")}
-                    description={t(
-                        paying ? "subscriptions.payDescription" : "subscriptions.cancelDescription",
-                    )}
+                    title={t("subscriptions.cancelTitle")}
+                    description={t("subscriptions.cancelDescription")}
                     onClose={dismiss}
                     alert
                 >
                     {actionError && (
                         <p role="alert" className="mt-4 text-sm text-danger">
-                            {paying && actionError.status === 500
-                                ? t("subscriptions.paymentFailed")
-                                : actionError.message}
+                            {actionError.message}
                         </p>
                     )}
-                    {!actionAvailable && !activeMutation.isLoading && !activeMutation.isSuccess && (
+                    {!canCancel && !cancellation.isLoading && !cancellation.isSuccess && (
                         <p role="status" className="mt-4 text-sm text-muted-foreground">
                             {t("subscriptions.billingStatusChanged")}
                         </p>
@@ -298,26 +237,20 @@ export function CurrentSubscription({
                         <Button
                             variant="secondary"
                             onClick={dismiss}
-                            disabled={activeMutation.isLoading}
+                            disabled={cancellation.isLoading}
                         >
-                            {t(paying ? "subscriptions.close" : "subscriptions.keep")}
+                            {t("subscriptions.keep")}
                         </Button>
                         <Button
-                            className={cn(
-                                !paying && "bg-destructive text-card hover:bg-destructive/85",
-                            )}
-                            onClick={() => void confirmAction()}
-                            disabled={activeMutation.isLoading || !actionAvailable}
-                            aria-busy={activeMutation.isLoading}
+                            className="bg-destructive text-card hover:bg-destructive/85"
+                            onClick={() => void confirmCancellation()}
+                            disabled={cancellation.isLoading || !canCancel}
+                            aria-busy={cancellation.isLoading}
                         >
                             {t(
-                                paying
-                                    ? activeMutation.isLoading
-                                        ? "subscriptions.paying"
-                                        : "subscriptions.confirmPayment"
-                                    : activeMutation.isLoading
-                                      ? "subscriptions.canceling"
-                                      : "subscriptions.confirmCancel",
+                                cancellation.isLoading
+                                    ? "subscriptions.canceling"
+                                    : "subscriptions.confirmCancel",
                             )}
                         </Button>
                     </div>

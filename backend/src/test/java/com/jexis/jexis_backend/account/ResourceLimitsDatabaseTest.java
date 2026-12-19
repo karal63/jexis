@@ -244,6 +244,36 @@ class ResourceLimitsDatabaseTest {
                         .containsExactlyInAnyOrder(100L, 1000L));
     }
 
+    @Test void accountHistoryIncludesCanceledSubscriptionsAndFiltersWholeDays() {
+        var day = java.time.LocalDate.of(2026, 12, 1);
+        UUID oldId = tx.execute(txStatus -> {
+            var current = em.find(Subscription.class, subscriptionId);
+            var prior = new Subscription(current.getUser(), current.getAccount(), current.getPlan(), current.getPrice(),
+                    UUID.randomUUID().toString(), SubscriptionStatus.CANCELED, day.minusMonths(1).atStartOfDay(),
+                    day.atStartOfDay(), false);
+            em.persist(prior);
+            var paid = new Invoice(prior, UUID.randomUUID().toString(), 100L, "usd", InvoiceStatus.PAID, null, null);
+            paid.setInvoiceNumber("PAID-001");
+            paid.setCreatedAt(day.atTime(23, 59, 59));
+            em.persist(paid);
+            var open = new Invoice(current, UUID.randomUUID().toString(), 0L, "usd", InvoiceStatus.OPEN, null, null);
+            open.setCreatedAt(day.plusDays(1).atStartOfDay());
+            open.setAmountRemaining(500L);
+            em.persist(open);
+            return prior.getId();
+        });
+        var first = subscriptionInvoices.forAccount(accountId, null, null, null, 1, 1);
+        assertThat(first.getTotalElements()).isEqualTo(2);
+        assertThat(first.getContent().get(0).amountRemaining()).isEqualTo(500L);
+        var second = subscriptionInvoices.forAccount(accountId, null, null, null, 2, 1);
+        assertThat(second.getContent().get(0).subscriptionId()).isEqualTo(oldId);
+        assertThat(subscriptionInvoices.forAccount(accountId, null, day, day, 1, 20).getContent())
+                .extracting(i -> i.invoiceNumber()).containsExactly("PAID-001");
+        assertThat(subscriptionInvoices.forAccount(accountId, InvoiceStatus.OPEN, day, day, 1, 20)).isEmpty();
+        assertThat(subscriptionInvoices.forAccount(UUID.randomUUID(), null, null, null, 1, 20)).isEmpty();
+        assertThat(subscriptionInvoices.execute(oldId, 1, 20).getContent()).hasSize(1);
+    }
+
     @Test void billingOffersOnlyTheLatestOpenInvoiceForTheSelectedSubscription() {
         UUID payableInvoice = tx.execute(status -> {
             var subscription = em.find(Subscription.class, subscriptionId);

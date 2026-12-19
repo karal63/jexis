@@ -68,6 +68,32 @@ class MigrationIntegrationTest {
     }
 
     @Test
+    void invoiceMigrationRetainsHistoricalPaymentsWithoutGuessingBalances() {
+        Flyway.configure().dataSource(dataSource).schemas(schema).target("20").load().migrate();
+        UUID owner = insertUserAndAccount(false);
+        UUID account = jdbc.queryForObject("SELECT id FROM accounts WHERE owner_id = ?", UUID.class, owner);
+        UUID subscription = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO subscriptions (id, user_id, account_id, plan_id, price_id, status,
+                     cancel_at_period_end, current_period_start, created_at, stripe_subscription_id)
+                SELECT ?, ?, ?, id, default_price_id, 'CANCELED', false, now(), now(), 'sub_historical'
+                FROM plans WHERE code = 'free'
+                """, subscription, owner, account);
+        jdbc.update("""
+                INSERT INTO invoices (id, subscription_id, amount_paid, currency, status, stripe_invoice_id, created_at)
+                VALUES (?, ?, 1200, 'usd', 'PAID', 'in_historical', now())
+                """, UUID.randomUUID(), subscription);
+
+        assertThat(flyway.migrate().migrationsExecuted).isOne();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM invoices WHERE subscription_id = ? AND amount_paid = 1200
+                  AND invoice_number IS NULL AND amount_due IS NULL AND amount_remaining IS NULL
+                """, Integer.class, subscription)).isOne();
+        assertThat(jdbc.update("UPDATE invoices SET invoice_pdf = repeat('a', 500) WHERE subscription_id = ?",
+                subscription)).isOne();
+    }
+
+    @Test
     void sessionMetadataPreservesExistingLogins() {
         Flyway.configure().dataSource(dataSource).schemas(schema).target("19").load().migrate();
         UUID userId = insertUserAndAccount(false);
@@ -76,7 +102,7 @@ class MigrationIntegrationTest {
                 INSERT INTO auth_sessions (id, user_id, refresh_token_hash, expires_at, created_at)
                 VALUES (?, ?, 'hash', now() + interval '30 days', now())
                 """, id, userId);
-        assertThat(flyway.migrate().migrationsExecuted).isOne();
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2);
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM auth_sessions WHERE id = ? AND user_id = ?
                   AND refresh_token_hash = 'hash' AND revoked_at IS NULL
@@ -87,7 +113,7 @@ class MigrationIntegrationTest {
 
     @Test
     void freshDatabaseMigratesValidatesAndPreservesDataOnRestart() {
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(20);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(21);
         validateEntities();
         assertThat(jdbc.queryForObject("""
                 SELECT is_nullable FROM information_schema.columns
@@ -104,7 +130,7 @@ class MigrationIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT phone_number FROM users WHERE id = ?", String.class, userId)).isNull();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM accounts WHERE owner_id = ?", Integer.class, userId)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class)).isEqualTo(20);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class)).isEqualTo(21);
     }
 
     @Test
@@ -113,7 +139,7 @@ class MigrationIntegrationTest {
         UUID userId = insertUserAndAccount(true);
         assertThatThrownBy(() -> flyway.migrate()).hasMessageContaining("non-empty schema");
         flyway.baseline();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(19);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(20);
         validateEntities();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM accounts WHERE owner_id = ?", Integer.class, userId)).isEqualTo(1);
     }
@@ -140,7 +166,7 @@ class MigrationIntegrationTest {
                 VALUES (?, ?, ?, 1000, 'usd', 'fraudulent', 'NEEDS_RESPONSE', 'idp_existing')
                 """, dispute, purchase, wallet);
 
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(3);
         assertThat(jdbc.queryForObject("SELECT stripe_dispute_id FROM disputes WHERE id = ?", String.class, dispute))
                 .isEqualTo("idp_existing");
         assertThat(jdbc.update("UPDATE disputes SET status = 'EXPIRED' WHERE id = ?", dispute)).isOne();
@@ -169,7 +195,7 @@ class MigrationIntegrationTest {
         jdbc.update("INSERT INTO accounts (id, owner_id, connect_account_id, is_deleted, created_at) VALUES (?, ?, 'acct_test', false, now())", account, owner);
         jdbc.update("INSERT INTO members (id, account_id, user_id, role) VALUES (?, ?, ?, 'MEMBER')", member, account, other);
 
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(9);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(10);
         String ownerPublicId = jdbc.queryForObject("SELECT public_id FROM users WHERE id = ?", String.class, owner);
         assertThat(ownerPublicId).matches("test-user-[0-9]+");
         assertThat(jdbc.queryForObject("SELECT public_id FROM users WHERE id = ?", String.class, other))
@@ -227,7 +253,7 @@ class MigrationIntegrationTest {
         UUID accountId = jdbc.queryForObject("SELECT id FROM accounts WHERE owner_id = ?", UUID.class, userId);
         UUID walletId = UUID.randomUUID();
         jdbc.update("INSERT INTO wallets (id, account_id, name, stripe_financial_account_id, available_balance, is_deleted, created_at) VALUES (?, ?, 'Expenses', 'fa_test', 12345, false, now())", walletId, accountId);
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(18);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(19);
         assertThat(jdbc.queryForObject("SELECT available_balance FROM wallets WHERE id = ?", Long.class, walletId)).isEqualTo(12345L);
         assertThat(jdbc.queryForObject("SELECT currency FROM wallets WHERE id = ?", String.class, walletId)).isEqualTo("USD");
         jdbc.update("UPDATE wallets SET available_balance = ? WHERE id = ?", 3_000_000_000L, walletId);
@@ -248,7 +274,7 @@ class MigrationIntegrationTest {
         UUID transactionId = UUID.randomUUID();
         jdbc.update("INSERT INTO wallets (id, account_id, name, stripe_financial_account_id, available_balance, currency, is_deleted, created_at) VALUES (?, ?, 'Expenses', 'fa_test', 12345, 'USD', false, now())", walletId, accountId);
         jdbc.update("INSERT INTO transactions (id, wallet_id, type, amount, currency, direction, status) VALUES (?, ?, 'CARD_TRANSACTION', -1000, 'usd', 'DEBIT', 'COMPLETED')", transactionId, walletId);
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(17);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(18);
         UUID withdrawalId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO transactions (id, wallet_id, type, amount, currency, direction, status)
@@ -271,7 +297,7 @@ class MigrationIntegrationTest {
     void sessionMigrationPreservesUsersAndPersistsRevocation() {
         Flyway.configure().dataSource(dataSource).schemas(schema).target("4").load().migrate();
         UUID userId = insertUserAndAccount(true);
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(16);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(17);
         UUID sessionId = UUID.randomUUID();
         jdbc.update("INSERT INTO auth_sessions (id, user_id, refresh_token_hash, expires_at, created_at) VALUES (?, ?, ?, now() + interval '30 days', now())",
                 sessionId, userId, "a".repeat(64));
@@ -286,7 +312,7 @@ class MigrationIntegrationTest {
         Flyway.configure().dataSource(dataSource).schemas(schema).target("9").load().migrate();
         UUID user = insertUserAndAccount(true);
         jdbc.update("UPDATE users SET phone_number = '+48 (512) 345-678' WHERE id = ?", user);
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(11);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(12);
         assertThat(jdbc.queryForObject("SELECT phone_number FROM users WHERE id = ?", String.class, user)).isEqualTo("+48512345678");
         assertThatThrownBy(() -> jdbc.update("UPDATE users SET phone_number = '512345678' WHERE id = ?", user))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
@@ -307,7 +333,7 @@ class MigrationIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT phone_number FROM users WHERE id = ?", String.class, first)).isEqualTo("+48 (512) 345-678");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_constraint WHERE conrelid = 'users'::regclass AND conname = 'users_phone_number_key'", Integer.class)).isEqualTo(1);
         jdbc.update("UPDATE users SET phone_number = NULL WHERE id IN (?, ?)", second, invalid);
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(11);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(12);
         assertThat(jdbc.queryForObject("SELECT phone_number FROM users WHERE id = ?", String.class, first)).isEqualTo("+48512345678");
     }
 

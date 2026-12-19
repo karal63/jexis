@@ -1,3 +1,4 @@
+import type { ListPage } from "@/shared/lib/useServerList";
 import { baseApi } from "@/shared/api/baseApi";
 import type { SavedPaymentMethod } from "@/features/paymentMethods/paymentMethodsApi";
 
@@ -37,6 +38,29 @@ export interface AccountSubscriptionPlan {
     priceChanges?: Partial<Record<string, PlanChange>>;
     payableInvoiceId?: string | null;
     canChangePaymentMethod?: boolean;
+}
+
+export interface SubscriptionInvoice {
+    id: string;
+    subscriptionId: string;
+    invoiceNumber: string | null;
+    createdAt: string;
+    amountPaid: number;
+    amountDue: number | null;
+    amountRemaining: number | null;
+    currency: string;
+    status: "PAID" | "OPEN";
+    invoicePdf: string | null;
+    hostedInvoiceUrl: string | null;
+}
+
+interface InvoiceQuery {
+    accountId: string;
+    page: number;
+    pageSize: number;
+    status?: string;
+    from?: string;
+    to?: string;
 }
 
 const subscriptionsApi = baseApi.injectEndpoints({
@@ -97,13 +121,27 @@ const subscriptionsApi = baseApi.injectEndpoints({
                 return error.status === 403 ? [{ type: "AccountPermissions", id: accountId }] : [];
             },
         }),
+        accountInvoices: builder.query<ListPage<SubscriptionInvoice>, InvoiceQuery>({
+            query: ({ accountId, ...params }) => ({
+                url: `/accounts/${accountId}/invoices`,
+                params,
+                cache: "no-store",
+            }),
+            providesTags: (_result, _error, { accountId }) => [
+                { type: "AccountInvoices", id: accountId },
+            ],
+        }),
         paySubscriptionInvoice: builder.mutation<void, { accountId: string; invoiceId: string }>({
             query: ({ invoiceId }) => ({
                 url: `/invoices/pay/${invoiceId}`,
                 method: "POST",
             }),
             invalidatesTags: (_result, error, { accountId }) => {
-                if (!error) return [{ type: "AccountSubscription", id: accountId }];
+                if (!error || error.status === 409)
+                    return [
+                        { type: "AccountSubscription", id: accountId },
+                        { type: "AccountInvoices", id: accountId },
+                    ];
                 return error.status === 403 ? [{ type: "AccountPermissions", id: accountId }] : [];
             },
         }),
@@ -117,5 +155,6 @@ export const {
     useCancelSubscriptionMutation,
     useSubscriptionPaymentMethodQuery,
     useChangeSubscriptionPaymentMethodMutation,
+    useAccountInvoicesQuery,
     usePaySubscriptionInvoiceMutation,
 } = subscriptionsApi;

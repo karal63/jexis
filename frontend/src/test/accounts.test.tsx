@@ -5,6 +5,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
+import type { SubscriptionInvoice } from "@/features/subscriptions/subscriptionsApi";
 import App from "@/app/App";
 import { createAppStore } from "@/app/store";
 import { sessionReceived } from "@/features/auth/model/sessionSlice";
@@ -491,6 +492,171 @@ describe("app entry", () => {
         );
         mount("/app/accounts");
         expect(await screen.findByRole("heading", { name: "All accounts" })).toBeInTheDocument();
+    });
+});
+
+describe("account invoice history", () => {
+    const path = "/app/accounts/account-1/subscription";
+    const paid: SubscriptionInvoice = {
+        id: "paid",
+        subscriptionId: "previous",
+        invoiceNumber: "JX-001",
+        createdAt: "2026-11-01T22:00:00",
+        amountDue: 4900,
+        amountPaid: 4900,
+        amountRemaining: 0,
+        currency: "usd",
+        status: "PAID",
+        hostedInvoiceUrl: "https://invoice.stripe.com/i/paid",
+        invoicePdf: "https://pay.stripe.com/invoice/paid/pdf",
+    };
+    const open: SubscriptionInvoice = {
+        ...paid,
+        id: "open",
+        subscriptionId: "current",
+        invoiceNumber: "JX-002",
+        status: "OPEN",
+        amountPaid: 900,
+        amountRemaining: 4000,
+        hostedInvoiceUrl: null,
+        invoicePdf: null,
+    };
+    function mockBilling(
+        invoices: (params: URLSearchParams) => Response,
+        subscription: () => Response = () => new Response(null, { status: 204 }),
+        pay?: () => Response,
+    ) {
+        return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            const request = input as Request;
+            const { pathname, searchParams } = new URL(request.url);
+            if (pathname.endsWith("/permissions")) return json(["account.subscription.manage"]);
+            if (pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
+            if (pathname.endsWith("/plans")) return json([]);
+            if (pathname.endsWith("/accounts/account-1/active-subscription")) return subscription();
+            if (pathname.endsWith("/accounts/account-1/invoices")) return invoices(searchParams);
+            if (pathname.endsWith("/invoices/pay/open") && request.method === "POST" && pay)
+                return pay();
+            return pathname.endsWith("/accounts/account-1") ? json(accounts[0]) : json({}, 404);
+        });
+    }
+    const page = (items: SubscriptionInvoice[], totalPages = 1, page = 1) =>
+        json({
+            items,
+            totalPages,
+            page,
+            pageSize: 20,
+            totalItems: totalPages === 1 ? items.length : 21,
+        });
+
+    it("keeps historical documents accessible without an active plan and paginates server filters", async () => {
+        const calls: Record<string, string>[] = [];
+        mockBilling((params) => {
+            calls.push(Object.fromEntries(params));
+            return params.get("page") === "2"
+                ? page([{ ...paid, invoiceNumber: "JX-000" }], 2, 2)
+                : page([paid], 2);
+        });
+        mount(path);
+        const browser = userEvent.setup();
+        await browser.click(await screen.findByRole("link", { name: "Invoices" }));
+        expect(await screen.findByText("JX-001")).toBeVisible();
+        const table = within(screen.getByRole("table", { name: "Invoices" }));
+        expect(table.getByText("$49.00")).toBeVisible();
+        expect(table.getByRole("link", { name: "View" })).toHaveAttribute(
+            "href",
+            paid.hostedInvoiceUrl,
+        );
+        expect(table.getByRole("link", { name: "PDF" })).toHaveAttribute("href", paid.invoicePdf);
+        expect(table.queryByRole("button", { name: "Pay" })).toBeNull();
+        expect(calls.at(-1)).toEqual({ page: "1", pageSize: "20" });
+        await browser.click(screen.getByRole("button", { name: "Next" }));
+        await screen.findByText("JX-000");
+        await browser.selectOptions(screen.getByRole("combobox", { name: "Status" }), "PAID");
+        await screen.findByText("JX-001");
+        expect(calls.at(-1)).toEqual({ page: "1", pageSize: "20", status: "PAID" });
+        await browser.click(
+            within(screen.getByRole("navigation", { name: "Subscription" })).getByRole("link", {
+                name: "Overview",
+            }),
+        );
+        expect(await screen.findByRole("heading", { name: "Subscription plans" })).toBeVisible();
+    });
+    it("handles date filters, retries failed loads and clears filters for a free account", async () => {
+        const calls: Record<string, string>[] = [];
+        mockBilling(
+            (params) => {
+                calls.push(Object.fromEntries(params));
+                return calls.length === 1 ? json({}, 500) : page([]);
+            },
+            () => json({ code: "free", name: "Free" }),
+        );
+        mount(path + "/invoices?from=2026-12-01&to=2026-12-31");
+        const browser = userEvent.setup();
+        await browser.click(await screen.findByRole("button", { name: "Try again" }));
+        expect(await screen.findByText("No results match these filters.")).toBeVisible();
+        expect(calls.at(-1)).toMatchObject({ from: "2026-12-01", to: "2026-12-31" });
+        await browser.click(screen.getByRole("button", { name: "Clear filters" }));
+        expect(await screen.findByText(/No invoices yet/)).toBeVisible();
+        expect(calls.at(-1)).toEqual({ page: "1", pageSize: "20" });
+    });
+    it("only offers payment for the current payable invoice and refreshes the list after confirmation", async () => {
+        let confirmed = false;
+        const pay = vi.fn(() => new Response(null, { status: 204 }));
+        mockBilling(
+            () =>
+                page(
+                    confirmed
+                        ? [{ ...paid, invoiceNumber: "JX-002" }]
+                        : [
+                              open,
+                              {
+                                  ...open,
+                                  id: "older",
+                                  invoiceNumber: null,
+                                  hostedInvoiceUrl: "https://invoice.stripe.com.example.org",
+                                  invoicePdf: "javascript:void(0)",
+                              },
+                          ],
+                ),
+            () =>
+                json({
+                    code: "growth",
+                    name: "Growth",
+                    status: confirmed ? "ACTIVE" : "PAST_DUE",
+                    subscriptionId: "current",
+                    payableInvoiceId: confirmed ? null : "open",
+                }),
+            pay,
+        );
+        mount(path + "/invoices");
+        const browser = userEvent.setup();
+        const table = within(await screen.findByRole("table", { name: "Invoices" }));
+        await browser.click(await table.findByRole("button", { name: "Pay" }));
+        expect(table.queryByRole("link", { hidden: true })).toBeNull();
+        expect(pay).not.toHaveBeenCalled();
+        expect(within(screen.getByRole("alertdialog")).getByText("$40.00")).toBeVisible();
+        await browser.click(screen.getByRole("button", { name: "Pay invoice" }));
+        const refresh = await table.findByRole("button", { name: "Refresh status" });
+        expect(table.getByRole("button", { name: "Pay" })).toBeDisabled();
+        expect(pay).toHaveBeenCalledOnce();
+        confirmed = true;
+        await waitFor(() => expect(refresh).toBeEnabled());
+        await browser.click(refresh);
+        expect(await table.findByText("Paid")).toBeVisible();
+        expect(table.queryByRole("button", { name: "Pay" })).toBeNull();
+    });
+    it("redirects users without subscription permission before fetching invoices", async () => {
+        const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            const { pathname } = new URL((input as Request).url);
+            if (pathname.endsWith("/permissions")) return json([]);
+            if (pathname.endsWith("/onboarding")) return json({ status: "COMPLETED" });
+            return pathname.endsWith("/accounts/account-1") ? json(accounts[0]) : json({}, 404);
+        });
+        mount(path + "/invoices");
+        await screen.findByRole("button", { name: "Switch account" });
+        expect(
+            fetch.mock.calls.some(([input]) => (input as Request).url.includes("/invoices")),
+        ).toBe(false);
     });
 });
 

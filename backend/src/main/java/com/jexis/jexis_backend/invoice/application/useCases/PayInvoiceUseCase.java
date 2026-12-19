@@ -1,11 +1,12 @@
 package com.jexis.jexis_backend.invoice.application.useCases;
 
 import com.jexis.jexis_backend.invoice.domain.entities.Invoice;
+import com.jexis.jexis_backend.invoice.domain.enums.InvoiceStatus;
+import com.jexis.jexis_backend.invoice.domain.exceptions.InvoiceNotOpenException;
 import com.jexis.jexis_backend.stripe.application.useCases.invoice.PayStripeInvoiceUseCase;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -15,6 +16,7 @@ public class PayInvoiceUseCase {
 
     public void execute(UUID invoiceId) {
         Invoice invoice = getInvoiceUseCase.execute(invoiceId);
+        if (invoice.getStatus() != InvoiceStatus.OPEN) throw new InvoiceNotOpenException();
         payStripeInvoiceUseCase.execute(invoice.getStripeInvoiceId());
     }
 }

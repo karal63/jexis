@@ -232,7 +232,9 @@ class AccountPermissionsControllerTest {
         invoice.setId(UUID.randomUUID());
         invoice.setSubscription(subscription);
         when(context.getBean(GetInvoiceUseCase.class).execute(invoice.getId())).thenReturn(invoice);
-        when(context.getBean(GetSubscriptionInvoicesUseCase.class).execute(subscription.getId(), 0, 20))
+        when(context.getBean(GetSubscriptionInvoicesUseCase.class).execute(subscription.getId(), 1, 20))
+                .thenReturn(Page.empty());
+        when(context.getBean(GetSubscriptionInvoicesUseCase.class).forAccount(accountId, null, null, null, 1, 20))
                 .thenReturn(Page.empty());
         String purchase = """
                 {"accountId":"%s","planId":"%s","paymentMethodId":"pm_test"}
@@ -254,6 +256,7 @@ class AccountPermissionsControllerTest {
         mvc.perform(post("/subscriptions/{id}/cancel", subscriptionId)).andExpect(expected);
         mvc.perform(post("/subscriptions/{id}/cancel-downgrade", subscriptionId)).andExpect(expected);
         mvc.perform(post("/subscriptions/{id}/cancel-scheduled-downgrade", subscriptionId)).andExpect(expected);
+        mvc.perform(get("/accounts/{id}/invoices", accountId)).andExpect(expected);
         mvc.perform(get("/invoices/subscription/{id}", subscriptionId)).andExpect(expected);
         mvc.perform(post("/invoices/pay/{id}", invoice.getId())).andExpect(expected);
     }

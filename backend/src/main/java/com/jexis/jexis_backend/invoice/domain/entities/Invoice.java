@@ -1,14 +1,11 @@
 package com.jexis.jexis_backend.invoice.domain.entities;
 
-import java.time.LocalDateTime;
-import java.util.UUID;
-
 import com.jexis.jexis_backend.invoice.domain.enums.InvoiceStatus;
-import jakarta.persistence.*;
-import org.hibernate.annotations.CreationTimestamp;
-
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
-
+import jakarta.persistence.*;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -33,6 +30,10 @@ public class Invoice {
     @Column(nullable = false)
     private Long amountPaid;
 
+    private String invoiceNumber;
+    private Long amountDue;
+    private Long amountRemaining;
+
     @Column(nullable = false)
     private String currency;
 
@@ -40,13 +41,19 @@ public class Invoice {
     @Enumerated(EnumType.STRING)
     private InvoiceStatus status;
 
+    @Column(columnDefinition = "text")
     private String invoicePdf;
 
+    @Column(columnDefinition = "text")
     private String hostedInvoiceUrl;
 
     @Column(nullable = false, updatable = false)
-    @CreationTimestamp
     private LocalDateTime createdAt;
+
+    @PrePersist
+    private void defaultCreatedAt() {
+        if (createdAt == null) createdAt = LocalDateTime.now(ZoneOffset.UTC);
+    }
 
     public Invoice(Subscription subscription, String stripeInvoiceId, Long amountPaid, String currency, InvoiceStatus status, String invoicePdf, String hostedInvoiceUrl) {
         this.subscription = subscription;

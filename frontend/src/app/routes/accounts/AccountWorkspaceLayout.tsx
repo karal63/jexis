@@ -78,7 +78,7 @@ export default function AccountWorkspaceLayout() {
     const walletsPath = `${accountPath}/wallets`;
     const walletsOpen = useMatch(`${walletsPath}/*`);
     const subscriptionPath = `${accountPath}/subscription`;
-    const subscriptionOpen = useMatch(subscriptionPath);
+    const subscriptionOpen = useMatch(`${subscriptionPath}/*`);
     const canManageSubscription = can("account.subscription.manage");
     const canManageSettings = can("account.settings.manage");
     const bankAccountsPath = `${accountPath}/bank-accounts`;

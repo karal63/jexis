@@ -33,21 +33,12 @@ public class InvoiceWebhookController {
         }
 
         switch (event.getType()) {
-            case "invoice.paid":
-                Invoice paidInvoice = (Invoice) event.getDataObjectDeserializer()
+            case "invoice.finalized", "invoice.paid", "invoice.payment_failed" -> {
+                Invoice invoice = (Invoice) event.getDataObjectDeserializer()
                         .getObject().orElseThrow(() -> new IllegalStateException("Unable to deserialize object"));
-                logger.info("STRIPE_WEBHOOK", "Received invoice.paid event for invoice ID: " + paidInvoice.getId());
-                syncInvoiceUseCase.execute(paidInvoice);
-
-                break;
-
-            case "invoice.payment_failed":
-                Invoice failedInvoice = (Invoice) event.getDataObjectDeserializer()
-                        .getObject().orElseThrow(() -> new IllegalStateException("Unable to deserialize object"));
-                logger.info("STRIPE_WEBHOOK", "Received invoice.payment_failed event for invoice ID: " + failedInvoice.getId());
-                syncInvoiceUseCase.execute(failedInvoice);
-
-                break;
+                logger.info("STRIPE_WEBHOOK", "Received " + event.getType() + " for invoice ID: " + invoice.getId());
+                syncInvoiceUseCase.execute(invoice);
+            }
         }
         return ResponseEntity.ok("success");
     }
