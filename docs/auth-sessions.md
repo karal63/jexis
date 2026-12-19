@@ -34,6 +34,34 @@ user's sessions. User deletion atomically revokes all sessions, soft-deletes the
 user and removes memberships by **user ID**. This fixes the former call that
 passed a user ID to a method expecting a membership ID.
 
+## Managing sessions
+
+Settings → Sessions lists browser logins. Multiple profiles or browsers on one
+physical device can each have a session. Flyway V20 adds nullable metadata so
+existing sessions remain valid. Login and signup parse a bounded User-Agent
+into browser, operating system and device type using ua-parser. Older sessions
+get labels on their first foreground request. These are unverified display hints.
+The session table stores no raw User-Agent, IP address or location.
+
+* `GET /api/me/sessions` returns the authenticated user's unexpired, unrevoked
+  sessions. The verified access token identifies the current session, listed
+  first. Others are ordered by last activity, falling back to sign-in time.
+* `DELETE /api/me/sessions/{id}` revokes a single owned session. Unknown,
+  foreign and previously revoked IDs also return 204. Revoking the current
+  session clears both cookies.
+* `DELETE /api/me/sessions` revokes all sessions for the authenticated user,
+  including the current one, clears both cookies and returns 204.
+
+Both DELETE routes require `X-Jexis-Action: revoke-session` as a CSRF defense.
+Keep credentialed CORS restricted to trusted origins. Revocation uses the same
+user lock as refresh. The existing AUTH logger records management actions by
+user ID without session identifiers or credentials.
+
+Activity means an authenticated request, sampled at most once every five
+minutes. Clients can mark polling from hidden or idle tabs with
+`X-Jexis-Activity: background` to skip this write. Activity never extends
+expiry or participates in authentication.
+
 ## Deployment and client behavior
 
 Flyway applies `V5__auth_sessions.sql` automatically. Earlier tokens have no

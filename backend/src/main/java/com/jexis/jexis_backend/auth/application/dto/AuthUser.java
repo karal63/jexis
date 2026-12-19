@@ -19,5 +19,9 @@ public record AuthUser(
         String name,
         String email,
         Boolean isActivated,
-        List<UserRole> roles) {
+        List<UserRole> roles,
+        UUID sessionId) {
+    public AuthUser(UUID id, String name, String email, Boolean isActivated, List<UserRole> roles) {
+        this(id, name, email, isActivated, roles, null);
+    }
 }

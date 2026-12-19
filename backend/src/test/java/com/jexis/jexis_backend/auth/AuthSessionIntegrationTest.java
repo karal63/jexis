@@ -121,6 +121,111 @@ class AuthSessionIntegrationTest {
         assertThat(stored(pair).getBrowser()).isEqualTo("Safari");
     }
 
+    private HttpResponse<String> revoke(TokenPair actor, String suffix) throws Exception {
+        return request("DELETE", "/me/sessions" + suffix, actor == null ? null : cookie(actor), null,
+                Map.of("X-Jexis-Action", "revoke-session"));
+    }
+
+    @Test void listOnlyOwnActiveSessionsWithCurrentFirstAndNewestActivityNext() throws Exception {
+        var user = user();
+        var current = sessions.create(user.getId(), DESKTOP);
+        var older = sessions.create(user.getId(), MOBILE);
+        var newer = sessions.create(user.getId(), MOBILE);
+        var expired = stored(sessions.create(user.getId()));
+        expired.setExpiresAt(Instant.now().minusSeconds(1));
+        repository.saveAndFlush(expired);
+        var revoked = sessions.create(user.getId());
+        sessions.logout(revoked.getRefreshToken(), null);
+        sessions.create(user().getId());
+        var previous = stored(older);
+        previous.setLastActiveAt(Instant.now().minusSeconds(60));
+        repository.saveAndFlush(previous);
+
+        var response = request("GET", "/me/sessions", cookie(current), null);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).doesNotContain("refreshToken", "userId", "expiresAt", "revokedAt", "Mozilla");
+        var rows = new tools.jackson.databind.ObjectMapper().readTree(response.body());
+        assertThat(rows.size()).isEqualTo(3);
+        assertThat(rows.get(0).get("id").asString()).isEqualTo(stored(current).getId().toString());
+        assertThat(rows.get(0).get("current").asBoolean()).isTrue();
+        assertThat(rows.get(0).get("operatingSystem").asString()).isEqualTo("macOS");
+        assertThat(rows.get(0).get("deviceType").asString()).isEqualTo("DESKTOP");
+        assertThat(rows.get(1).get("current").asBoolean()).isFalse();
+        assertThat(rows.get(1).get("id").asString()).isEqualTo(stored(newer).getId().toString());
+        assertThat(rows.get(2).get("id").asString()).isEqualTo(previous.getId().toString());
+    }
+
+    @Test void sessionActionsRequireAuthenticationAndCustomHeader() throws Exception {
+        assertThat(request("GET", "/me/sessions", null, null).statusCode()).isEqualTo(401);
+        var pair = sessions.create(user().getId());
+        for (String suffix : List.of("", "/" + stored(pair).getId())) {
+            assertThat(revoke(null, suffix).statusCode()).isEqualTo(401);
+            assertThat(request("DELETE", "/me/sessions" + suffix, cookie(pair), null).statusCode()).isEqualTo(403);
+        }
+        assertThat(stored(pair).getRevokedAt()).isNull();
+    }
+
+    @Test void revokeIsIdempotentAndScopedToTheCaller() throws Exception {
+        var user = user();
+        var caller = sessions.create(user.getId());
+        var remote = sessions.create(user.getId());
+        var foreign = sessions.create(user().getId());
+        for (var target : List.of(foreign, remote, remote)) {
+            var response = revoke(caller, "/" + stored(target).getId());
+            assertThat(response.statusCode()).isEqualTo(204);
+            assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
+        }
+        assertThat(stored(foreign).getRevokedAt()).isNull();
+        assertThat(request("GET", "/auth/me", cookie(remote), null).statusCode()).isEqualTo(401);
+        assertThatThrownBy(() -> refresh.execute(remote.getRefreshToken())).isInstanceOf(InvalidRtException.class);
+        assertThat(request("GET", "/auth/me", cookie(caller), null).statusCode()).isEqualTo(200);
+        assertThat(revoke(caller, "/" + stored(caller).getId()).headers().allValues("Set-Cookie")).hasSize(2);
+        assertThat(stored(caller).getRevokedAt()).isNotNull();
+    }
+
+    @Test void logoutEverywhereRevokesOnlyThisUserAndClearsBothCookies() throws Exception {
+        var user = user();
+        var caller = sessions.create(user.getId());
+        var remote = sessions.create(user.getId());
+        var foreign = sessions.create(user().getId());
+        var response = revoke(caller, "");
+        assertThat(response.statusCode()).isEqualTo(204);
+        assertThat(response.headers().allValues("Set-Cookie")).hasSize(2)
+                .allSatisfy(value -> assertThat(value).contains("Max-Age=0", "HttpOnly", "Secure", "SameSite=Strict"));
+        for (var pair : List.of(caller, remote)) {
+            assertThat(request("GET", "/auth/me", cookie(pair), null).statusCode()).isEqualTo(401);
+            assertThatThrownBy(() -> refresh.execute(pair.getRefreshToken())).isInstanceOf(InvalidRtException.class);
+        }
+        assertThat(request("GET", "/auth/me", cookie(foreign), null).statusCode()).isEqualTo(200);
+    }
+
+    @Test void concurrentRotationCannotEscapeRevocation() throws Exception {
+        var user = user();
+        var caller = sessions.create(user.getId());
+        var remote = sessions.create(user.getId());
+        String target = "/" + stored(remote).getId();
+        var start = new CyclicBarrier(2);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var rotation = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                try {
+                    return refresh.execute(remote.getRefreshToken()).tokens();
+                } catch (InvalidRtException revokedFirst) {
+                    return remote;
+                }
+            });
+            var delete = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return revoke(caller, target).statusCode();
+            });
+            assertThat(delete.get(10, TimeUnit.SECONDS)).isEqualTo(204);
+            var pair = rotation.get(10, TimeUnit.SECONDS);
+            assertThat(request("GET", "/auth/me", cookie(pair), null).statusCode()).isEqualTo(401);
+            assertThatThrownBy(() -> refresh.execute(pair.getRefreshToken())).isInstanceOf(InvalidRtException.class);
+        } finally { executor.shutdownNow(); }
+    }
+
     @Test void currentUserRequiresSessionAndReturnsProfile() throws Exception {
         assertThat(request("GET", "/auth/me", null, null).statusCode()).isEqualTo(401);
         User user = user();
