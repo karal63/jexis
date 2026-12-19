@@ -1,12 +1,12 @@
 # Company audit logs
 
 Owners and admins can open **Management → Audit logs** in the company workspace.
-Select an action to see the timestamp, actor, affected member, identifiers and
-before and after values. The name filters match the names recorded at the time,
-so they work after a member leaves. Use the identifiers in the drawer to
-distinguish people with the same name.
+Select an action to see when it was recorded, who acted, which resource was
+affected and what changed. The name filters match the names captured at the
+time, even after a member leaves or a wallet is renamed. Use the identifiers
+in the drawer to distinguish resources with the same name.
 
-## Coverage
+## Membership
 
 History starts when the backend with Flyway V22 is deployed. Existing companies
 start with an empty history. No events are inferred from existing records.
@@ -25,8 +25,43 @@ user without belonging to their company, the actor name comes from the
 authenticated principal. Global administrator status alone does not grant
 access to company history.
 
-Only committed membership changes appear. Failed attempts, unchanged values,
-profile edits outside the company, and financial activity are outside this scope.
+Only committed membership changes appear. Unchanged values and profile edits
+outside the company produce no events.
+
+## Financial activity
+
+Financial history starts with V23. There is no backfill. Stripe events show
+when Jexis recorded a change, which can be later than the activity at Stripe.
+They have a null actor ID. For example, when a bank account first appears
+during a bank list refresh, Stripe is the source of the link event. The user
+who opened the list may have had no part in linking the bank.
+
+| Resource | Actions | What to look for |
+| --- | --- | --- |
+| `WALLET` | `WALLET_CREATED`, `WALLET_RENAMED`, `WALLET_CLOSED` | Name or status change and currency |
+| `MEMBER` | `CARDHOLDER_INVITED` | A setup link was issued for this member |
+| `CARDHOLDER` | `CARDHOLDER_CREATED`, `CARDHOLDER_UPDATED`, `CARDHOLDER_REMOVED` | Status, limits by interval and a marker for billing address changes |
+| `CARD` | `CARD_ISSUED`, `CARD_FROZEN`, `CARD_UNFROZEN`, `CARD_CANCELED`, `CARD_REMOVED`, `CARD_LIMITS_CHANGED` | Masked card, wallet, status and spending limits |
+| `CARD` | `CARD_REPLACEMENT_STARTED`, `CARD_REPLACED` | Reason for starting replacement, then the new card ID once issued |
+| `BANK_ACCOUNT` | `BANK_ACCOUNT_LINKED`, `BANK_ACCOUNT_REMOVED` | Bank name, last four digits when available and currency |
+| `TRANSFER` | `TRANSFER_REQUESTED`, `TRANSFER_REJECTED`, `TRANSFER_CANCEL_REQUESTED` | Withdrawal request, explicit rejection or cancellation request |
+| `TRANSFER` | `TRANSFER_PROCESSING`, `TRANSFER_COMPLETED`, `TRANSFER_FAILED`, `TRANSFER_CANCELED`, `TRANSFER_RETURNED`, `TRANSFER_ARRIVAL_CHANGED` | Stripe status or estimated arrival changes for withdrawals and status changes for incoming ACH and wire deposits |
+
+### Following a withdrawal
+
+1. Find the user's `TRANSFER_REQUESTED` event. Its resource ID is the local
+   request UUID. A retry of the same request reuses this ID. A Stripe HTTP 400
+   records `TRANSFER_REJECTED` against it. A timeout leaves the outcome open.
+2. Filter by wallet name and Stripe source. Once Jexis can match the outbound
+   transfer to the request, the transaction events include the request UUID
+   in `metadata.requestId`. This also works when a webhook arrives first.
+3. Use the transaction UUID from these events as `resourceId` to follow later
+   changes. A cancellation request and Stripe's confirmation are separate events.
+
+The API returns monetary values as strings in minor units. Use
+`metadata.currency` and `metadata.direction` (`DEBIT` or `CREDIT`) to interpret
+the transfer amount. The dashboard displays the magnitude with the direction.
+Spending limit changes are keyed by interval, for example `limit.daily`.
 
 ## API
 
@@ -37,9 +72,10 @@ HTTP 403. The response includes `items`, `page`, `pageSize`, `totalItems` and
 
 | Parameter | Meaning |
 | --- | --- |
-| `actorId`, `resourceId` | Exact user and membership UUIDs |
-| `actor`, `search` | Case-insensitive substring of the actor and affected member names, respectively |
-| `action`, `resourceType` | Action from the table above and resource type `MEMBER` |
+| `actorId`, `resourceId` | Exact user and resource UUIDs |
+| `actorType` | Event source, currently `USER` or `STRIPE` |
+| `actor`, `search` | Case-insensitive substring of the actor and resource names, respectively |
+| `action`, `resourceType` | One action and one resource type from the tables above |
 | `from`, `to` | ISO 8601 instants. Start inclusive, end exclusive. |
 | `page`, `pageSize` | One-based page, 20 rows by default, maximum 100 per page |
 | `sortDirection` | `desc` by default or `asc`, ordered by creation time and then ID |
@@ -51,11 +87,36 @@ example, to query the UTC day of 1 June 2026 for role changes, request
 GET /api/accounts/{accountId}/audit-logs?action=MEMBER_ROLE_CHANGED&from=2026-06-01T00:00:00Z&to=2026-06-02T00:00:00Z
 ```
 
+## Rollout and Stripe webhook setup
+
+Deploy the backend with Flyway V23 before the updated dashboard. V23 adds
+JSON metadata and a resource index. Earlier entries have empty metadata.
+Keep existing subscriptions and **add `issuing_card.updated`** to the cards
+destination. Check that the signed connected-account destinations receive
+the following events.
+
+| Endpoint | Events used for financial history |
+| --- | --- |
+| `/api/webhooks/cards` | `issuing_card.updated` |
+| `/api/webhooks/accounts` | `account.external_account.created`, `account.external_account.updated`, `account.external_account.deleted` |
+| `/api/webhooks/wallets` | `treasury.received_credit.created`, `treasury.received_credit.succeeded`, `treasury.received_credit.failed` |
+| `/api/webhooks/wallets` | `treasury.outbound_transfer.created`, `treasury.outbound_transfer.posted`, `treasury.outbound_transfer.failed`, `treasury.outbound_transfer.canceled`, `treasury.outbound_transfer.returned`, `treasury.outbound_transfer.expected_arrival_date_updated` |
+
+The backend needs read access to connected-account issuing cards and outbound
+transfers. It checks current Stripe state before applying card updates or a
+changed arrival estimate so delayed callbacks cannot restore an older value.
+Jexis supports one spending limit per interval. If Stripe sends category-specific
+limits or repeats an interval, the existing limits stay in place and the card
+status can still synchronize.
+
 ## Storage and operations
 
 The writer requires an existing transaction. A failed insert rolls back the
-membership change. Only role and display-name fields are allowed in the change
-payload. The PostgreSQL trigger rejects updates, deletes and truncation.
+local change in that transaction. Remote Stripe operations can still have
+succeeded. Events use selected fields and omit full card and bank numbers,
+addresses, setup tokens and raw Stripe payloads.
+
+The PostgreSQL trigger rejects updates, deletes and truncation.
 Database owners can change the schema, so deployments with separate runtime
 and migration roles should grant the runtime role only SELECT and INSERT on
 `audit_logs`.
@@ -67,3 +128,5 @@ retention planning.
 For a smoke test, add a member in a test company, change their role, then remove
 them. Verify the three events as the owner. Check that the removed member
 cannot fetch the log and that a second company's history is unchanged.
+In Stripe test mode, freeze a test card and replay the update webhook. Verify
+that the freeze appears once with the correct actor and a masked card label.
