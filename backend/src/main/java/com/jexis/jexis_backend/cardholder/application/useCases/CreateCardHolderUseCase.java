@@ -1,9 +1,11 @@
 package com.jexis.jexis_backend.cardholder.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.CardAudit;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Locale;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.jexis.jexis_backend.account.application.useCases.LockAccountUseCase;
@@ -29,6 +31,7 @@ import com.jexis.jexis_backend.user.domain.entities.User;
 import com.stripe.model.issuing.Cardholder;
 
 @Service
+@RequiredArgsConstructor
 public class CreateCardHolderUseCase {
     private final CardHolderRepository repo;
     private final GetAccountUseCase getAccountUseCase;
@@ -37,19 +40,7 @@ public class CreateCardHolderUseCase {
     private final CanAccessUseCase canAccessUseCase;
     private final LockAccountUseCase lockAccount;
     private final CheckAccountResourceLimitUseCase checkLimit;
-
-    public CreateCardHolderUseCase(CardHolderRepository repo, GetAccountUseCase getAccountUseCase,
-            CreateStripeHolderUseCase createStripeHolder, GetUserUseCase getUserUseCase,
-            CanAccessUseCase canAccessUseCase, LockAccountUseCase lockAccount,
-            CheckAccountResourceLimitUseCase checkLimit) {
-        this.lockAccount = lockAccount;
-        this.checkLimit = checkLimit;
-        this.repo = repo;
-        this.getAccountUseCase = getAccountUseCase;
-        this.createStripeHolder = createStripeHolder;
-        this.getUserUseCase = getUserUseCase;
-        this.canAccessUseCase = canAccessUseCase;
-    }
+    private final CardAudit audit;
 
     @Transactional
     public CardHolder execute(CreateCardHolderDto body, CardHolderTermsAcceptance acceptance) {
@@ -93,6 +84,8 @@ public class CreateCardHolderUseCase {
                 body.postalCode(), CardHolderStatus.valueOf(stripeCardHolder.getStatus()));
         cardHolder.setBillingAddressLine2(body.addressLine2());
 
-        return repo.save(cardHolder);
+        var saved = repo.save(cardHolder);
+        audit.holderCreated(saved);
+        return saved;
     }
 }

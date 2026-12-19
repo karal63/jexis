@@ -1,8 +1,11 @@
 package com.jexis.jexis_backend.cardholder.application.security;
 
+import com.jexis.jexis_backend.audit.application.CardAudit;
 import java.util.UUID;
 
 import org.springframework.security.access.AccessDeniedException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Component;
 
 import com.jexis.jexis_backend.auth.infrastructure.security.JwtUtil;
@@ -12,18 +15,14 @@ import com.jexis.jexis_backend.member.application.useCases.CanAccessUseCase;
 import io.jsonwebtoken.JwtException;
 
 @Component
+@RequiredArgsConstructor
 public class CardHolderCreationAuthorization {
     private final CardHolderAuthorization authorization;
     private final CanAccessUseCase canAccess;
     private final JwtUtil jwt;
+    private final CardAudit audit;
 
-    public CardHolderCreationAuthorization(CardHolderAuthorization authorization, CanAccessUseCase canAccess,
-            JwtUtil jwt) {
-        this.authorization = authorization;
-        this.canAccess = canAccess;
-        this.jwt = jwt;
-    }
-
+    @Transactional
     public String invite(UUID issuerId, UUID accountId, UUID userId) {
         if (!authorization.canCreate(issuerId, accountId)) {
             throw new AccessDeniedException("Cardholder management permission is required");
@@ -31,7 +30,9 @@ public class CardHolderCreationAuthorization {
         if (!canAccess.execute(userId, accountId)) {
             throw new UserIsNotMemberException();
         }
-        return jwt.generateCardholderInvitation(accountId, userId, issuerId);
+        String invitation = jwt.generateCardholderInvitation(accountId, userId, issuerId);
+        audit.invited(accountId, userId);
+        return invitation;
     }
 
     public void requireCanCreate(UUID actorId, UUID accountId, UUID userId, String invitation) {

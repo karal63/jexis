@@ -6,16 +6,66 @@ import com.jexis.jexis_backend.card.domain.entities.Card;
 import com.jexis.jexis_backend.card.domain.enums.CardReplacementReason;
 import com.jexis.jexis_backend.card.domain.enums.CardStatus;
 import com.jexis.jexis_backend.common.dto.SpendingLimit;
+import com.jexis.jexis_backend.cardholder.application.dto.EditCardHolderDto;
+import com.jexis.jexis_backend.cardholder.domain.entities.CardHolder;
+import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
+import com.jexis.jexis_backend.wallet.domain.WalletCurrency;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import static com.jexis.jexis_backend.audit.domain.AuditAction.*;
-import static com.jexis.jexis_backend.audit.domain.AuditLog.ResourceType.CARD;
+import static com.jexis.jexis_backend.audit.domain.AuditLog.ResourceType.*;
 
 @Service
 @RequiredArgsConstructor
 public class CardAudit {
     private final RecordAuditLogUseCase writer;
+
+    private final MemberRepository members;
+
+    public void invited(UUID accountId, UUID userId) {
+        var member = members.findByAccountIdAndUserId(accountId, userId).orElseThrow();
+        writer.user(accountId, CARDHOLDER_INVITED, MEMBER, member.getId(), member.getEffectiveDisplayName(),
+                Map.of("setupLink", new Change(null, "ISSUED")), Map.of());
+    }
+
+    public void holderCreated(CardHolder holder) {
+        holderEvent(holder, CARDHOLDER_CREATED, Map.of("status", new Change(null, holder.getStatus().name())));
+    }
+
+    public void holderRemoved(CardHolder holder) {
+        holderEvent(holder, CARDHOLDER_REMOVED, Map.of("status", new Change(holder.getStatus().name(), "REMOVED")));
+    }
+
+    public void holderEdited(CardHolder holder, EditCardHolderDto dto) {
+        var changes = new LinkedHashMap<String, Change>();
+        if (dto.status() != null && holder.getStatus() != dto.status()) {
+            changes.put("status", new Change(holder.getStatus().name(), dto.status().name()));
+        }
+        if (dto.spendingControls() != null && dto.spendingControls().spendingLimits() != null) {
+            changes.putAll(limitChanges(holder.getSpendingLimits(), dto.spendingControls().spendingLimits()));
+        }
+        var address = dto.billingAddress();
+        if (address != null && (changed(holder.getBillingAddressLine1(), address.line1())
+                || changed(holder.getBillingAddressLine2(), address.line2())
+                || changed(holder.getBillingCity(), address.city())
+                || changed(holder.getBillingState(), address.state())
+                || changed(holder.getBillingCountry(), address.country())
+                || changed(holder.getBillingPostalCode(), address.postalCode()))) {
+            changes.put("billingAddress", new Change(null, "UPDATED"));
+        }
+        if (!changes.isEmpty()) holderEvent(holder, CARDHOLDER_UPDATED, changes);
+    }
+
+    private boolean changed(String current, String next) {
+        return next != null && !next.equals(current);
+    }
+
+    private void holderEvent(CardHolder holder, AuditAction action, Map<String, Change> changes) {
+        writer.user(holder.getAccount().getId(), action, CARDHOLDER, holder.getId(), holder.getName(), changes,
+                changes.keySet().stream().anyMatch(k -> k.startsWith("limit."))
+                        ? Map.of("currency", WalletCurrency.DEFAULT) : Map.of());
+    }
 
     public void issued(Card card) {
         record(card, CARD_ISSUED, Map.of("status", new Change(null, card.getStatus().name())), Map.of(), false);

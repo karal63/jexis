@@ -56,6 +56,7 @@ class AuditLogIntegrationTest {
     @Autowired WalletRepository wallets;
     @Autowired CardHolderRepository holders;
     @MockitoBean CreateStripeCardUseCase issue;
+    @MockitoBean UpdateStripeCardHolderUseCase updateHolder;
     @MockitoBean UpdateStripeCardUseCase updateCard;
     @Autowired SynchronizeCardUseCase syncCard;
     @MockitoBean(answers = org.mockito.Answers.RETURNS_DEEP_STUBS) com.stripe.StripeClient stripeClient;
@@ -112,6 +113,26 @@ class AuditLogIntegrationTest {
     private CardHolder holder() {
         return holders.saveAndFlush(new CardHolder("ich_" + UUID.randomUUID(), account, owner,
                 "Alex", "Private address", "City", "State", "US", "12345", CardHolderStatus.active));
+    }
+
+    @Test void protectsCardholderAddressesAndInvitationTokens() throws Exception {
+        var holder = holder();
+        var url = path + "/card-holders/";
+        var invitation = send(token, "POST", url + "invitations/" + owner.getId(), null);
+        assertThat(invitation.statusCode()).isEqualTo(200);
+        for (int i = 0; i < 2; i++) {
+            var response = send(token, "PATCH", url + holder.getId() + "/edit", """
+                    {"billingAddress":{"line1":"New private address"},"status":"inactive"}
+                    """);
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        }
+        var events = history("").get("items");
+        assertThat(events.size()).isEqualTo(2);
+        assertThat(events.at("/0/changes/billingAddress/after").asString()).isEqualTo("UPDATED");
+        assertThat(events.at("/0/changes/status/after").asString()).isEqualTo("inactive");
+        assertThat(events.at("/1/action").asString()).isEqualTo("CARDHOLDER_INVITED");
+        assertThat(events.toString()).doesNotContain("Private address", "New private address",
+                json.readTree(invitation.body()).get("token").asString());
     }
 
     @Test void recordsCardControlsAndBothReplacementCommitsWithoutLoggingRetries() throws Exception {
