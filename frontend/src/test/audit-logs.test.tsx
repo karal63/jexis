@@ -103,6 +103,86 @@ describe("company audit logs", () => {
         expect(within(screen.getByRole("dialog")).getByText("Profile name")).toBeInTheDocument();
     });
 
+    it("shows all changed limits and their wallet context", async () => {
+        mount([
+            {
+                ...entry,
+                action: "CARD_LIMITS_CHANGED",
+                resourceType: "CARD",
+                resourceName: "Visa •• 1234",
+                changes: {
+                    "limit.daily": { before: "1000", after: "2500" },
+                    "limit.monthly": { before: "10000", after: null },
+                },
+                metadata: { wallet: "Marketing", currency: "usd" },
+            },
+        ]);
+        await userEvent.click(
+            await screen.findByRole("button", { name: /Changed spending limits/ }),
+        );
+        const drawer = within(screen.getByRole("dialog"));
+        for (const value of [
+            "Daily",
+            "Monthly",
+            "$10.00",
+            "$25.00",
+            "$100.00",
+            "No limit",
+            "Marketing",
+            "Visa •• 1234",
+        ]) {
+            expect(drawer.getByText(value)).toBeInTheDocument();
+        }
+    });
+
+    it("distinguishes Stripe activity, preserves minor units and filters by source", async () => {
+        const requests = mount([
+            {
+                ...entry,
+                actorId: null,
+                actorName: "Stripe",
+                actorType: "STRIPE",
+                action: "TRANSFER_RETURNED",
+                resourceType: "TRANSFER",
+                resourceName: "Operations",
+                changes: { status: { before: "COMPLETED", after: "RETURNED" } },
+                metadata: {
+                    amount: "-9007199254740993",
+                    currency: "USD",
+                    direction: "DEBIT",
+                    requestId: "command-id",
+                },
+            },
+        ]);
+        await userEvent.click(await screen.findByRole("button", { name: /Returned transfer/ }));
+        const drawer = within(screen.getByRole("dialog"));
+        for (const value of [
+            "Stripe",
+            "Withdrawal",
+            "$90,071,992,547,409.93",
+            "Completed",
+            "Returned",
+            "command-id",
+        ]) {
+            expect(drawer.getByText(value)).toBeInTheDocument();
+        }
+        await userEvent.keyboard("{Escape}");
+        await userEvent.click(screen.getByRole("button", { name: "Filters" }));
+        await userEvent.selectOptions(screen.getByRole("combobox", { name: "Source" }), "STRIPE");
+        await userEvent.selectOptions(
+            screen.getByRole("combobox", { name: "Resource type" }),
+            "TRANSFER",
+        );
+        await waitFor(() =>
+            expect(Object.fromEntries(requests.at(-1)!)).toMatchObject({
+                actorType: "STRIPE",
+                resourceType: "TRANSFER",
+            }),
+        );
+        await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+        await waitFor(() => expect(requests.length).toBe(4));
+    });
+
     it("paginates, resets the page on filters and sends inclusive local calendar days", async () => {
         const requests = mount();
         const latest = () => requests.at(-1);

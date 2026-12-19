@@ -1,6 +1,13 @@
 import { useParams } from "react-router-dom";
-import { auditActions, useAccountAuditQuery, type AuditEntry } from "@/features/audit/auditApi";
-import { AuditDetails, ChangeSummary } from "@/features/audit/AuditDetails";
+import { RefreshCw } from "lucide-react";
+import { Button } from "@/shared/ui/button";
+import {
+    auditResources,
+    auditActions,
+    useAccountAuditQuery,
+    type AuditEntry,
+} from "@/features/audit/auditApi";
+import { AuditDetails, AuditResource, ChangeSummary } from "@/features/audit/AuditDetails";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { useServerList, type ListColumn, type ListOptions } from "@/shared/lib/useServerList";
 import { ServerList } from "@/shared/ui/server-list";
@@ -31,7 +38,13 @@ export default function AuditLogsPage() {
                     >
                         {t("audit.actor")}{" "}
                     </span>
-                    {entry.actorName}
+                    {entry.actorType === "STRIPE" ? (
+                        <span className="inline-flex rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
+                            Stripe
+                        </span>
+                    ) : (
+                        entry.actorName
+                    )}
                 </span>
             ),
         },
@@ -41,19 +54,9 @@ export default function AuditLogsPage() {
             render: (entry) => <AuditDetails entry={entry} />,
         },
         {
-            id: "member",
-            label: t("audit.member"),
-            render: (entry) => (
-                <span className="inline-block max-w-36 wrap-anywhere @3xl/list:max-w-none">
-                    <span
-                        aria-hidden="true"
-                        className="block text-xs font-medium text-foreground @3xl/list:hidden"
-                    >
-                        {t("audit.member")}
-                    </span>
-                    {entry.resourceName}
-                </span>
-            ),
+            id: "resource",
+            label: t("audit.resource"),
+            render: (entry) => <AuditResource entry={entry} />,
         },
         {
             id: "changes",
@@ -71,7 +74,18 @@ export default function AuditLogsPage() {
         {
             name: "resourceType",
             label: t("audit.resourceType"),
-            options: [{ value: "MEMBER", label: t("audit.member") }],
+            options: auditResources.map((value) => ({
+                value,
+                label: t(`audit.resource.${value}`),
+            })),
+        },
+        {
+            name: "actorType",
+            label: t("audit.source"),
+            options: [
+                { value: "USER", label: t("audit.user") },
+                { value: "STRIPE", label: "Stripe" },
+            ],
         },
         { name: "from", label: t("audit.from"), type: "date" },
         { name: "to", label: t("audit.to"), type: "date" },
@@ -87,11 +101,20 @@ export default function AuditLogsPage() {
     );
     return (
         <section className="space-y-5">
-            <header>
+            <header className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1">
                 <h1 className="font-display text-2xl font-bold tracking-tight">
                     {t("audit.title")}
                 </h1>
-                <p className="mt-1 text-sm text-muted-foreground">{t("audit.description")}</p>
+                <Button
+                    size="small"
+                    variant="secondary"
+                    disabled={result.isFetching}
+                    onClick={() => void result.refetch()}
+                >
+                    <RefreshCw size={14} aria-hidden="true" />
+                    {t("audit.refresh")}
+                </Button>
+                <p className="col-span-2 text-sm text-muted-foreground">{t("audit.description")}</p>
             </header>
             <ServerList
                 label={t("audit.title")}
@@ -101,7 +124,7 @@ export default function AuditLogsPage() {
                 result={result}
                 searchPlaceholder={t("audit.search")}
                 empty={t("audit.empty")}
-                stackedOrder={["action", "createdAt", "actor", "member", "changes"]}
+                stackedOrder={["action", "createdAt", "actor", "resource", "changes"]}
             />
         </section>
     );

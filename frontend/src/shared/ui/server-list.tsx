@@ -53,6 +53,8 @@ function ListToolbar<Row>({
     const { t } = useI18n();
     const [expanded, setExpanded] = useState(false);
     const { query, change, textValue, changeText } = state;
+    const dates = filters.filter((filter) => filter.type === "date");
+    const fields = filters.filter((filter) => filter.type !== "date");
     const canClear =
         filterCount > 0 ||
         !!query.search ||
@@ -102,22 +104,15 @@ function ListToolbar<Row>({
                         : "contents"
                 }
             >
-                {filters.map(({ name, label: filterLabel, options, type }) => (
+                {fields.map(({ name, label: filterLabel, options }) => (
                     <label
                         key={name}
                         className={cn(
                             "grid gap-1 text-xs font-medium",
-                            compact &&
-                                !options &&
-                                !type &&
-                                filters.some((filter) => filter.type === "date") &&
-                                "@max-3xl/list:col-span-2",
                             compact ? "relative min-w-0 @3xl/list:max-w-52" : "max-w-48",
                         )}
                     >
-                        <span className={compact && type !== "date" ? "sr-only" : undefined}>
-                            {filterLabel}
-                        </span>
+                        <span className={compact ? "sr-only" : undefined}>{filterLabel}</span>
                         {compact && options && (
                             <ChevronDown
                                 size={15}
@@ -146,14 +141,6 @@ function ListToolbar<Row>({
                                     </option>
                                 ))}
                             </select>
-                        ) : type === "date" ? (
-                            <input
-                                type="date"
-                                name={name}
-                                value={query[name] ?? ""}
-                                onChange={(event) => change({ [name]: event.target.value })}
-                                className={cn(listFieldClass, "min-w-0", compact && "bg-card")}
-                            />
                         ) : (
                             <input
                                 name={name}
@@ -165,6 +152,22 @@ function ListToolbar<Row>({
                         )}
                     </label>
                 ))}
+                {dates.length > 0 && (
+                    <div className="col-span-2 grid min-w-0 grid-cols-2 gap-2">
+                        {dates.map(({ name, label: dateLabel }) => (
+                            <label key={name} className="grid min-w-0 gap-1 text-xs font-medium">
+                                {dateLabel}
+                                <input
+                                    type="date"
+                                    name={name}
+                                    value={query[name] ?? ""}
+                                    onChange={(event) => change({ [name]: event.target.value })}
+                                    className={cn(listFieldClass, "min-w-0", compact && "bg-card")}
+                                />
+                            </label>
+                        ))}
+                    </div>
+                )}
                 {compact && (
                     <label className="col-span-2 flex items-center gap-2 text-sm @3xl/list:hidden">
                         <span className="shrink-0">{t("list.sortBy")}</span>
