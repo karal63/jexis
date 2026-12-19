@@ -30,7 +30,7 @@ export interface Withdrawal {
 }
 
 const accountWallets = (accountId: string) => `/accounts/${accountId}/wallets`;
-const walletPath = ({ accountId, walletId }: WalletKey) =>
+export const walletPath = ({ accountId, walletId }: WalletKey) =>
     `${accountWallets(accountId)}/${walletId}`;
 const tags = (id: string) => [{ type: "AccountWallets" as const, id }];
 

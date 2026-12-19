@@ -135,6 +135,157 @@ describe("account wallets", () => {
         expect(screen.getByText("$123.45")).toBeInTheDocument();
     });
 
+    it("loads uncached instructions on demand, masks and copies the full account number, and opens history", async () => {
+        const user = userEvent.setup();
+        const lookups: Request[] = [];
+        mount(directory + "/w1", manage, (request, url) => {
+            if (url.pathname === wallets + "/w1") return Response.json(wallet);
+            if (url.pathname === account + "/transactions") return page([]);
+            if (url.pathname === wallets + "/w1/deposit-details") {
+                lookups.push(request);
+                return Response.json({
+                    status: "ACTIVE",
+                    testMode: true,
+                    currency: "USD",
+                    accountHolderName: "Acme Ltd",
+                    bankName: "Example Bank",
+                    routingNumber: "011000001",
+                    accountNumber: "0012345678",
+                    supportedNetworks: ["ach"],
+                });
+            }
+        });
+        const add = await screen.findByRole("button", { name: "Add money" });
+        expect(lookups).toHaveLength(0);
+        await user.click(add);
+        const dialog = within(await screen.findByRole("dialog", { name: "Add money" }));
+        await dialog.findByText("Acme Ltd");
+        expect(lookups[0].method).toBe("GET");
+        expect(lookups[0].cache).toBe("no-store");
+        expect(dialog.getByText("Example Bank")).toBeInTheDocument();
+        expect(dialog.getByText(/Do not send real money/)).toBeInTheDocument();
+        expect(dialog.getByText("ACH")).toBeInTheDocument();
+        expect(dialog.queryByText("Domestic wire")).toBeNull();
+        expect(dialog.getByText("011000001")).toBeInTheDocument();
+        expect(dialog.getByText("•••• 5678")).toBeInTheDocument();
+        expect(dialog.queryByText("0012345678")).toBeNull();
+        await user.click(dialog.getByRole("button", { name: /copy account number/i }));
+        expect(await navigator.clipboard.readText()).toBe("0012345678");
+        await user.click(dialog.getByRole("button", { name: "Reveal account number" }));
+        expect(dialog.getByText("0012345678")).toBeInTheDocument();
+        await user.click(dialog.getByRole("button", { name: "Close" }));
+        expect(screen.queryByText("0012345678")).toBeNull();
+        await user.click(add);
+        await screen.findByText("•••• 5678");
+        expect(lookups).toHaveLength(2);
+        await user.click(screen.getByRole("button", { name: "View funding history" }));
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(await screen.findByText("No matching deposits.")).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Funding" })).toHaveAttribute(
+            "aria-current",
+            "page",
+        );
+    });
+
+    it("retries deposit lookups and never exposes details while pending or unavailable", async () => {
+        const user = userEvent.setup();
+        let calls = 0;
+        mount(directory + "/w1", manage, (_request, url) => {
+            if (url.pathname === wallets + "/w1") return Response.json(wallet);
+            if (url.pathname === account + "/transactions") return page([]);
+            if (url.pathname === wallets + "/w1/deposit-details") {
+                calls++;
+                if (calls === 1) return Response.json({}, { status: 502 });
+                return Response.json({ status: calls === 2 ? "PENDING" : "UNAVAILABLE" });
+            }
+        });
+        await user.click(await screen.findByRole("button", { name: "Add money" }));
+        const dialog = within(await screen.findByRole("dialog"));
+        expect(await dialog.findByRole("alert")).toHaveTextContent(
+            "Could not load deposit instructions",
+        );
+        await user.click(dialog.getByRole("button", { name: "Try again" }));
+        await dialog.findByText(/being activated/);
+        expect(dialog.queryByText("Account number")).toBeNull();
+        await user.click(dialog.getByRole("button", { name: "Try again" }));
+        await dialog.findByText(/cannot receive bank deposits/);
+        expect(dialog.queryByRole("button", { name: /copy/i })).toBeNull();
+    });
+
+    it("keeps funding scoped to wallet credits and preserves separate transaction filters for viewers", async () => {
+        const user = userEvent.setup();
+        const queries: URL[] = [];
+        const fetch = mount(
+            directory + "/w1?transactions.type=OUTBOUND_TRANSFER&funding.direction=DEBIT",
+            view,
+            (_request, url) => {
+                if (url.pathname === wallets + "/w1") return Response.json(wallet);
+                if (url.pathname === account + "/transactions") {
+                    queries.push(url);
+                    if (url.searchParams.get("type") !== "INBOUND_TRANSFER") return page([]);
+                    const row = {
+                        id: "tx1",
+                        type: "INBOUND_TRANSFER",
+                        direction: "CREDIT",
+                        status: "COMPLETED",
+                        bankName: "Sender Bank",
+                        bankAccountLast4: "0987",
+                        paymentMethod: "DOMESTIC_WIRE",
+                        amount: "25000",
+                        currency: "usd",
+                        createdAt: wallet.createdAt,
+                        wallet,
+                    };
+                    const failed = {
+                        ...row,
+                        id: "tx2",
+                        status: "FAILED",
+                        paymentMethod: "ACH",
+                        amount: "1000",
+                        bankName: null,
+                        bankAccountLast4: null,
+                    };
+                    return page(url.searchParams.has("status") ? [failed] : [row, failed]);
+                }
+            },
+        );
+        await user.click(await screen.findByRole("link", { name: "Funding" }));
+        expect(screen.queryByRole("button", { name: "Add money" })).toBeNull();
+        const table = within(await screen.findByRole("table", { name: "Funding" }));
+        expect(await table.findByRole("link", { name: /Sender Bank.*0987/ })).toHaveAttribute(
+            "href",
+            "/app/accounts/acme/transactions/tx1",
+        );
+        expect(table.getByText("Domestic wire")).toBeInTheDocument();
+        expect(table.getByText("+$250.00")).toBeInTheDocument();
+        expect(table.getByText("$10.00")).toBeInTheDocument();
+        expect(table.getByText("Failed")).toBeInTheDocument();
+        expect(screen.queryByRole("combobox", { name: "Type" })).toBeNull();
+        await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "FAILED");
+        await waitFor(() =>
+            expect(Object.fromEntries(queries.at(-1)!.searchParams)).toMatchObject({
+                walletId: "w1",
+                type: "INBOUND_TRANSFER",
+                direction: "CREDIT",
+                status: "FAILED",
+            }),
+        );
+        await user.click(
+            within(screen.getByRole("navigation", { name: "Wallet activity" })).getByRole("link", {
+                name: "Transactions",
+            }),
+        );
+        await waitFor(() =>
+            expect(queries.at(-1)?.searchParams.get("type")).toBe("OUTBOUND_TRANSFER"),
+        );
+        expect(queries.at(-1)?.searchParams.has("status")).toBe(false);
+        expect(
+            fetch.mock.calls.some(([request]) =>
+                (request as Request).url.endsWith("/deposit-details"),
+            ),
+        ).toBe(false);
+    });
+
     it("keeps the wallet and active filters when sorting from the compact controls", async () => {
         const user = userEvent.setup();
         const queries: URL[] = [];

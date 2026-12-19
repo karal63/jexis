@@ -32,11 +32,13 @@ export function TransactionsTable({
     walletId,
     fromWallet,
     personal = false,
+    funding = false,
 }: {
     accountId: string;
     walletId?: string;
     fromWallet?: boolean;
     personal?: boolean;
+    funding?: boolean;
 }) {
     const { search, state: parentState } = useLocation();
     const detailsState = fromWallet
@@ -54,10 +56,17 @@ export function TransactionsTable({
                 <span
                     className={cn(
                         "font-semibold tabular-nums @3xl/list:whitespace-nowrap",
-                        row.direction === "CREDIT" && "text-brand-leaf",
+                        row.direction === "CREDIT" &&
+                            row.status === "COMPLETED" &&
+                            "text-brand-leaf",
                     )}
                 >
-                    {amount(row, { signDisplay: "exceptZero" })}
+                    {amount(row, {
+                        signDisplay:
+                            row.direction === "CREDIT" && row.status !== "COMPLETED"
+                                ? "auto"
+                                : "exceptZero",
+                    })}
                 </span>
             ) : (
                 <span className="font-medium tabular-nums">{amount(row)}</span>
@@ -78,6 +87,12 @@ export function TransactionsTable({
                 >
                     {fromWallet && <DirectionIcon credit={row.direction === "CREDIT"} />}
                     {transactionTitle(t, row)}
+                    {funding && row.bankAccountLast4 && (
+                        <span className="font-normal text-muted-foreground">
+                            {" "}
+                            •••• {row.bankAccountLast4}
+                        </span>
+                    )}
                 </Link>
             ),
         },
@@ -119,18 +134,40 @@ export function TransactionsTable({
             render: (row) => date(row.createdAt),
         },
     ];
-    const visibleColumns = fromWallet
-        ? [...columns.filter(({ id }) => id !== "wallet"), amountColumn]
-        : columns;
-    const filters = transactionFilters(t, personal);
+    const fundingColumns: ListColumn<AccountTransaction>[] = [
+        ...columns.filter(({ id }) => id === "transaction" || id === "status"),
+        {
+            id: "method",
+            label: t("transactions.paymentMethod"),
+            render: (row) => value(row.paymentMethod),
+        },
+        ...columns.filter(({ id }) => id === "createdAt"),
+        amountColumn,
+    ];
+    const visibleColumns = funding
+        ? fundingColumns
+        : fromWallet
+          ? [...columns.filter(({ id }) => id !== "wallet"), amountColumn]
+          : columns;
+    const filters = transactionFilters(t, personal).filter(
+        ({ name }) => !funding || name === "status",
+    );
     const state = useServerList({
         columns: visibleColumns,
         filters,
         defaultSort: { sortBy: "createdAt", sortDirection: "desc" },
-        paramPrefix: fromWallet ? "transactions." : undefined,
+        paramPrefix: funding ? "funding." : fromWallet ? "transactions." : undefined,
     });
     const result = useAccountTransactionsQuery(
-        { accountId, params: { ...state.query, walletId }, personal: personal || undefined },
+        {
+            accountId,
+            params: {
+                ...state.query,
+                walletId,
+                ...(funding ? { type: "INBOUND_TRANSFER", direction: "CREDIT" } : {}),
+            },
+            personal: personal || undefined,
+        },
         {
             refetchOnMountOrArgChange: true,
             pollingInterval: fromWallet ? 15000 : 0,
@@ -140,12 +177,20 @@ export function TransactionsTable({
 
     return (
         <ServerList
-            label={t(personal ? "accounts.navMyTransactions" : "accounts.navTransactions")}
+            label={t(
+                funding
+                    ? "wallets.funding"
+                    : personal
+                      ? "accounts.navMyTransactions"
+                      : "accounts.navTransactions",
+            )}
             columns={visibleColumns}
             stackedOrder={
-                fromWallet
-                    ? ["transaction", "amount", "type", "status", "createdAt", "direction"]
-                    : undefined
+                funding
+                    ? ["transaction", "amount", "method", "status", "createdAt"]
+                    : fromWallet
+                      ? ["transaction", "amount", "type", "status", "createdAt", "direction"]
+                      : undefined
             }
             filters={filters}
             state={state}
@@ -157,7 +202,13 @@ export function TransactionsTable({
                       ? "transactions.mySearch"
                       : "transactions.search",
             )}
-            empty={t(personal ? "transactions.myEmpty" : "transactions.empty")}
+            empty={t(
+                funding
+                    ? "wallets.funding.empty"
+                    : personal
+                      ? "transactions.myEmpty"
+                      : "transactions.empty",
+            )}
         />
     );
 }

@@ -3,6 +3,7 @@ import {
     ArrowLeftRight,
     CircleX,
     CreditCard,
+    Landmark,
     Pencil,
     Wallet as WalletIcon,
 } from "lucide-react";
@@ -13,6 +14,7 @@ import { CardsTable } from "@/features/cards/CardsTable";
 import { TransactionsTable } from "@/features/transactions/TransactionsTable";
 import { WalletActionDialog } from "@/features/wallets/WalletActionDialog";
 import { WalletWithdrawalDialog } from "@/features/wallets/WalletWithdrawalDialog";
+import { WalletDepositDialog } from "@/features/wallets/WalletDepositDialog";
 import { WalletOverview } from "@/features/wallets/WalletOverview";
 import { useAccountWalletQuery, type Wallet, type WalletKey } from "@/features/wallets/walletsApi";
 import { useMemberReturn } from "@/features/members/useMemberReturn";
@@ -39,13 +41,21 @@ function WalletDetails({
     const canManageCards = can("account.cards.manage");
     const location = useLocation();
     const tabParams = new URLSearchParams(location.search);
-    const activeTab = canManageCards && tabParams.get("tab") === "cards" ? "cards" : "transactions";
+    const tab = tabParams.get("tab");
+    const activeTab =
+        canManageCards && tab === "cards"
+            ? "cards"
+            : tab === "funding"
+              ? "funding"
+              : "transactions";
     tabParams.delete("tab");
     const transactionsSearch = tabParams.toString();
     tabParams.set("tab", "cards");
     const cardsSearch = tabParams.toString();
+    tabParams.set("tab", "funding");
+    const funding = { pathname: location.pathname, search: tabParams.toString() };
     const navigate = useNavigate();
-    const [action, setAction] = useState<"withdraw" | "rename" | "close" | null>(null);
+    const [action, setAction] = useState<"deposit" | "withdraw" | "rename" | "close" | null>(null);
 
     return (
         <>
@@ -73,6 +83,7 @@ function WalletDetails({
             />
             <WalletOverview
                 wallet={wallet}
+                onDeposit={canManage ? () => setAction("deposit") : undefined}
                 onWithdraw={canManage ? () => setAction("withdraw") : undefined}
             />
             <RecordTabs
@@ -85,6 +96,12 @@ function WalletDetails({
                         icon: ArrowLeftRight,
                         label: t("accounts.navTransactions"),
                         to: { pathname: location.pathname, search: transactionsSearch },
+                    },
+                    {
+                        id: "funding",
+                        icon: Landmark,
+                        label: t("wallets.funding"),
+                        to: funding,
                     },
                     ...(canManageCards
                         ? [
@@ -101,7 +118,24 @@ function WalletDetails({
             {activeTab === "cards" ? (
                 <CardsTable accountId={accountId} walletId={wallet.id} fromWallet />
             ) : (
-                <TransactionsTable accountId={accountId} walletId={wallet.id} fromWallet />
+                <TransactionsTable
+                    key={activeTab}
+                    accountId={accountId}
+                    walletId={wallet.id}
+                    fromWallet
+                    funding={activeTab === "funding"}
+                />
+            )}
+            {action === "deposit" && canManage && (
+                <WalletDepositDialog
+                    accountId={accountId}
+                    wallet={wallet}
+                    onClose={() => setAction(null)}
+                    onHistory={() => {
+                        setAction(null);
+                        navigate(funding, { state: location.state });
+                    }}
+                />
             )}
             {action === "withdraw" && canManage && (
                 <WalletWithdrawalDialog
@@ -110,7 +144,7 @@ function WalletDetails({
                     onClose={() => setAction(null)}
                 />
             )}
-            {action && action !== "withdraw" && canManage && (
+            {(action === "rename" || action === "close") && canManage && (
                 <WalletActionDialog
                     key={action}
                     accountId={accountId}

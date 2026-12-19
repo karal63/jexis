@@ -1,4 +1,13 @@
-import { ArrowUpRight, CalendarDays, Clock3, Copy, Eye, EyeOff, Fingerprint } from "lucide-react";
+import {
+    ArrowDownLeft,
+    ArrowUpRight,
+    CalendarDays,
+    Clock3,
+    Copy,
+    Eye,
+    EyeOff,
+    Fingerprint,
+} from "lucide-react";
 import { useState } from "react";
 import { useRecordFormat } from "@/features/records/recordFormat";
 import { useI18n } from "@/shared/i18n/useI18n";
@@ -9,9 +18,9 @@ import landscape from "./landscape.svg";
 import { formatWalletBalance } from "./walletBalance";
 import type { Wallet } from "./walletsApi";
 
-type WalletOverviewProps = { wallet: Wallet; onWithdraw?: () => void };
+type WalletOverviewProps = { wallet: Wallet; onDeposit?: () => void; onWithdraw?: () => void };
 
-function BalancePanel({ wallet, onWithdraw }: WalletOverviewProps) {
+function BalancePanel({ wallet, onWithdraw, onDeposit }: WalletOverviewProps) {
     const { t, locale } = useI18n();
     const [hidden, setHidden] = useState(false);
     const VisibilityIcon = hidden ? EyeOff : Eye;
@@ -60,21 +69,35 @@ function BalancePanel({ wallet, onWithdraw }: WalletOverviewProps) {
                     </span>
                 </div>
             </div>
-            {onWithdraw && (
-                <Button
-                    size="small"
-                    className="min-h-10 self-start bg-[#c7ed9e] text-sm text-[#143723] hover:bg-[#daf7bb] focus-visible:ring-white"
-                    onClick={onWithdraw}
-                >
-                    <ArrowUpRight size={17} aria-hidden="true" />
-                    {t("wallets.action.withdraw")}
-                </Button>
+            {(onDeposit || onWithdraw) && (
+                <div className="flex flex-wrap gap-2">
+                    {onDeposit && (
+                        <Button
+                            size="small"
+                            className="min-h-10 bg-[#c7ed9e] text-sm text-[#143723] hover:bg-[#daf7bb] focus-visible:ring-white"
+                            onClick={onDeposit}
+                        >
+                            <ArrowDownLeft size={17} aria-hidden="true" />
+                            {t("wallets.action.deposit")}
+                        </Button>
+                    )}
+                    {onWithdraw && (
+                        <Button
+                            size="small"
+                            className="min-h-10 border border-white/40 bg-black/20 text-sm text-white hover:bg-black/35 focus-visible:ring-white"
+                            onClick={onWithdraw}
+                        >
+                            <ArrowUpRight size={17} aria-hidden="true" />
+                            {t("wallets.action.withdraw")}
+                        </Button>
+                    )}
+                </div>
             )}
         </div>
     );
 }
 
-export function WalletOverview({ wallet, onWithdraw }: WalletOverviewProps) {
+export function WalletOverview({ wallet, onWithdraw, onDeposit }: WalletOverviewProps) {
     const { t, date } = useRecordFormat();
     const notify = useNotify();
 
@@ -125,7 +148,7 @@ export function WalletOverview({ wallet, onWithdraw }: WalletOverviewProps) {
 
     return (
         <div className="grid items-stretch gap-6 py-1 @2xl:grid-cols-2 @2xl:gap-8 @4xl:gap-12">
-            <BalancePanel wallet={wallet} onWithdraw={onWithdraw} />
+            <BalancePanel wallet={wallet} onWithdraw={onWithdraw} onDeposit={onDeposit} />
             <div className="min-w-0 self-center">
                 <h2 className="mb-2 font-display text-lg font-bold tracking-tight">
                     {t("wallets.details")}
