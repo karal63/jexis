@@ -1,7 +1,9 @@
 package com.jexis.jexis_backend.card.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.CardAudit;
 import java.util.UUID;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,17 +25,12 @@ import com.jexis.jexis_backend.stripe.application.useCases.UpdateStripeCardUseCa
  * Author: Leo
  */
 @Service
+@RequiredArgsConstructor
 public class EditCardUseCase {
     private final CardRepository repo;
     private final UpdateStripeCardUseCase updateStripeCard;
     private final GetLockedCardUseCase getLockedCard;
-
-    public EditCardUseCase(CardRepository repo, UpdateStripeCardUseCase updateStripeCard,
-            GetLockedCardUseCase getLockedCard) {
-        this.getLockedCard = getLockedCard;
-        this.repo = repo;
-        this.updateStripeCard = updateStripeCard;
-    }
+    private final CardAudit audit;
 
     /**
      * Edits an existing card
@@ -77,6 +74,7 @@ public class EditCardUseCase {
         updateStripeCard.execute(card.getCardHolder().getAccount().getConnectAccountId(),
                 card.getStripeCardId(), dto.status(), dto.spendingLimits());
 
+        audit.edited(card, dto.status(), dto.spendingLimits());
         if (dto.status() != null) {
             card.setStatus(dto.status());
         }

@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.card.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.CardAudit;
 import com.jexis.jexis_backend.account.application.useCases.CheckAccountResourceLimitUseCase;
 import com.jexis.jexis_backend.account.domain.exception.ResourceLimitException;
 import com.jexis.jexis_backend.card.application.dto.ReplaceCardDto;
@@ -22,6 +23,7 @@ public class CardReplacementTransactions {
     private final CardRepository repository;
     private final UpdateStripeCardUseCase editStripeCard;
     private final CreateStripeCardUseCase createStripeCard;
+    private final CardAudit audit;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void prepare(UUID cardId, ReplaceCardDto dto) {
@@ -42,6 +44,7 @@ public class CardReplacementTransactions {
         }
         editStripeCard.execute(card.getCardHolder().getAccount().getConnectAccountId(),
                 card.getStripeCardId(), CardStatus.canceled);
+        audit.replacementStarted(card, dto.replacementReason());
         card.setStatus(CardStatus.canceled);
         card.setReplacementPending(true);
         card.setReplacementReason(dto.replacementReason());
@@ -66,6 +69,7 @@ public class CardReplacementTransactions {
                 stripeCard.getBrand(), stripeCard.getType(), stripeCard.getCurrency(), stripeCard.getExpYear());
         replacement.setSpendingLimits(card.getSpendingLimits());
         repository.saveAndFlush(replacement);
+        audit.replaced(card, replacement);
         card.setReplacementCard(replacement);
         card.setReplacementPending(false);
         repository.saveAndFlush(card);

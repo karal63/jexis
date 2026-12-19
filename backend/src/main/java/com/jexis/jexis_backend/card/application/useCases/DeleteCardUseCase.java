@@ -1,10 +1,12 @@
 package com.jexis.jexis_backend.card.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.CardAudit;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
 import com.jexis.jexis_backend.card.domain.enums.CardStatus;
 import com.jexis.jexis_backend.stripe.application.useCases.UpdateStripeCardUseCase;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.jexis.jexis_backend.account.domain.exception.ResourceLimitException;
@@ -23,17 +25,12 @@ import com.jexis.jexis_backend.card.infrastructure.CardRepository;
  * Author: Leo
  */
 @Service
+@RequiredArgsConstructor
 public class DeleteCardUseCase {
     private final CardRepository repo;
     private final UpdateStripeCardUseCase updateStripeCard;
     private final GetLockedCardUseCase getLockedCard;
-
-    public DeleteCardUseCase(CardRepository repo, UpdateStripeCardUseCase updateStripeCard,
-            GetLockedCardUseCase getLockedCard) {
-        this.getLockedCard = getLockedCard;
-        this.repo = repo;
-        this.updateStripeCard = updateStripeCard;
-    }
+    private final CardAudit audit;
 
     /**
      * Deletes an existing card
@@ -45,6 +42,7 @@ public class DeleteCardUseCase {
     @Transactional
     public void execute(UUID cardId) {
         Card card = getLockedCard.execute(cardId);
+        if (card.getIsDeleted()) return;
         if (card.isReplacementPending()) {
             throw new ResourceLimitException(
                     409, "CARD_REPLACEMENT_PENDING", "Complete the pending replacement before deleting this card");
@@ -58,6 +56,7 @@ public class DeleteCardUseCase {
             );
         }
 
+        audit.removed(card);
         card.setIsDeleted(true);
         card.setStatus(CardStatus.canceled);
         card.setDeletedAt(LocalDateTime.now());

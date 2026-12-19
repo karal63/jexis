@@ -125,7 +125,7 @@ class MerchantTransactionTest {
     }
 
     private CardWebhookController controller(CreateCardTransactionUseCase create) {
-        var controller = new CardWebhookController(logger, create, update);
+        var controller = new CardWebhookController(logger, create, update, null);
         ReflectionTestUtils.setField(controller, "webhookSecret", "whsec_test");
         return controller;
     }

@@ -12,6 +12,13 @@ import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
 import com.jexis.jexis_backend.user.domain.entities.User;
 import com.jexis.jexis_backend.stripe.application.useCases.*;
+import com.jexis.jexis_backend.cardholder.domain.entities.CardHolder;
+import com.jexis.jexis_backend.cardholder.domain.enums.CardHolderStatus;
+import com.jexis.jexis_backend.cardholder.infrastructure.CardHolderRepository;
+import com.jexis.jexis_backend.card.application.useCases.SynchronizeCardUseCase;
+import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
+import com.jexis.jexis_backend.wallet.infrastructure.WalletRepository;
+import com.stripe.model.issuing.Card;
 import static org.mockito.Mockito.*;
 import com.jexis.jexis_backend.user.domain.enums.UserRole;
 import com.jexis.jexis_backend.user.infrastructure.UserRepository;
@@ -46,6 +53,12 @@ class AuditLogIntegrationTest {
     @MockitoBean CreateTreasuryAccount createWallet;
     @MockitoBean UpdateStripeWalletUseCase updateWallet;
     @MockitoBean CloseStripeWalletUseCase closeWallet;
+    @Autowired WalletRepository wallets;
+    @Autowired CardHolderRepository holders;
+    @MockitoBean CreateStripeCardUseCase issue;
+    @MockitoBean UpdateStripeCardUseCase updateCard;
+    @Autowired SynchronizeCardUseCase syncCard;
+    @MockitoBean(answers = org.mockito.Answers.RETURNS_DEEP_STUBS) com.stripe.StripeClient stripeClient;
     @Value("${local.server.port}") int port;
     User owner;
     Account account;
@@ -82,6 +95,70 @@ class AuditLogIntegrationTest {
         var response = send(token, "GET", path + "/audit-logs" + params, null);
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         return json.readTree(response.body());
+    }
+
+    private Card stripeCard(String last4) {
+        var card = new Card();
+        card.setId("ic_" + UUID.randomUUID());
+        card.setCurrency("usd");
+        card.setBrand("Visa");
+        card.setType("virtual");
+        card.setExpYear(2030L);
+        card.setStatus("active");
+        card.setLast4(last4);
+        return card;
+    }
+
+    private CardHolder holder() {
+        return holders.saveAndFlush(new CardHolder("ich_" + UUID.randomUUID(), account, owner,
+                "Alex", "Private address", "City", "State", "US", "12345", CardHolderStatus.active));
+    }
+
+    @Test void recordsCardControlsAndBothReplacementCommitsWithoutLoggingRetries() throws Exception {
+        var wallet = wallets.saveAndFlush(new Wallet("Travel", "fa_" + UUID.randomUUID(), account));
+        var holder = holder();
+        var original = stripeCard("1234");
+        when(issue.execute(anyString(), anyString(), anyString(), anyString())).thenReturn(original);
+        var created = send(token, "POST", "/cards/create", """
+                {"accountId":"%s","cardHolderId":"%s","walletId":"%s"}
+                """.formatted(account.getId(), holder.getId(), wallet.getId()));
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(200);
+        var url = "/cards/" + json.readTree(created.body()).get("id").asString();
+        for (int i = 0; i < 2; i++) {
+            var edited = send(token, "PATCH", url + "/edit", """
+                    {"status":"inactive","spendingLimits":[{"interval":"daily","amount":4500}]}
+                    """);
+            assertThat(edited.statusCode()).as(edited.body()).isEqualTo(200);
+        }
+        var events = history("?resourceType=CARD").get("items");
+        assertThat(events.size()).isEqualTo(3);
+        assertThat(events.at("/0/changes/limit.daily/after").asString()).isEqualTo("4500");
+        assertThat(events.at("/1/action").asString()).isEqualTo("CARD_FROZEN");
+        assertThat(events.at("/2/action").asString()).isEqualTo("CARD_ISSUED");
+        assertThat(events.toString()).contains("•• 1234").doesNotContain("Private address", original.getId());
+
+        when(stripeClient.v1().issuing().cards().retrieve(eq(original.getId()), any(com.stripe.net.RequestOptions.class)))
+                .thenReturn(original);
+        assertThatThrownBy(() -> syncCard.execute("wrong", original.getId())).isInstanceOf(IllegalStateException.class);
+        syncCard.execute(account.getConnectAccountId(), original.getId());
+        syncCard.execute(account.getConnectAccountId(), original.getId());
+        var unfreeze = history("?action=CARD_UNFROZEN").get("items");
+        assertThat(unfreeze.size()).isOne();
+        assertThat(unfreeze.at("/0/actorType").asString()).isEqualTo("STRIPE");
+        assertThat(unfreeze.at("/0/actorId").isNull()).isTrue();
+
+        when(issue.execute(anyString(), anyString(), anyString(), anyString(), anyString(), any(), anyString()))
+                .thenThrow(new IllegalStateException("Temporary failure")).thenReturn(stripeCard("9876"));
+        String body = "{\"replacementReason\":\"lost\"}";
+        assertThat(send(token, "POST", url + "/replace", body).statusCode()).isEqualTo(500);
+        assertThat(history("").at("/items/0/action").asString()).isEqualTo("CARD_REPLACEMENT_STARTED");
+        for (int i = 0; i < 2; i++) {
+            assertThat(send(token, "POST", url + "/replace", body).statusCode()).isEqualTo(200);
+        }
+        events = history("").get("items");
+        assertThat(events.size()).isEqualTo(6);
+        assertThat(events.at("/0/action").asString()).isEqualTo("CARD_REPLACED");
+        assertThat(events.at("/0/changes/card/after").asString()).contains("9876");
     }
 
     @Test void recordsOnlyCommittedWalletTransitions() throws Exception {

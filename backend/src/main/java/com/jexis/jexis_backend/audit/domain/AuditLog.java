@@ -18,7 +18,7 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AuditLog {
     public enum ActorType { USER, SYSTEM, STRIPE }
-    public enum ResourceType { MEMBER, WALLET }
+    public enum ResourceType { MEMBER, WALLET, CARD }
     public record Change(String before, String after) {}
 
     @Id @GeneratedValue(strategy = GenerationType.UUID)

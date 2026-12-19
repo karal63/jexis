@@ -66,6 +66,12 @@ public class RecordAuditLogUseCase {
                 Map.of(field, new Change(before, after)), Map.of("currency", wallet.getCurrency()));
     }
 
+    void stripe(UUID accountId, AuditAction action, ResourceType type, UUID id, String name,
+            Map<String, Change> changes, Map<String, String> metadata) {
+        logs.save(new AuditLog(accountId, null, "Stripe", AuditLog.ActorType.STRIPE, action,
+                type, id, name, changes, metadata));
+    }
+
     void user(UUID accountId, AuditAction action, ResourceType type, UUID id, String name,
             Map<String, Change> changes, Map<String, String> metadata) {
         var auth = SecurityContextHolder.getContext().getAuthentication();
