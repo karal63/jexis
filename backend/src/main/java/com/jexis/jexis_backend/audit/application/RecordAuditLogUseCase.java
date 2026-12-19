@@ -1,0 +1,56 @@
+package com.jexis.jexis_backend.audit.application;
+
+import com.jexis.jexis_backend.audit.domain.AuditAction;
+import com.jexis.jexis_backend.audit.domain.AuditLog;
+import com.jexis.jexis_backend.audit.domain.AuditLog.Change;
+import com.jexis.jexis_backend.audit.infrastructure.AuditLogRepository;
+import com.jexis.jexis_backend.auth.application.dto.AuthUser;
+import com.jexis.jexis_backend.member.domain.entities.Member;
+import com.jexis.jexis_backend.member.domain.enums.Role;
+import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
+import java.util.Map;
+import java.util.Objects;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(propagation = Propagation.MANDATORY)
+public class RecordAuditLogUseCase {
+    private final AuditLogRepository logs;
+    private final MemberRepository members;
+
+    public void memberAdded(Member member) {
+        record(member, AuditAction.MEMBER_ADDED, "role", null, member.getRole().name());
+    }
+
+    public void memberRemoved(Member member) {
+        record(member, AuditAction.MEMBER_REMOVED, "role", member.getRole().name(), null);
+    }
+
+    public void roleChanged(Member member, Role next) {
+        record(member, AuditAction.MEMBER_ROLE_CHANGED, "role", member.getRole().name(), next.name());
+    }
+
+    public void displayNameChanged(Member member, String next) {
+        record(member, AuditAction.MEMBER_DISPLAY_NAME_CHANGED, "displayName", member.getDisplayName(), next);
+    }
+
+    // Snapshot before mutation, including when a member edits their own name or leaves.
+    private void record(Member member, AuditAction action, String field, String before, String after) {
+        if (Objects.equals(before, after)) return;
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof AuthUser actor)) {
+            throw new IllegalStateException("Member audit events require an authenticated user");
+        }
+        var accountId = member.getAccount().getId();
+        String actorName = members.findByAccountIdAndUserId(accountId, actor.id())
+                .map(Member::getEffectiveDisplayName).orElse(actor.name());
+        logs.save(new AuditLog(accountId, actor.id(), actorName, AuditLog.ActorType.USER, action,
+                AuditLog.ResourceType.MEMBER, member.getId(), member.getEffectiveDisplayName(),
+                Map.of(field, new Change(before, after))));
+    }
+}

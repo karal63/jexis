@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.member.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.RecordAuditLogUseCase;
 import java.util.UUID;
 
 import com.jexis.jexis_backend.account.application.useCases.LockAccountUseCase;
@@ -14,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class EditMemberUseCase {
+    private final RecordAuditLogUseCase audit;
     private final GetMemberUseCase getMember;
     private final LockAccountUseCase lockAccount;
 
@@ -23,6 +25,7 @@ public class EditMemberUseCase {
         Member member = getMember.execute(accountId, memberId);
         if (member.isAccountOwner()) throw new ProtectedAccountOwnerException();
 
+        audit.roleChanged(member, body.role());
         member.setRole(body.role());
         return member;
     }
@@ -31,6 +34,7 @@ public class EditMemberUseCase {
     public Member editDisplayName(UUID accountId, UUID memberId, EditMemberDisplayNameDto body) {
         lockAccount.execute(accountId);
         Member member = getMember.execute(accountId, memberId);
+        audit.displayNameChanged(member, body.displayName());
         member.setDisplayName(body.displayName());
         return member;
     }

@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.member.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.RecordAuditLogUseCase;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
@@ -22,7 +23,8 @@ class RemoveMemberUseCaseTest {
     private final CardRepository cards = mock(CardRepository.class);
     private final DeleteCardUseCase deleteCard = mock(DeleteCardUseCase.class);
     private final LockAccountUseCase lock = mock(LockAccountUseCase.class);
-    private final RemoveMemberUseCase useCase = new RemoveMemberUseCase(members, cards, deleteCard, lock);
+    private final RecordAuditLogUseCase audit = mock(RecordAuditLogUseCase.class);
+    private final RemoveMemberUseCase useCase = new RemoveMemberUseCase(audit, members, cards, deleteCard, lock);
     private final UUID memberId = UUID.randomUUID();
     private final UUID accountId = UUID.randomUUID();
     private final UUID userId = UUID.randomUUID();
@@ -47,10 +49,11 @@ class RemoveMemberUseCaseTest {
     void cancelsAccountCardsBeforeDeletingMembership() {
         Card card = setup();
         useCase.execute(accountId, memberId);
-        var order = inOrder(lock, cards, deleteCard, members);
+        var order = inOrder(lock, cards, deleteCard, audit, members);
         order.verify(lock).execute(accountId);
         order.verify(cards).findByUserIdAndCardHolderAccountIdAndIsDeletedFalse(userId, accountId);
         order.verify(deleteCard).execute(card.getId());
+        order.verify(audit).memberRemoved(any());
         order.verify(members).deleteById(memberId);
     }
 
@@ -60,6 +63,7 @@ class RemoveMemberUseCaseTest {
         UUID cardId = card.getId();
         doThrow(new RuntimeException("Stripe unavailable")).when(deleteCard).execute(cardId);
         assertThrows(RuntimeException.class, () -> useCase.execute(accountId, memberId));
+        verifyNoInteractions(audit);
         verify(members, never()).deleteById(any());
     }
     @Test
@@ -70,6 +74,7 @@ class RemoveMemberUseCaseTest {
 
         assertThrows(ProtectedAccountOwnerException.class, () -> useCase.execute(accountId, memberId));
         verifyNoInteractions(cards, deleteCard);
+        verifyNoInteractions(audit);
         verify(members, never()).deleteById(any());
     }
 }

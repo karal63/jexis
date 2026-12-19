@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.account;
 
+import com.jexis.jexis_backend.audit.application.RecordAuditLogUseCase;
 import com.jexis.jexis_backend.account.application.useCases.*;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.account.domain.enums.AccountResource;
@@ -115,6 +116,7 @@ class ResourceLimitsDatabaseTest {
         @Bean CreateStripeCardUseCase stripeCreate() { return mock(CreateStripeCardUseCase.class); }
         @Bean UpdateStripeCardUseCase stripeEdit() { return mock(UpdateStripeCardUseCase.class); }
         @Bean CreateStripeHolderUseCase stripeHolder() { return mock(CreateStripeHolderUseCase.class); }
+        @Bean RecordAuditLogUseCase audit() { return mock(RecordAuditLogUseCase.class); }
         @Bean AsyncLogger logger() { return mock(AsyncLogger.class); }
         @Bean CreateTreasuryAccount stripeTreasury() { return mock(CreateTreasuryAccount.class); }
     }
