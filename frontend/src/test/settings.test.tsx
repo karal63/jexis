@@ -1,3 +1,5 @@
+import i18n from "@/shared/i18n";
+import { baseApi } from "@/shared/api/baseApi";
 import { authApi } from "@/features/auth/api/authApi";
 import { profileApi } from "@/features/profile/api/profileApi";
 import { sessionEnded } from "@/shared/api/sessionEvents";
@@ -34,6 +36,140 @@ function mount(user = accountUser, path = "/app/settings") {
     );
     return store;
 }
+
+describe("session settings", () => {
+    const current = {
+        id: "local",
+        browser: "Chrome",
+        operatingSystem: "macOS",
+        deviceType: "DESKTOP",
+        current: true,
+        createdAt: "2026-03-01T10:00:00Z",
+        lastActiveAt: new Date().toISOString(),
+    };
+    const remote = {
+        ...current,
+        id: "remote",
+        browser: "Safari",
+        operatingSystem: "iOS",
+        deviceType: "MOBILE",
+        current: false,
+        lastActiveAt: new Date(Date.now() - 2 * 3600_000).toISOString(),
+    };
+    const path = "/app/settings?tab=sessions";
+
+    it("loads on demand, confirms the chosen session and refetches without signing out here", async () => {
+        let deleted = false;
+        const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            const request = input as Request;
+            if (request.method === "DELETE") {
+                deleted = true;
+                return new Response(null, { status: 204 });
+            }
+            return Response.json(deleted ? [current] : [current, remote]);
+        });
+        const store = mount();
+        const browser = userEvent.setup();
+        const tab = await screen.findByRole("tab", { name: "Sessions" });
+        expect(fetch).not.toHaveBeenCalled();
+        await browser.click(tab);
+        const rows = await screen.findAllByRole("listitem");
+        expect(rows[0]).toHaveTextContent("Chrome on macOS");
+        expect(rows[0]).toHaveTextContent("This device");
+        expect(rows[0]).toHaveTextContent("Active in the last 5 minutes");
+        expect(within(rows[0]).queryByRole("button")).toBeNull();
+        expect(rows[1]).toHaveTextContent("Last active 2 hours ago");
+        expect(rows[1]).toHaveTextContent("Signed in");
+        const button = within(rows[1]).getByRole("button", { name: "Sign out of Safari on iOS" });
+        await browser.click(button);
+        await browser.click(screen.getByRole("button", { name: "Cancel" }));
+        expect(deleted).toBe(false);
+        await browser.click(button);
+        const dialog = screen.getByRole("alertdialog");
+        expect(dialog).toHaveTextContent("Safari on iOS");
+        await browser.click(within(dialog).getByRole("button", { name: "Sign out" }));
+        expect(await screen.findByText("Signed out of Safari on iOS.")).toBeVisible();
+        await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(1));
+        expect(screen.getByText("Signed out of Safari on iOS.")).toHaveFocus();
+        const requests = fetch.mock.calls.map(([input]) => input as Request);
+        expect(requests.map((req) => [req.method, new URL(req.url).pathname])).toEqual([
+            ["GET", "/api/me/sessions"],
+            ["DELETE", "/api/me/sessions/remote"],
+            ["GET", "/api/me/sessions"],
+        ]);
+        expect(requests[1].headers.get("X-Jexis-Action")).toBe("revoke-session");
+        expect(store.getState().session.user).toEqual(accountUser);
+    });
+
+    it("requires confirmation and clears the local session only after successful global logout", async () => {
+        let fail = true;
+        const fetch = vi
+            .spyOn(globalThis, "fetch")
+            .mockImplementation(async (input) =>
+                (input as Request).method === "GET"
+                    ? Response.json([current])
+                    : new Response(null, { status: fail ? 503 : 204 }),
+            );
+        const store = mount(accountUser, path);
+        const browser = userEvent.setup();
+        await screen.findByText("This device");
+        await browser.click(screen.getByRole("button", { name: "Sign out everywhere" }));
+        const dialog = within(screen.getByRole("alertdialog"));
+        expect(dialog.getByText(/including this one/)).toBeVisible();
+        expect(fetch).toHaveBeenCalledTimes(1);
+        const confirm = dialog.getByRole("button", { name: "Sign out everywhere" });
+        await browser.click(confirm);
+        expect(await dialog.findByRole("alert")).toBeVisible();
+        expect(store.getState().session.user).toEqual(accountUser);
+        fail = false;
+        await browser.click(confirm);
+        expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeVisible();
+        expect(store.getState().session.user).toBeNull();
+        const request = fetch.mock.calls.at(-1)?.[0] as Request;
+        expect(request.url).toMatch(/\/me\/sessions$/);
+        expect(request.method).toBe("DELETE");
+        expect(request.headers.get("X-Jexis-Action")).toBe("revoke-session");
+    });
+
+    it("supports retry, Polish labels, legacy metadata and revalidation on focus", async () => {
+        await i18n.changeLanguage("pl");
+        try {
+            const fetch = vi
+                .spyOn(globalThis, "fetch")
+                .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+                .mockResolvedValueOnce(
+                    Response.json([
+                        current,
+                        {
+                            ...remote,
+                            browser: null,
+                            operatingSystem: null,
+                            deviceType: null,
+                            lastActiveAt: null,
+                        },
+                    ]),
+                )
+                .mockResolvedValueOnce(Response.json([current, remote]));
+            const store = mount(accountUser, path);
+            expect(await screen.findByRole("alert")).toHaveTextContent(
+                "Nie udało się wczytać sesji.",
+            );
+            await userEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+            expect(await screen.findByText("Nieznane urządzenie")).toBeVisible();
+            expect(screen.getByText("To urządzenie")).toBeVisible();
+            expect(screen.getByRole("button", { name: "Wyloguj się wszędzie" })).toBeVisible();
+            act(() => {
+                store.dispatch(baseApi.internalActions.onFocus());
+            });
+            expect(await screen.findByText("Safari na iOS")).toBeVisible();
+            expect(fetch).toHaveBeenCalledTimes(3);
+        } finally {
+            await act(async () => {
+                await i18n.changeLanguage("en");
+            });
+        }
+    });
+});
 
 describe("settings", () => {
     it("signs out from the settings page", async () => {
@@ -101,7 +237,7 @@ describe("settings", () => {
         expect(screen.queryByRole("button", { name: "Send activation email" })).toBeNull();
     });
 
-    it("switches between available tabs and leaves future sections disabled", async () => {
+    it("switches between available settings tabs", async () => {
         vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("Not found", { status: 404 }));
         mount();
         const browser = userEvent.setup();
@@ -112,7 +248,7 @@ describe("settings", () => {
         expect(screen.getByRole("heading", { name: "Personal info" })).toBeInTheDocument();
         expect(screen.queryByRole("heading", { name: "Preferences" })).not.toBeInTheDocument();
         expect(screen.getByRole("tab", { name: "Billing" })).toBeEnabled();
-        expect(screen.getByRole("button", { name: "Sessions" })).toBeDisabled();
+        expect(screen.getByRole("tab", { name: "Sessions" })).toBeEnabled();
 
         await browser.click(appearance);
         expect(appearance).toHaveAttribute("aria-selected", "true");

@@ -8,7 +8,7 @@ import {
     SunMoon,
     UserRound,
 } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useLogoutMutation } from "@/features/auth";
 import { ActivationNotice } from "@/features/auth/ui/ActivationNotice";
@@ -20,11 +20,19 @@ import { PersonalInfoForm } from "@/features/profile";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { BillingSettings } from "./BillingSettings";
 import { PasswordSettings } from "./PasswordSettings";
+import { SessionsSettings } from "./SessionsSettings";
+
 const SETTINGS_TABS = [
     { id: "profile", label: "settings.publicProfile", Icon: UserRound, Panel: PersonalInfoForm },
     { id: "appearance", label: "settings.appearanceTab", Icon: SunMoon, Panel: AppearanceSettings },
     { id: "password", label: "settings.passwordTab", Icon: KeyRound, Panel: PasswordSettings },
     { id: "billing", label: "settings.billingTab", Icon: CreditCard, Panel: BillingSettings },
+    {
+        id: "sessions",
+        label: "settings.sessionsTab",
+        Icon: MonitorSmartphone,
+        Panel: SessionsSettings,
+    },
 ] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number]["id"];
 const tabOrder = SETTINGS_TABS.map((tab) => tab.id);
@@ -47,6 +55,10 @@ export default function SettingsPage() {
     const [search, setSearch] = useSearchParams();
     const activeTab = SETTINGS_TABS.find(({ id }) => id === search.get("tab"))?.id ?? "profile";
     const tabRefs = useRef<Partial<Record<SettingsTab, HTMLButtonElement | null>>>({});
+
+    useLayoutEffect(() => {
+        tabRefs.current[activeTab]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }, [activeTab]);
 
     function setActiveTab(tab: SettingsTab) {
         if (tab === activeTab) return;
@@ -96,8 +108,6 @@ export default function SettingsPage() {
         setActiveTab(nextTab);
         tabRefs.current[nextTab]?.focus();
     }
-
-    const unavailableTabs = [{ label: t("settings.sessionsTab"), Icon: MonitorSmartphone }];
 
     return (
         <main className="min-h-dvh bg-card px-5 pb-12 text-foreground sm:px-8">
@@ -179,23 +189,6 @@ export default function SettingsPage() {
                                     </button>
                                 ))}
                             </div>
-                            <div
-                                aria-hidden="true"
-                                className="mx-1 hidden border-t border-border lg:block"
-                            />
-                            <div className="flex shrink-0 gap-2 lg:w-full lg:flex-col">
-                                {unavailableTabs.map(({ label, Icon }) => (
-                                    <button
-                                        key={label}
-                                        type="button"
-                                        disabled
-                                        className="flex min-h-11 shrink-0 cursor-not-allowed items-center gap-3 rounded-lg px-4 text-left text-sm text-muted-foreground opacity-50 lg:w-full"
-                                    >
-                                        <Icon aria-hidden="true" size={18} className="shrink-0" />
-                                        {label}
-                                    </button>
-                                ))}
-                            </div>
                         </div>
 
                         <div className="min-w-0">
@@ -208,7 +201,8 @@ export default function SettingsPage() {
                                     tabIndex={0}
                                     hidden={activeTab !== id}
                                 >
-                                    {(id !== "billing" || activeTab === id) && (
+                                    {((id !== "billing" && id !== "sessions") ||
+                                        activeTab === id) && (
                                         <Panel key={user?.id ?? "anonymous"} />
                                     )}
                                 </div>
