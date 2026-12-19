@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.transaction.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.TransferAudit;
 import com.jexis.jexis_backend.stripe.application.useCases.GetStripeTransactionUseCase;
 import com.jexis.jexis_backend.transaction.domain.entities.Transaction;
 import com.jexis.jexis_backend.transaction.domain.enums.PaymentMethod;
@@ -9,7 +10,6 @@ import com.jexis.jexis_backend.transaction.domain.enums.TransactionType;
 import com.jexis.jexis_backend.transaction.infrastructure.TransactionRepository;
 import com.jexis.jexis_backend.wallet.application.useCases.GetWalletByFAIdUseCase;
 import com.jexis.jexis_backend.wallet.application.useCases.SyncBalanceUseCase;
-import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
 import com.stripe.model.treasury.OutboundTransfer;
 import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
@@ -31,6 +31,7 @@ public class SynchronizeOutboundTransfer {
     private final GetStripeTransactionUseCase getStripeTransactionUseCase;
     private final GetWalletByFAIdUseCase getWalletByFAIdUseCase;
     private final SyncBalanceUseCase syncBalanceUseCase;
+    private final TransferAudit audit;
 
     @Transactional
     public void synchronize(String accountId, OutboundTransfer transfer, TransactionStatus status) {
@@ -40,20 +41,34 @@ public class SynchronizeOutboundTransfer {
                 .setParameter(1, transfer.getFinancialAccount())
                 .getSingleResult();
 
-        // 2. Find existing transaction or create new one
         Optional<Transaction> existingTransaction = transactionRepository
                 .findByStripeObjectId(transfer.getId());
+
+        var wallet = existingTransaction.map(Transaction::getWallet)
+                .orElseGet(() -> getWalletByFAIdUseCase.execute(transfer.getFinancialAccount()));
+        if (!wallet.getAccount().getConnectAccountId().equals(accountId)
+                || !wallet.getStripeFinancialAccountId().equals(transfer.getFinancialAccount())
+                || existingTransaction.filter(t -> t.getType() != TransactionType.OUTBOUND_TRANSFER).isPresent()) {
+            throw new IllegalStateException("Outbound transfer conflicts with the stored account or wallet");
+        }
 
         // Refresh on updates too: cancellation and failure can release held funds.
         syncBalanceUseCase.execute(accountId, transfer.getFinancialAccount());
 
         if (existingTransaction.isPresent()) {
-            updateStatus(existingTransaction.get(), status);
-            transactionRepository.save(existingTransaction.get());
+            var transaction = existingTransaction.get();
+            var before = transaction.getStatus();
+            // Replayed or late snapshots cannot replace an already confirmed outcome.
+            if (status.getPriority() <= before.getPriority()) return;
+            transaction.setStatus(status);
+            audit.statusChanged(transaction, before);
         } else {
             com.stripe.model.treasury.Transaction treasuryTransaction = getStripeTransactionUseCase.execute(accountId, transfer.getTransaction());
 
-            Wallet wallet = getWalletByFAIdUseCase.execute(transfer.getFinancialAccount());
+            if (treasuryTransaction.getFinancialAccount() != null
+                    && !transfer.getFinancialAccount().equals(treasuryTransaction.getFinancialAccount())) {
+                throw new IllegalStateException("Wrong financial account for treasury transaction");
+            }
 
             Transaction transaction = new Transaction(
                     wallet,
@@ -90,17 +105,7 @@ public class SynchronizeOutboundTransfer {
             }
 
             transactionRepository.save(transaction);
-        }
-    }
-
-    private void updateStatus(Transaction transaction, TransactionStatus incomingStatus) {
-
-        TransactionStatus currentStatus = transaction.getStatus();
-
-        if (currentStatus == null ||
-                incomingStatus.getPriority() >= currentStatus.getPriority()) {
-
-            transaction.setStatus(incomingStatus);
+            audit.statusChanged(transaction, null);
         }
     }
 }

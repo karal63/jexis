@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.transaction.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.TransferAudit;
 import com.jexis.jexis_backend.transaction.domain.entities.Transaction;
 import com.jexis.jexis_backend.transaction.domain.enums.PaymentMethod;
 import com.jexis.jexis_backend.transaction.domain.enums.TransactionDirection;
@@ -31,6 +32,7 @@ public class SynchronizeReceivedCredit {
     private final GetWalletByFAIdUseCase wallets;
     private final SyncBalanceUseCase balances;
     private final StripeClient stripe;
+    private final TransferAudit audit;
 
     @Transactional
     public void synchronize(String accountId, ReceivedCredit credit) {
@@ -50,6 +52,7 @@ public class SynchronizeReceivedCredit {
         }
         validate(credit, wallet);
         Transaction transaction = transactions.findByStripeObjectId(credit.getId()).orElse(null);
+        var before = transaction == null ? null : transaction.getStatus();
         if (transaction != null) {
             if (!wallet.getId().equals(transaction.getWallet().getId())
                     || transaction.getType() != TransactionType.INBOUND_TRANSFER
@@ -83,6 +86,7 @@ public class SynchronizeReceivedCredit {
             transaction.setBankAccountLast4(bank.getLast4());
         }
         transactions.save(transaction);
+        audit.statusChanged(transaction, before);
         balances.execute(accountId, financialId);
     }
 

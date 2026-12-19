@@ -73,7 +73,8 @@ public class CardAudit {
     }
 
     private String label(Card card) {
-        return card.getBrand() + " •• " + card.getLast4();
+        var digits = card.getLast4();
+        return card.getBrand() + (digits != null && digits.matches("[0-9]{4}") ? " •• " + digits : "");
     }
 
     // Compare by interval, independent of list order and the identity of deserialized objects.

@@ -24,6 +24,7 @@ public class AuditLogController {
     @PreAuthorize("@accountAuthorization.canViewAudit(authentication.principal.id(), #accountId)")
     public History list(@PathVariable UUID accountId,
             @RequestParam(required = false) UUID actorId,
+            @RequestParam(required = false) AuditLog.ActorType actorType,
             @RequestParam(required = false) UUID resourceId,
             @RequestParam(required = false) AuditAction action,
             @RequestParam(required = false) AuditLog.ResourceType resourceType,
@@ -37,7 +38,7 @@ public class AuditLogController {
         if ((from != null && to != null && !from.isBefore(to)) || (long) (page - 1) * pageSize > Integer.MAX_VALUE) {
             throw new InvalidRangeException();
         }
-        return history.execute(accountId, actorId, resourceId, action, resourceType, from, to, actor, search,
+        return history.execute(accountId, actorId, actorType, resourceId, action, resourceType, from, to, actor, search,
                 page, pageSize, Sort.Direction.fromString(sortDirection));
     }
 

@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.transaction.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.TransferAudit;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.transaction.domain.entities.Transaction;
 import com.jexis.jexis_backend.transaction.domain.enums.*;
@@ -34,7 +35,8 @@ class SynchronizeReceivedCreditTest {
     private final GetWalletByFAIdUseCase wallets = mock(GetWalletByFAIdUseCase.class);
     private final SyncBalanceUseCase balances = mock(SyncBalanceUseCase.class);
     private final StripeClient stripe = mock(StripeClient.class, RETURNS_DEEP_STUBS);
-    private final SynchronizeReceivedCredit service = new SynchronizeReceivedCredit(em, repo, wallets, balances, stripe);
+    private final TransferAudit audit = mock(TransferAudit.class);
+    private final SynchronizeReceivedCredit service = new SynchronizeReceivedCredit(em, repo, wallets, balances, stripe, audit);
     private final Wallet wallet = new Wallet("Operations", "fa_1", new Account());
 
     @BeforeEach
@@ -94,7 +96,8 @@ class SynchronizeReceivedCreditTest {
         when(repo.findByStripeObjectId("rc_1")).thenReturn(Optional.of(saved));
         service.synchronize("acct_1", credit);
         verify(repo, times(1)).save(any());
-        verifyNoMoreInteractions(balances);
+        verify(audit).statusChanged(saved, null);
+        verifyNoMoreInteractions(balances, audit);
     }
 
     @Test

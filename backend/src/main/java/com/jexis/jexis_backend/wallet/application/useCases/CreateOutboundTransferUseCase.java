@@ -5,6 +5,7 @@ import com.jexis.jexis_backend.externalAccount.domain.entities.ExternalAccount;
 import com.jexis.jexis_backend.stripe.application.useCases.StripeOutboundTransferUseCase;
 import com.jexis.jexis_backend.wallet.application.dto.CreateOutboundTransferDto;
 import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
+import com.jexis.jexis_backend.wallet.domain.exceptions.OutboundTransferRejectedException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -30,9 +31,16 @@ public class CreateOutboundTransferUseCase {
         if (command.getStripeTransferId() != null) return;
         var frozenBody = new CreateOutboundTransferDto(command.getAmount(), command.getCurrency(),
                 command.getDescription(), command.getExternalAccountId());
-        String transferId = stripeOutboundTransferUseCase.execute(command.getStripeAccountId(),
-                command.getFinancialAccountId(), command.getDestinationId(), frozenBody,
-                "outbound-transfer-" + command.getId());
+        String transferId;
+        try {
+            transferId = stripeOutboundTransferUseCase.execute(command.getStripeAccountId(),
+                    command.getFinancialAccountId(), command.getDestinationId(), frozenBody,
+                    "outbound-transfer-" + command.getId());
+        } catch (OutboundTransferRejectedException ex) {
+            // Timeouts have an unknown outcome and must remain retryable.
+            commands.rejected(wallet, command.getId());
+            throw ex;
+        }
         commands.complete(command.getId(), transferId);
     }
 }

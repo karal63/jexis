@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.transaction.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.TransferAudit;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -25,7 +26,14 @@ class SynchronizeOutboundTransferTest {
     private final GetStripeTransactionUseCase stripe = mock(GetStripeTransactionUseCase.class);
     private final GetWalletByFAIdUseCase wallets = mock(GetWalletByFAIdUseCase.class);
     private final SyncBalanceUseCase balances = mock(SyncBalanceUseCase.class);
-    private final SynchronizeOutboundTransfer service = new SynchronizeOutboundTransfer(em, repo, stripe, wallets, balances);
+    private final TransferAudit audit = mock(TransferAudit.class);
+    private final SynchronizeOutboundTransfer service = new SynchronizeOutboundTransfer(em, repo, stripe, wallets, balances, audit);
+
+    private Wallet wallet() {
+        var account = new com.jexis.jexis_backend.account.domain.entities.Account();
+        account.setConnectAccountId("acct_1");
+        return new Wallet("Operations", "fa_1", account);
+    }
 
     private OutboundTransfer transfer() {
         Query query = mock(Query.class);
@@ -49,7 +57,7 @@ class SynchronizeOutboundTransferTest {
         treasury.setAmount(-2500L);
         treasury.setCurrency("usd");
         when(stripe.execute("acct_1", "tr_1")).thenReturn(treasury);
-        Wallet wallet = mock(Wallet.class);
+        Wallet wallet = wallet();
         when(wallets.execute("fa_1")).thenReturn(wallet);
 
         service.synchronize("acct_1", transfer, status);
@@ -63,6 +71,7 @@ class SynchronizeOutboundTransferTest {
         assertEquals(-2500L, saved.getAmount());
         assertEquals("usd", saved.getCurrency());
         assertSame(wallet, saved.getWallet());
+        verify(audit).statusChanged(saved, null);
         verify(balances).execute("acct_1", "fa_1");
     }
 
@@ -71,6 +80,8 @@ class SynchronizeOutboundTransferTest {
     void terminalUpdateAndLateCreatedEventKeepOneTerminalRecord(TransactionStatus terminal) {
         OutboundTransfer transfer = transfer();
         Transaction existing = new Transaction();
+        existing.setWallet(wallet());
+        existing.setType(TransactionType.OUTBOUND_TRANSFER);
         existing.setStatus(TransactionStatus.PROCESSING);
         when(repo.findByStripeObjectId("obt_1")).thenReturn(Optional.of(existing));
 
@@ -79,7 +90,8 @@ class SynchronizeOutboundTransferTest {
         service.synchronize("acct_1", transfer, TransactionStatus.PROCESSING);
         service.synchronize("acct_1", transfer, terminal);
         assertEquals(terminal, existing.getStatus());
-        verify(repo, times(3)).save(existing);
+        verify(audit).statusChanged(eq(existing), any());
+        verifyNoMoreInteractions(audit);
         verify(balances, times(3)).execute("acct_1", "fa_1");
         verifyNoInteractions(stripe, wallets);
     }
@@ -88,6 +100,8 @@ class SynchronizeOutboundTransferTest {
     void returnOverridesPostedAndIsNotRevertedByAnOlderEvent() {
         OutboundTransfer transfer = transfer();
         Transaction existing = new Transaction();
+        existing.setWallet(wallet());
+        existing.setType(TransactionType.OUTBOUND_TRANSFER);
         existing.setStatus(TransactionStatus.COMPLETED);
         when(repo.findByStripeObjectId("obt_1")).thenReturn(Optional.of(existing));
 
@@ -97,7 +111,8 @@ class SynchronizeOutboundTransferTest {
         service.synchronize("acct_1", transfer, TransactionStatus.RETURNED);
 
         assertEquals(TransactionStatus.RETURNED, existing.getStatus());
-        verify(repo, times(3)).save(existing);
+        verify(audit).statusChanged(eq(existing), any());
+        verifyNoMoreInteractions(audit);
         verify(balances, times(3)).execute("acct_1", "fa_1");
         verifyNoInteractions(stripe, wallets);
     }

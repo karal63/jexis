@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.wallet.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.TransferAudit;
 import com.jexis.jexis_backend.account.application.useCases.LockAccountUseCase;
 import com.jexis.jexis_backend.account.domain.exception.ResourceLimitException;
 import com.jexis.jexis_backend.externalAccount.domain.entities.ExternalAccount;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.*;
 public class OutboundTransferCommands {
     private final OutboundTransferCommandRepository repo;
     private final LockAccountUseCase lockAccount;
+    private final TransferAudit audit;
 
     // Commit the identity BEFORE contacting Stripe, including when its response is lost.
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -55,7 +57,17 @@ public class OutboundTransferCommands {
         command.setFinancialAccountId(wallet.getStripeFinancialAccountId());
         command.setDestinationId(destination.getStripeExternalAccountId());
         command.setCreatedAt(Instant.now());
-        return repo.save(command);
+        repo.save(command);
+        audit.requested(wallet, command);
+        return command;
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void rejected(Wallet wallet, UUID id) {
+        lockAccount.execute(wallet.getAccount().getId());
+        var command = repo.findById(id).orElseThrow();
+        if (!wallet.getId().equals(command.getWalletId())) throw new IllegalStateException("Wrong wallet");
+        if (command.getStripeTransferId() == null) audit.rejected(wallet, command);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

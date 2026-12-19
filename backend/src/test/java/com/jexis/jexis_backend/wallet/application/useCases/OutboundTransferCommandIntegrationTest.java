@@ -1,6 +1,10 @@
 package com.jexis.jexis_backend.wallet.application.useCases;
 
 import static org.junit.jupiter.api.Assertions.*;
+import com.jexis.jexis_backend.auth.application.dto.AuthUser;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.jdbc.core.JdbcTemplate;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
@@ -25,6 +29,14 @@ import com.jexis.jexis_backend.wallet.application.dto.CreateOutboundTransferDto;
     "management.health.rabbit.enabled=false"})
 class OutboundTransferCommandIntegrationTest {
     @Autowired OutboundTransferCommands commands;
+    @Autowired JdbcTemplate jdbc;
+
+    private void authenticate(User user) {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                new AuthUser(user.getId(), "Transfer", user.getEmail(), true, List.of()), null, List.of()));
+    }
+
+    @org.junit.jupiter.api.AfterEach void clear() { SecurityContextHolder.clearContext(); }
     @Autowired OutboundTransferCommandRepository repo;
     @Autowired UserRepository users;
     @Autowired AccountRepository accounts;
@@ -47,7 +59,12 @@ class OutboundTransferCommandIntegrationTest {
         try {
             Callable<UUID> prepare = () -> {
                 start.await();
-                return commands.prepare(wallet, destination, body, key).getId();
+                authenticate(user);
+                try {
+                    return commands.prepare(wallet, destination, body, key).getId();
+                } finally {
+                    clear();
+                }
             };
             var first = executor.submit(prepare);
             var second = executor.submit(prepare);
@@ -58,6 +75,9 @@ class OutboundTransferCommandIntegrationTest {
         } finally {
             executor.shutdownNow();
         }
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM audit_logs WHERE account_id = ? AND action = 'TRANSFER_REQUESTED'",
+                Integer.class, account.getId()));
+        authenticate(user);
         UUID anotherKey = UUID.randomUUID();
         assertThrows(IllegalStateException.class, () -> new TransactionTemplate(transactions).execute(status -> {
             commands.prepare(wallet, destination, body, anotherKey);
@@ -65,6 +85,12 @@ class OutboundTransferCommandIntegrationTest {
         }));
         var stored = repo.findByWalletIdAndRequestKey(wallet.getId(), anotherKey).orElseThrow();
         assertNull(stored.getDescription());
+        commands.rejected(wallet, stored.getId());
+        commands.rejected(wallet, stored.getId());
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM audit_logs WHERE account_id = ? AND action = 'TRANSFER_REJECTED'
+                    AND actor_id IS NULL AND actor_type = 'STRIPE' AND resource_id = ?
+                """, Integer.class, account.getId(), stored.getId()));
         commands.complete(stored.getId(), "obt_1");
         assertEquals("obt_1", repo.findById(stored.getId()).orElseThrow().getStripeTransferId());
     }
