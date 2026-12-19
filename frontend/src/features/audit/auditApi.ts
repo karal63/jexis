@@ -53,14 +53,19 @@ export const auditActions = [
     "TRANSFER_ARRIVAL_CHANGED",
 ] as const;
 
-export interface AuditEntry {
+export interface AuditEntry extends AuditEvent {
     id: string;
+    resourceId: string;
+}
+
+export interface AuditEvent {
+    id: string | null;
     createdAt: string;
     actorId: string | null;
     actorName: string;
     actorType: "USER" | "STRIPE" | "SYSTEM";
     action: (typeof auditActions)[number];
-    resourceId: string;
+    resourceId: string | null;
     resourceName: string;
     resourceType: (typeof auditResources)[number];
     changes: Record<string, { before: string | null; after: string | null }>;
@@ -77,7 +82,7 @@ export interface AuditEntry {
 }
 
 // The picker includes both calendar days. Advance by a local day even across DST.
-function boundary(value: ListQuery[string], nextDay = false) {
+export function boundary(value: ListQuery[string], nextDay = false) {
     if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
     const date = new Date(value + "T00:00:00");
     if (Number.isNaN(date.getTime())) return undefined;

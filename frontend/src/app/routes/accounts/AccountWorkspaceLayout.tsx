@@ -29,6 +29,7 @@ import {
     useAccountQuery,
 } from "@/features/accounts";
 import { setLastVisitedAccount } from "@/features/accounts/model/lastVisitedAccount";
+import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { useLogoutMutation } from "@/features/auth";
 import { myCardsDirectory } from "@/features/cards/cardLabels";
 import { roleLabel } from "@/features/members/memberRoles";
@@ -202,7 +203,8 @@ export default function AccountWorkspaceLayout() {
                                         : "accounts.home",
             )}
             navbarActions={
-                <div className="relative">
+                <div className="relative flex items-center gap-2">
+                    <NotificationBell key={accountRole} accountId={accountId} />
                     <Dialog.Root
                         modal={false}
                         onOpenChange={(open) => {
