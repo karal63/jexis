@@ -694,6 +694,83 @@ describe("account cards", () => {
         expect(remove).toHaveBeenCalledWith("POST");
     });
 
+    it("cycles through a member’s cards on the overview and confirms before revealing", async () => {
+        const user = userEvent.setup();
+        const { fetch } = mount(
+            "/app" + account,
+            (_request, url) => {
+                if (url.pathname === myCards)
+                    return page([
+                        card,
+                        {
+                            ...replacement,
+                            treasuryAccount: { id: "travel", name: "Travel" },
+                            status: "inactive",
+                            spendingLimits: [{ interval: "monthly", amount: 12500 }],
+                        },
+                    ]);
+                if (url.pathname === account + "/my-transactions") return page([]);
+            },
+            false,
+        );
+        const carousel = within(await screen.findByRole("region", { name: "My cards" }));
+        expect(await carousel.findByText("1 of 2")).toBeVisible();
+        expect(carousel.getByText("Operations")).toBeVisible();
+        expect(carousel.getByText("No card-level spending limits are set.")).toBeVisible();
+        expect(carousel.getByRole("link", { name: "Show all cards" })).toHaveAttribute(
+            "href",
+            "/app" + myCards,
+        );
+        await user.click(carousel.getByRole("button", { name: "Next card" }));
+        expect(carousel.getByText("2 of 2")).toBeVisible();
+        expect(carousel.getByText("Travel")).toBeVisible();
+        expect(carousel.getByText("Inactive")).toBeVisible();
+        expect(carousel.getByText("Monthly")).toBeVisible();
+        expect(carousel.getByText("$125.00")).toBeVisible();
+        await user.keyboard("{ArrowRight}");
+        expect(carousel.getByText("1 of 2")).toBeVisible();
+        await user.click(carousel.getByRole("button", { name: "Previous card" }));
+        await user.click(carousel.getByRole("button", { name: /View card details.*6789/ }));
+        expect(screen.getByRole("dialog", { name: "View card details" })).toBeVisible();
+        expect(loadStripe).not.toHaveBeenCalled();
+        expect(fetch.mock.calls.map(([r]) => (r as Request).url)).not.toContainEqual(
+            expect.stringMatching(/\/(cards|overview|transactions|display-session)(\/|\?|$)/),
+        );
+    });
+
+    it("keeps keyboard navigation working across pages of personal cards", async () => {
+        const user = userEvent.setup();
+        const cards = Array.from({ length: 21 }, (_, index) => ({
+            ...card,
+            id: String(index),
+            last4: String(1000 + index),
+        }));
+        mount(
+            "/app" + account,
+            (_request, url) => {
+                if (url.pathname === account + "/my-transactions") return page([]);
+                if (url.pathname === myCards) {
+                    const number = Number(url.searchParams.get("page"));
+                    const size = Number(url.searchParams.get("pageSize"));
+                    return json({
+                        items: cards.slice((number - 1) * size, number * size),
+                        page: number,
+                        pageSize: size,
+                        totalItems: cards.length,
+                        totalPages: Math.ceil(cards.length / size),
+                    });
+                }
+            },
+            false,
+        );
+        const previous = await screen.findByRole("button", { name: "Previous card" });
+        await user.click(previous);
+        expect(await screen.findByRole("heading", { name: "Card ending in 1020" })).toBeVisible();
+        expect(previous).toHaveFocus();
+        await user.keyboard("{ArrowLeft}");
+        expect(await screen.findByRole("heading", { name: "Card ending in 1019" })).toBeVisible();
+    });
+
     it("shows members an empty My cards list when they have no assignments", async () => {
         mount(
             "/app" + myCards,

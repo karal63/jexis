@@ -1,8 +1,15 @@
-import { AlertTriangle, ArrowRight, Plus, WalletCards } from "lucide-react";
+import { AlertTriangle, ArrowRight, CreditCard, Plus, WalletCards } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { MemberCardCarousel } from "@/features/cards/MemberCardCarousel";
+import { myCardsDirectory } from "@/features/cards/cardLabels";
+import { useMyCardsQuery } from "@/features/cards/cardsApi";
 import { useRecordFormat } from "@/features/records/recordFormat";
-import { transactionsDirectory, transactionTitle } from "@/features/transactions/transactionLabels";
+import {
+    myTransactionsDirectory,
+    transactionsDirectory,
+    transactionTitle,
+} from "@/features/transactions/transactionLabels";
 import { useAccountTransactionsQuery } from "@/features/transactions/transactionsApi";
 import { WalletActionDialog } from "@/features/wallets/WalletActionDialog";
 import { getApiError } from "@/shared/api/apiError";
@@ -20,6 +27,13 @@ const panel = "min-w-0 rounded-lg border bg-card p-5 sm:p-6";
 const heading = "font-display text-lg font-semibold tracking-tight";
 const textLink =
     "inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-brand-leaf underline-offset-4 hover:underline";
+
+// The workspace can remount the overview as soon as onboarding resolves.
+const memberQueryOptions = {
+    refetchOnMountOrArgChange: 5,
+    refetchOnFocus: true,
+    refetchOnReconnect: true,
+};
 
 function DashboardError({ error, retry }: { error: unknown; retry: () => void }) {
     const { t } = useI18n();
@@ -74,12 +88,24 @@ function TransferIssues({ issues, directory }: { issues: TransferIssue[]; direct
     );
 }
 
-function RecentTransactions({ accountId }: { accountId: string }) {
+function RecentTransactions({
+    accountId,
+    personal = false,
+}: {
+    accountId: string;
+    personal?: boolean;
+}) {
     const { t, amount, date, value } = useRecordFormat();
-    const directory = transactionsDirectory(accountId);
+    const directory = personal
+        ? myTransactionsDirectory(accountId)
+        : transactionsDirectory(accountId);
     const { currentData, error, refetch } = useAccountTransactionsQuery(
-        { accountId, params: { page: 1, pageSize: 5, sortBy: "createdAt", sortDirection: "desc" } },
-        { refetchOnMountOrArgChange: true },
+        {
+            accountId,
+            personal,
+            params: { page: 1, pageSize: 5, sortBy: "createdAt", sortDirection: "desc" },
+        },
+        personal ? memberQueryOptions : { refetchOnMountOrArgChange: true },
     );
 
     return (
@@ -114,6 +140,7 @@ function RecentTransactions({ accountId }: { accountId: string }) {
                                         </span>
                                         <span className="block text-xs wrap-anywhere text-muted-foreground">
                                             {row.wallet.name}
+                                            {personal && row.card && ` · •••• ${row.card.last4}`}
                                         </span>
                                         <time
                                             dateTime={row.createdAt}
@@ -145,6 +172,67 @@ function RecentTransactions({ accountId }: { accountId: string }) {
                 )}
             </div>
         </section>
+    );
+}
+
+const cardsPerPage = 20;
+
+export function MemberDashboard({ accountId, userId }: { accountId: string; userId?: string }) {
+    const { t } = useI18n();
+    const [index, setIndex] = useState(0);
+    const page = Math.floor(index / cardsPerPage) + 1;
+    const { currentData, data, error, refetch, isFetching } = useMyCardsQuery(
+        {
+            accountId,
+            params: { page, pageSize: cardsPerPage, sortBy: "createdAt", sortDirection: "desc" },
+        },
+        memberQueryOptions,
+    );
+    // Keep the controls mounted during page changes, but only display a card from the requested page.
+    const total = data?.totalItems ?? 0;
+    const card = currentData?.items[index % cardsPerPage];
+    if (currentData && !isFetching && index > 0 && !card) setIndex(0);
+
+    return (
+        <div className="mt-6 space-y-4">
+            <section aria-labelledby="overview-cards" className={`${panel} @container`}>
+                <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                    <h2 id="overview-cards" className={heading}>
+                        {t("accounts.navMyCards")}
+                    </h2>
+                    <Link to={myCardsDirectory(accountId)} className={textLink}>
+                        {t("cards.showAll")}
+                        <ArrowRight size={16} aria-hidden="true" />
+                    </Link>
+                </header>
+                {error ? (
+                    <DashboardError error={error} retry={() => void refetch()} />
+                ) : !data ? (
+                    <p role="status" className="text-sm text-muted-foreground">
+                        {t("overview.loadingCards")}
+                    </p>
+                ) : total > 0 ? (
+                    <MemberCardCarousel
+                        card={card}
+                        canReveal={!!userId && card?.user.id === userId}
+                        index={index}
+                        total={total}
+                        onSelect={setIndex}
+                    />
+                ) : (
+                    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-5 py-10 text-center">
+                        <CreditCard
+                            size={32}
+                            strokeWidth={1.5}
+                            className="text-brand-leaf"
+                            aria-hidden="true"
+                        />
+                        <p className="text-sm text-muted-foreground">{t("cards.myCardsEmpty")}</p>
+                    </div>
+                )}
+            </section>
+            <RecentTransactions accountId={accountId} personal />
+        </div>
     );
 }
 

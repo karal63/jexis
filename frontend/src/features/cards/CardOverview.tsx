@@ -7,7 +7,7 @@ import { CardRelationLink } from "./CardRelationLink";
 import { cardTypeLabel } from "./cardLabels";
 import type { Card } from "./cardsApi";
 
-function CardFace({ card }: { card: Card }) {
+export function CardFace({ card }: { card: Card }) {
     const { t } = useI18n();
 
     return (

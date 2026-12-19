@@ -334,6 +334,35 @@ describe("account overview dashboard", () => {
         expect(await screen.findByText("1 wallet")).toBeInTheDocument();
     });
 
+    it("shows personal activity even when the member has no current cards", async () => {
+        let failed = true;
+        const requests = mockAccountApis((url) => {
+            if (url.pathname.endsWith("/my-cards")) return failed ? json({}, 500) : json(page([]));
+            if (url.pathname.endsWith("/my-transactions"))
+                return json(
+                    page([{ ...purchase, card: { id: "old", last4: "8790", deleted: true } }]),
+                );
+        }, []);
+        mount("/app/accounts/account-2");
+        const latest = within(await screen.findByRole("region", { name: "Recent transactions" }));
+        expect(await latest.findByRole("link", { name: /Coffee House.*8790/ })).toHaveAttribute(
+            "href",
+            "/app/accounts/account-2/my-transactions/purchase",
+        );
+        expect(latest.getByRole("link", { name: "View all transactions" })).toHaveAttribute(
+            "href",
+            "/app/accounts/account-2/my-transactions",
+        );
+        const cards = within(screen.getByRole("region", { name: "My cards" }));
+        failed = false;
+        await userEvent.click(await cards.findByRole("button", { name: "Try again" }));
+        expect(await cards.findByText(/You don’t have any cards assigned/)).toBeVisible();
+        expect(cards.queryByRole("button")).toBeNull();
+        expect(
+            requests.mock.calls.filter(([r]) => (r as Request).url.includes("/my-transactions")),
+        ).toHaveLength(1);
+    });
+
     it.each([
         { permissions: [], onboarding: { status: "COMPLETED", externalAccountRequired: false } },
         {
