@@ -16,6 +16,7 @@ import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +26,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class RecordAuditLogUseCase {
     private final AuditLogRepository logs;
     private final MemberRepository members;
+    private final ApplicationEventPublisher events;
+
+    private void save(AuditLog event) {
+        events.publishEvent(logs.save(event));
+    }
 
     public void accountCreated(UUID id) {
         user(id, AuditAction.ACCOUNT_CREATED, ResourceType.ACCOUNT, id, id.toString(),
@@ -83,7 +89,7 @@ public class RecordAuditLogUseCase {
 
     void stripe(UUID accountId, AuditAction action, ResourceType type, UUID id, String name,
             Map<String, Change> changes, Map<String, String> metadata) {
-        logs.save(new AuditLog(accountId, null, "Stripe", AuditLog.ActorType.STRIPE, action,
+        save(new AuditLog(accountId, null, "Stripe", AuditLog.ActorType.STRIPE, action,
                 type, id, name, changes, metadata));
     }
 
@@ -95,7 +101,7 @@ public class RecordAuditLogUseCase {
         }
         String actorName = members.findByAccountIdAndUserId(accountId, actor.id())
                 .map(Member::getEffectiveDisplayName).orElse(actor.name());
-        logs.save(new AuditLog(accountId, actor.id(), actorName, AuditLog.ActorType.USER, action,
+        save(new AuditLog(accountId, actor.id(), actorName, AuditLog.ActorType.USER, action,
                 type, id, name, changes, metadata));
     }
 }

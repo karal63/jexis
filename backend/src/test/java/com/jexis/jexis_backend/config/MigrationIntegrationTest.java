@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.*;
 /** Every test owns a random schema; no existing tables or schemas are modified. */
 @Tag("postgres")
 class MigrationIntegrationTest {
-    private static final int LATEST = 23;
+    private static final int LATEST = 24;
     private DriverManagerDataSource dataSource;
     private JdbcTemplate jdbc;
     private String schema;
@@ -79,9 +79,20 @@ class MigrationIntegrationTest {
                 FROM accounts WHERE owner_id = ?
                 """, UUID.randomUUID(), UUID.randomUUID(), owner);
         for (String sql : new String[]{"UPDATE audit_logs SET actor_name = 'Other'", "DELETE FROM audit_logs",
-                "TRUNCATE audit_logs"}) {
+                "TRUNCATE audit_logs, notifications"}) {
             assertThatThrownBy(() -> jdbc.execute(sql)).hasMessageContaining("append-only");
         }
+        var memberId = UUID.randomUUID();
+        jdbc.update("INSERT INTO members (id, account_id, user_id, role) SELECT ?, id, owner_id, 'OWNER' FROM accounts", memberId);
+        var insert = """
+                INSERT INTO notifications (id, account_id, recipient_id, audit_log_id, audience, created_at)
+                SELECT ?, account_id, ?, id, 'MANAGEMENT', now() FROM audit_logs
+                """;
+        jdbc.update(insert, UUID.randomUUID(), memberId);
+        assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID(), memberId))
+                .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+        jdbc.update("DELETE FROM members WHERE id = ?", memberId);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM notifications", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT actor_name FROM audit_logs", String.class)).isEqualTo("Owner");
     }
 
