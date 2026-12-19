@@ -38,7 +38,6 @@ import {
     transactionsDirectory,
 } from "@/features/transactions/transactionLabels";
 import { getApiError } from "@/shared/api/apiError";
-import { sessionEnded } from "@/shared/api/sessionEvents";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { AccountSwitcher } from "@/shared/ui/account-switcher";
 import { Button } from "@/shared/ui/button";
@@ -141,7 +140,6 @@ export default function AccountWorkspaceLayout() {
         setLogoutError(null);
         try {
             await logout().unwrap();
-            dispatch(sessionEnded());
         } catch (error) {
             setLogoutError(error);
         }

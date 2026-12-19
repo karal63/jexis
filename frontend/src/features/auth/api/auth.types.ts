@@ -19,3 +19,13 @@ export interface SignupRequest extends LoginRequest {
     lastName: string;
     phoneNumber: string | null;
 }
+
+export interface ActiveSession {
+    id: string;
+    browser: string | null;
+    operatingSystem: string | null;
+    deviceType: "DESKTOP" | "MOBILE" | "TABLET" | "UNKNOWN" | null;
+    createdAt: string;
+    lastActiveAt: string | null;
+    current: boolean;
+}

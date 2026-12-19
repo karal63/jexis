@@ -2,6 +2,7 @@ import { sessionReceived } from "@/features/auth/model/sessionSlice";
 import { authApi } from "@/features/auth/api/authApi";
 import {
     combineReducers,
+    isAnyOf,
     configureStore,
     createListenerMiddleware,
     type UnknownAction,
@@ -10,7 +11,7 @@ import { setupListeners } from "@reduxjs/toolkit/query";
 import themeReducer from "@/features/theme";
 import sessionReducer from "@/features/auth/model/sessionSlice";
 import { baseApi } from "@/shared/api/baseApi";
-import { sessionEnded } from "@/shared/api/sessionEvents";
+import { SESSION_CHANNEL, sessionEnded } from "@/shared/api/sessionEvents";
 
 const reducer = combineReducers({
     theme: themeReducer,
@@ -24,6 +25,20 @@ export function createAppStore() {
         actionCreator: sessionReceived,
         effect: (action, api) => {
             api.dispatch(authApi.util.upsertQueryData("currentUser", undefined, action.payload));
+        },
+    });
+    listener.startListening({
+        matcher: isAnyOf(
+            authApi.endpoints.logout.matchFulfilled,
+            authApi.endpoints.logoutEverywhere.matchFulfilled,
+        ),
+        effect: (_action, api) => {
+            api.dispatch(sessionEnded());
+            if (typeof BroadcastChannel !== "undefined") {
+                const channel = new BroadcastChannel(SESSION_CHANNEL);
+                channel.postMessage("signed-out");
+                channel.close();
+            }
         },
     });
     return configureStore({

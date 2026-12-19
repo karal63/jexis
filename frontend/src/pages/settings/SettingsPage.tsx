@@ -12,9 +12,8 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useLogoutMutation } from "@/features/auth";
 import { ActivationNotice } from "@/features/auth/ui/ActivationNotice";
-import { useAppDispatch, useAppSelector } from "@/app/hooks";
+import { useAppSelector } from "@/app/hooks";
 import { getApiError } from "@/shared/api/apiError";
-import { sessionEnded } from "@/shared/api/sessionEvents";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { cn } from "@/shared/lib/utils";
 import { PersonalInfoForm } from "@/features/profile";
@@ -32,7 +31,6 @@ const tabOrder = SETTINGS_TABS.map((tab) => tab.id);
 
 export default function SettingsPage() {
     const { t } = useI18n();
-    const dispatch = useAppDispatch();
     const location = useLocation();
     const previousPage = (location.state as { from?: unknown } | null)?.from;
     const backTo =
@@ -67,7 +65,6 @@ export default function SettingsPage() {
         setLogoutError(null);
         try {
             await logout().unwrap();
-            dispatch(sessionEnded());
         } catch (error) {
             setLogoutError(error);
         }
