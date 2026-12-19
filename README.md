@@ -53,6 +53,7 @@ API reference at `http://localhost:3000/api/swagger-ui/index.html`.
   [transaction currency](docs/transaction-currency.md) — amount and currency
   contracts for clients.
 - [Card disputes](docs/card-disputes.md) — cardholder reporting, staff filing, and webhook setup.
+- [Subscription invoices](docs/invoices.md) — account history, API changes and Stripe webhook setup.
 - [Wallet funding](docs/wallet-funding.md) — bank deposit instructions, incoming credits,
   funding history and webhook setup.
 - [Outbound transfer retries](docs/outbound-transfer-retries.md) — safe use of

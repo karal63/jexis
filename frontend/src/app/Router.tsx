@@ -104,6 +104,10 @@ export default function Router() {
                                         path="subscription"
                                         element={<SubscriptionPlansPage />}
                                     />
+                                    <Route
+                                        path="subscription/invoices"
+                                        element={<SubscriptionPlansPage invoices />}
+                                    />
                                 </Route>
                                 <Route
                                     element={

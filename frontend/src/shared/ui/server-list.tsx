@@ -7,7 +7,7 @@ import {
     Search,
     SlidersHorizontal,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { cn } from "@/shared/lib/utils";
 import {
     pageSizes,
@@ -26,6 +26,7 @@ interface ServerListProps<Row> extends ListOptions<Row> {
     label: string;
     empty: string;
     searchPlaceholder?: string;
+    toolbar?: ReactNode;
     /** Column IDs in reading order for a two-column layout on narrow screens. */
     stackedOrder?: string[];
     state: ReturnType<typeof useServerList<Row>>;
@@ -198,6 +199,7 @@ function ListToolbar<Row>({
 export function ServerList<Row extends { id: string }>({
     label,
     empty,
+    toolbar,
     searchPlaceholder,
     stackedOrder,
     columns,
@@ -217,15 +219,17 @@ export function ServerList<Row extends { id: string }>({
 
     return (
         <div className={cn("space-y-4", stackedOrder && "@container/list")}>
-            <ListToolbar
-                label={label}
-                searchPlaceholder={searchPlaceholder}
-                columns={columns}
-                filters={filters}
-                state={state}
-                compact={!!stackedOrder}
-                filterCount={filterCount}
-            />
+            {toolbar ?? (
+                <ListToolbar
+                    label={label}
+                    searchPlaceholder={searchPlaceholder}
+                    columns={columns}
+                    filters={filters}
+                    state={state}
+                    compact={!!stackedOrder}
+                    filterCount={filterCount}
+                />
+            )}
             <div className="overflow-hidden rounded-xl border border-border bg-card">
                 <div className="overflow-x-auto">
                     <table
