@@ -6,6 +6,7 @@ import com.jexis.jexis_backend.auth.application.dto.SessionResponse;
 import com.jexis.jexis_backend.auth.domain.entities.AuthSession;
 import com.jexis.jexis_backend.auth.domain.exception.InvalidRtException;
 import com.jexis.jexis_backend.auth.infrastructure.AuthSessionRepository;
+import com.jexis.jexis_backend.auth.infrastructure.TwoFactorChallengeRepository;
 import com.jexis.jexis_backend.auth.infrastructure.security.JwtUtil;
 import com.jexis.jexis_backend.common.hashUtils.HashUtils;
 import com.jexis.jexis_backend.user.domain.entities.User;
@@ -27,6 +28,7 @@ public class AuthSessionService {
     private final AuthSessionRepository repository;
     private final UserRepository users;
     private final JwtUtil jwt;
+    private final TwoFactorChallengeRepository challenges;
 
     public record Rotation(User user, TokenPair tokens) {}
 
@@ -37,12 +39,18 @@ public class AuthSessionService {
 
     @Transactional
     public TokenPair create(UUID userId, String userAgent) {
+        return create(userId, userAgent, false);
+    }
+
+    @Transactional
+    public TokenPair create(UUID userId, String userAgent, boolean recovered) {
         SessionDevice device = SessionDevice.from(userAgent);
         User user = users.findForSessionUpdate(userId).orElseThrow(InvalidRtException::new);
         UUID sessionId = UUID.randomUUID();
         TokenPair tokens = tokens(user, sessionId);
         AuthSession session = new AuthSession(sessionId, user, HashUtils.sha256(tokens.getRefreshToken()),
                 jwt.extractClaimsRt(tokens.getRefreshToken()).getExpiration().toInstant());
+        if (recovered) session.setRecoveryUntil(Instant.now().plusSeconds(600));
         session.setBrowser(device.browser());
         session.setOperatingSystem(device.os());
         session.setDeviceType(device.type());
@@ -129,6 +137,7 @@ public class AuthSessionService {
     public void revokeAll(UUID userId) {
         // Use the same lock as login/refresh so no session escapes a concurrent revocation.
         users.findForSessionUpdate(userId).orElseThrow(InvalidRtException::new);
+        challenges.deleteByUserId(userId);
         repository.revokeAll(userId, Instant.now());
     }
 

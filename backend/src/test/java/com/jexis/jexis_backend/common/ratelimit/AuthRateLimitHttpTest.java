@@ -48,6 +48,8 @@ class AuthRateLimitHttpTest {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
+        "POST,/auth/2fa/verify,mfa-ip", "POST,/me/2fa/setup,mfa-ip", "POST,/me/2fa/confirm,mfa-ip",
+        "POST,/me/2fa/step-up,mfa-ip", "POST,/me/2fa/recovery-codes,mfa-ip", "POST,/me/2fa/disable,mfa-ip",
         "POST,/auth/signup,signup-ip", "POST,/auth/refresh,refresh-ip",
         "POST,/users/reset-password/confirm,confirm-ip", "GET,/user/activate,activate-ip"
     })

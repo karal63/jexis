@@ -26,6 +26,12 @@ public class RateLimitProperties {
             "refresh-ip", new Limit(60, Duration.ofMinutes(1)),
             "refresh-user", new Limit(30, Duration.ofMinutes(1))));
 
+    public RateLimitProperties() {
+        policies.put("mfa-user", new Limit(10, Duration.ofMinutes(5)));
+        policies.put("mfa-challenge", new Limit(30, Duration.ofMinutes(5)));
+        policies.put("mfa-ip", new Limit(40, Duration.ofMinutes(5)));
+    }
+
     public record Limit(long capacity, Duration period) {
         public Limit {
             if (capacity <= 0 || period == null || period.isZero() || period.isNegative()) {

@@ -20,6 +20,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         String policy = null;
         if ("POST".equals(request.getMethod())) {
             policy = switch (path) {
+                case "/auth/2fa/verify", "/me/2fa/setup", "/me/2fa/confirm", "/me/2fa/disable",
+                     "/me/2fa/recovery-codes", "/me/2fa/step-up" -> "mfa-ip";
                 case "/auth/login" -> "login-ip";
                 case "/auth/signup" -> "signup-ip";
                 case "/auth/forgot-password", "/users/change-password" -> "reset-ip";

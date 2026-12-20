@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.account.presentation;
 
+import com.jexis.jexis_backend.auth.infrastructure.security.RequireStepUp;
+import com.jexis.jexis_backend.auth.application.security.StepUpService.Purpose;
 import com.jexis.jexis_backend.account.application.useCases.CreateBankAccountSessionUseCase;
 import com.jexis.jexis_backend.account.application.useCases.GetLinkedBankAccountsUseCase;
 import com.jexis.jexis_backend.account.application.useCases.LinkPayoutBankUseCase;
@@ -36,6 +38,7 @@ public class PayoutBankController {
                 .body(getLinkedBankAccountsUseCase.execute(accountId));
     }
 
+    @RequireStepUp(Purpose.MANAGE_BANK)
     @PostMapping("/accounts/{accountId}/bank-account-session")
     @PreAuthorize("@accountAuthorization.isOwner(authentication.principal.id(), #accountId)")
     public ResponseEntity<BankAccountSession> createBankAccountSession(
@@ -53,6 +56,7 @@ public class PayoutBankController {
                 .body(linkPayoutBankUseCase.start(accountId));
     }
 
+    @RequireStepUp(Purpose.CHANGE_PAYOUT_BANK)
     @PostMapping("/accounts/{accountId}/payout-bank-setup/{setupIntentId}/complete")
     @PreAuthorize("@accountAuthorization.isOwner(authentication.principal.id(), #accountId)")
     public void completePayoutBankSetup(@PathVariable UUID accountId, @PathVariable String setupIntentId)

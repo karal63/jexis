@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.account.presentation;
 
+import com.jexis.jexis_backend.auth.infrastructure.security.RequireStepUp;
+import com.jexis.jexis_backend.auth.application.security.StepUpService.Purpose;
 import java.util.List;
 import java.util.UUID;
 
@@ -145,6 +147,7 @@ public class AccountController {
      * @param accountId the ID of the account to delete
      * @return message confirming deletion of the account with the specified ID
      */
+    @RequireStepUp(Purpose.DELETE_ACCOUNT)
     @PostMapping("/accounts/{accountId}/delete")
     @PreAuthorize("@accountAuthorization.canDelete(authentication.principal.id(), #accountId)")
     public String delete(@PathVariable UUID accountId) {
@@ -160,6 +163,7 @@ public class AccountController {
         return accountOnboardingUseCase.getStatus(accountId, canOnboard, canDelete);
     }
 
+    @RequireStepUp(Purpose.MANAGE_BANK)
     @PostMapping("/accounts/{accountId}/onboarding")
     @PreAuthorize("@accountAuthorization.canEdit(authentication.principal.id(), #accountId)")
     public AccountOnboardingDto createOnboardingLink(
@@ -167,6 +171,7 @@ public class AccountController {
         return accountOnboardingUseCase.createLink(accountId, accountAuthorization.canDelete(user.id(), accountId));
     }
 
+    @RequireStepUp(Purpose.MANAGE_BANK)
     @GetMapping("/accounts/{accountId}/get-update-link")
     @PreAuthorize("@accountAuthorization.isOwner(authentication.principal.id(), #accountId)")
     public GetUpdateLinkDto getUpdateLink(@PathVariable UUID accountId) {

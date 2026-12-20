@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.user.presentation;
 
+import com.jexis.jexis_backend.auth.infrastructure.security.RequireStepUp;
+import com.jexis.jexis_backend.auth.application.security.StepUpService.Purpose;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
@@ -120,6 +122,7 @@ public class UserController {
      * @param id the unique identifier of the user to delete
      * @return a confirmation message after successful deletion
      */
+    @RequireStepUp(Purpose.DELETE_ACCOUNT)
     @PostMapping("/users/{id}/delete")
     @PreAuthorize("@userAuthorization.canDelete(authentication.principal.id(), #id)")
     public String deleteUser(@PathVariable UUID id) {
@@ -150,12 +153,14 @@ public class UserController {
      * @param id          the unique identifier of the user whose password will be updated
      * @return the updated user entity
      */
+    @RequireStepUp(Purpose.CHANGE_PASSWORD)
     @PatchMapping("/admin/users/{id}/password")
     @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
     public UserAdminResponseDto changePassword(@Valid @RequestBody ChangePasswordDto passwordDto, @PathVariable UUID id) {
         return dtoHelper.toUserAdminDto(changePasswordUseCase.execute(id, passwordDto.getPassword()));
     }
 
+    @RequireStepUp(Purpose.CHANGE_PASSWORD)
     @PostMapping("/users/change-password")
     public ResponseEntity<String> requestPasswordReset(@AuthenticationPrincipal AuthUser user) {
         requestPasswordChangeUseCase.execute(new RequestPasswordChangeDto(user.email()));

@@ -10,6 +10,16 @@ public final class EmailMessages {
         return "pl".equals(LocaleContextHolder.getLocale().getLanguage());
     }
 
+    public static String recoverySubject() {
+        return polish() ? "Użyto kodu odzyskiwania Jexis" : "Jexis recovery code used";
+    }
+
+    public static String recoveryBody() {
+        return polish()
+                ? "Do logowania w Jexis użyto kodu odzyskiwania. Jeśli to nie Ty, zmień hasło i wygeneruj nowe kody odzyskiwania."
+                : "A recovery code was used to sign in to Jexis. If this wasn't you, change your password and generate new recovery codes.";
+    }
+
     public static String activationSubject() {
         return polish() ? "Aktywuj swoje konto" : "Activate your account";
     }

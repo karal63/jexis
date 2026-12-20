@@ -47,6 +47,7 @@ public class AuthController {
     private final RateLimitService rateLimits;
     public final SignupUseCase signupUseCase;
     public final LoginUseCase loginUseCase;
+    private final VerifyTwoFactorLoginUseCase verifyLogin;
     public final RefreshTokensUseCase refreshTokensUseCase;
 
     /**
@@ -118,7 +119,32 @@ public class AuthController {
     public ResponseEntity<?> login(@Valid @RequestBody LoginDto body, HttpServletRequest request) {
         rateLimits.check("login-identity", request.getRemoteAddr() + "|"
                 + RateLimitService.normalizeEmail(body.email()));
-        LoginResult result = loginUseCase.execute(body, request.getHeader(HttpHeaders.USER_AGENT));
+        var outcome = loginUseCase.execute(body, request.getHeader(HttpHeaders.USER_AGENT));
+        if (outcome.challenge() != null) {
+            return ResponseEntity.accepted().cacheControl(org.springframework.http.CacheControl.noStore())
+                    .header(HttpHeaders.SET_COOKIE, challengeCookie(outcome.challenge(), 300))
+                    .body(java.util.Map.of("status", "MFA_REQUIRED", "expiresIn", 300,
+                            "methods", java.util.List.of("TOTP", "RECOVERY_CODE")));
+        }
+        return signedIn(outcome.login(), false);
+    }
+
+    public record Verification(String method, String code) {}
+
+    @PostMapping("/2fa/verify")
+    public ResponseEntity<?> verify(@CookieValue(name = "mfa_challenge", required = false) String challenge,
+            @RequestBody Verification body, @RequestHeader("X-Jexis-Action") String action, HttpServletRequest request) {
+        if (!"two-factor".equals(action)) return ResponseEntity.status(403).build();
+        var result = verifyLogin.execute(challenge, body.method(), body.code(), request.getHeader(HttpHeaders.USER_AGENT));
+        return signedIn(result, true);
+    }
+
+    private String challengeCookie(String value, int seconds) {
+        return ResponseCookie.from("mfa_challenge", value).httpOnly(true).secure(true).sameSite("Strict")
+                .path("/api/auth/2fa/verify").maxAge(seconds).build().toString();
+    }
+
+    private ResponseEntity<?> signedIn(LoginResult result, boolean clearChallenge) {
         TokenPair tokens = result.tokens();
 
         ResponseCookie accessCookie = ResponseCookie.from("access_token", tokens.getAccessToken())
@@ -137,7 +163,9 @@ public class AuthController {
                 .sameSite("Strict")
                 .build();
 
-        return ResponseEntity.ok()
+        var response = ResponseEntity.ok();
+        if (clearChallenge) response.header(HttpHeaders.SET_COOKIE, challengeCookie("", 0));
+        return response
                 .header(HttpHeaders.SET_COOKIE, accessCookie.toString())
                 .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
                 .body(result.user());
@@ -157,28 +185,7 @@ public class AuthController {
     @PostMapping("/refresh")
     public ResponseEntity<?> refresh(@CookieValue(name = "refresh_token", required = false) String refreshToken) {
         LoginResult result = refreshTokensUseCase.execute(refreshToken);
-        TokenPair tokens = result.tokens();
-
-        ResponseCookie accessCookie = ResponseCookie.from("access_token", tokens.getAccessToken())
-                .httpOnly(true)
-                .secure(true)
-                .path("/")
-                .maxAge(Duration.ofMinutes(15))
-                .sameSite("Strict")
-                .build();
-
-        ResponseCookie refreshCookie = ResponseCookie.from("refresh_token", tokens.getRefreshToken())
-                .httpOnly(true)
-                .secure(true)
-                .path("/")
-                .maxAge(Duration.ofDays(30))
-                .sameSite("Strict")
-                .build();
-
-        return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, accessCookie.toString())
-                .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
-                .body(result.user());
+        return signedIn(result, false);
     }
 
     static ResponseEntity.HeadersBuilder<?> clearSessionCookies(ResponseEntity.HeadersBuilder<?> response) {

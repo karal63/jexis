@@ -620,4 +620,178 @@ class AuthSessionIntegrationTest {
         assertThat(resetTokens.findById(expired.getId()).orElseThrow().getUsedAt()).isNull();
     }
 
+
+    @Autowired tools.jackson.databind.ObjectMapper json;
+    @Autowired com.jexis.jexis_backend.auth.infrastructure.UserTwoFactorRepository factors;
+
+    private HttpResponse<String> mfa(String cookie, String endpoint, Map<String, String> body) throws Exception {
+        return request("POST", endpoint, cookie, json.writeValueAsString(body), Map.of("X-Jexis-Action", "two-factor"));
+    }
+
+    private String otp(String secret, int offset) throws Exception {
+        var key = new javax.crypto.spec.SecretKeySpec(org.bouncycastle.util.encoders.Base32.decode(secret), "HmacSHA1");
+        return new com.eatthepath.otp.TimeBasedOneTimePasswordGenerator()
+                .generateOneTimePasswordString(key, Instant.now().plusSeconds(offset * 30L), Locale.ROOT);
+    }
+
+    private static final String PASSWORD = "password-123";
+    private record Enrollment(User user, String cookie, String secret, String backup) {}
+
+    private Enrollment enroll() throws Exception {
+        var user = user();
+        user.setPassword(Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode(PASSWORD));
+        users.saveAndFlush(user);
+        String other = cookie(sessions.create(user.getId()));
+        String current = cookie(sessions.create(user.getId()));
+        var response = mfa(current, "/me/2fa/setup", Map.of("password", PASSWORD));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        var setup = json.readTree(response.body());
+        String secret = setup.get("secret").asString();
+        String id = setup.get("challengeId").asString();
+        assertThat(factors.existsById(user.getId())).isFalse();
+        assertThat(mfa(other, "/me/2fa/confirm", Map.of("challengeId", id, "code", otp(secret, 0))).statusCode())
+                .isEqualTo(400);
+        var confirm = mfa(current, "/me/2fa/confirm", Map.of("challengeId", id, "code", otp(secret, 0)));
+        assertThat(confirm.statusCode()).as(confirm.body()).isEqualTo(200);
+        var codes = json.readTree(confirm.body()).get("codes");
+        assertThat(codes.size()).isEqualTo(10);
+        assertThat(request("GET", "/auth/me", other, null).statusCode()).isEqualTo(401);
+        assertThat(request("GET", "/me/2fa", current, null).body()).contains("\"enabled\":true", "\"remaining\":10")
+                .doesNotContain(secret, codes.get(0).asString());
+        return new Enrollment(user, current, secret, codes.get(0).asString());
+    }
+
+    private String beginLogin(User user) throws Exception {
+        var login = request("POST", "/auth/login", null,
+                json.writeValueAsString(Map.of("email", user.getEmail(), "password", PASSWORD)));
+        assertThat(login.statusCode()).isEqualTo(202);
+        assertThat(login.body()).contains("MFA_REQUIRED").doesNotContain(user.getEmail());
+        var cookies = login.headers().allValues("Set-Cookie");
+        assertThat(cookies).hasSize(1);
+        assertThat(cookies.get(0)).startsWith("mfa_challenge=").contains("HttpOnly", "Secure", "SameSite=Strict");
+        return cookies.get(0).split(";")[0];
+    }
+
+    @Test void twoFactorLoginIsSingleUseAndPasswordResetInvalidatesPendingChallenges() throws Exception {
+        var e = enroll();
+        var pending = beginLogin(e.user());
+        assertThat(request("GET", "/auth/me", pending, null).statusCode()).isEqualTo(401);
+        var proof = Map.of("method", "TOTP", "code", otp(e.secret(), 1));
+        var verified = mfa(pending, "/auth/2fa/verify", proof);
+        assertThat(verified.statusCode()).as(verified.body()).isEqualTo(200);
+        assertThat(verified.headers().allValues("Set-Cookie").toString()).contains("access_token=", "refresh_token=");
+        assertThat(mfa(pending, "/auth/2fa/verify", proof).body()).contains("MFA_EXPIRED");
+        pending = beginLogin(e.user());
+        assertThat(mfa(pending, "/auth/2fa/verify", proof).body()).contains("MFA_REUSED");
+        changePassword.execute(e.user().getId(), "new-password");
+        assertThat(mfa(pending, "/auth/2fa/verify", Map.of("method", "RECOVERY_CODE", "code", e.backup())).body())
+                .contains("MFA_EXPIRED");
+        assertThat(factors.existsById(e.user().getId())).isTrue();
+    }
+
+    @Test void recoveryCodeHasOneWinnerAndCanReplaceLostDevice() throws Exception {
+        var e = enroll();
+        var first = beginLogin(e.user());
+        var second = beginLogin(e.user());
+        var proof = Map.of("method", "RECOVERY_CODE", "code", e.backup());
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var a = pool.submit(() -> mfa(first, "/auth/2fa/verify", proof));
+            var b = pool.submit(() -> mfa(second, "/auth/2fa/verify", proof));
+            assertThat(List.of(a.get().statusCode(), b.get().statusCode())).containsExactlyInAnyOrder(200, 400);
+            var success = a.get().statusCode() == 200 ? a.get() : b.get();
+            String recovered = success.headers().allValues("Set-Cookie").stream()
+                    .filter(c -> c.startsWith("access_token=")).findFirst().orElseThrow().split(";")[0];
+            assertThat(request("GET", "/me/2fa", recovered, null).body()).contains("\"remaining\":9", "\"recovered\":true");
+            verify(emailProducer).sendEmailTask(argThat(task -> e.user().getEmail().equals(task.getTo())
+                    && task.getSubject().contains("recovery code") && !task.getBody().contains(e.backup())));
+            var setup = json.readTree(mfa(recovered, "/me/2fa/setup", Map.of("password", PASSWORD)).body());
+            assertThat(mfa(recovered, "/me/2fa/confirm", Map.of("challengeId", setup.get("challengeId").asString(),
+                    "code", otp(setup.get("secret").asString(), 0))).statusCode()).isEqualTo(200);
+            assertThat(request("GET", "/auth/me", e.cookie(), null).statusCode()).isEqualTo(401);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test void stepUpRequiresPasswordAndFreshOtpAndBindsProofToSessionAndAction() throws Exception {
+        var e = enroll();
+        var prompt = request("POST", "/users/change-password", e.cookie(), null);
+        assertThat(prompt.statusCode()).as(prompt.body()).isEqualTo(403);
+        assertThat(prompt.body()).contains("STEP_UP_REQUIRED", "CHANGE_PASSWORD");
+        String id = json.readTree(prompt.body()).get("challengeId").asString();
+        var code = otp(e.secret(), 1);
+        assertThat(mfa(e.cookie(), "/me/2fa/step-up", Map.of("challengeId", id, "code", code)).body())
+                .contains("MFA_PASSWORD");
+        var grant = mfa(e.cookie(), "/me/2fa/step-up", Map.of("challengeId", id, "code", code, "password", PASSWORD));
+        assertThat(grant.statusCode()).as(grant.body()).isEqualTo(200);
+        var headers = Map.of("X-Jexis-Proof", json.readTree(grant.body()).get("proof").asString());
+        String other = cookie(sessions.create(e.user().getId()));
+        assertThat(request("POST", "/users/change-password", other, null, headers).statusCode()).isEqualTo(400);
+        assertThat(request("POST", "/users/" + e.user().getId() + "/delete", e.cookie(), null, headers).statusCode())
+                .isEqualTo(400);
+        assertThat(request("POST", "/users/change-password", e.cookie(), null, headers).statusCode()).isEqualTo(200);
+        assertThat(request("POST", "/users/change-password", e.cookie(), null, headers).statusCode()).isEqualTo(400);
+    }
+
+    @Test void attemptsPersistAndRegenerationInvalidatesOldCodesAndChallenges() throws Exception {
+        var e = enroll();
+        var challenge = beginLogin(e.user());
+        for (int i = 0; i < 5; i++)
+            assertThat(mfa(challenge, "/auth/2fa/verify", Map.of("method", "TOTP", "code", "bad")).statusCode())
+                    .isEqualTo(400);
+        var recovery = Map.of("method", "RECOVERY_CODE", "code", e.backup());
+        assertThat(mfa(challenge, "/auth/2fa/verify", recovery).body()).contains("MFA_EXPIRED");
+        var pending = beginLogin(e.user());
+        var result = mfa(e.cookie(), "/me/2fa/recovery-codes", Map.of("password", PASSWORD, "code", otp(e.secret(), 1)));
+        assertThat(result.statusCode()).isEqualTo(200);
+        assertThat(mfa(pending, "/auth/2fa/verify", recovery).body()).contains("MFA_EXPIRED");
+        assertThat(mfa(beginLogin(e.user()), "/auth/2fa/verify", recovery).body()).contains("MFA_INVALID");
+    }
+
+
+    @Autowired com.jexis.jexis_backend.auth.infrastructure.TwoFactorChallengeRepository challenges;
+    @Autowired com.jexis.jexis_backend.auth.application.security.StepUpService stepUp;
+
+    @Test void expiredChallengeAndMissingCsrfHeaderCannotChangeCredentials() throws Exception {
+        var e = enroll();
+        var pending = beginLogin(e.user());
+        var challenge = challenges.findByTokenHashAndUserIdAndExpiresAtAfter(
+                HashUtils.sha256(pending.split("=")[1]), e.user().getId(), Instant.now()).orElseThrow();
+        challenge.setExpiresAt(Instant.now().minusSeconds(1));
+        challenges.saveAndFlush(challenge);
+        assertThat(mfa(pending, "/auth/2fa/verify", Map.of("method", "RECOVERY_CODE", "code", e.backup())).body())
+                .contains("MFA_EXPIRED");
+        var credentials = Map.of("password", PASSWORD, "code", otp(e.secret(), 1));
+        assertThat(request("POST", "/me/2fa/disable", e.cookie(), json.writeValueAsString(credentials)).statusCode())
+                .isBetween(400, 499);
+        assertThat(mfa(e.cookie(), "/me/2fa/disable", Map.of("password", "incorrect", "code", credentials.get("code")))
+                .body()).contains("MFA_PASSWORD");
+        assertThat(factors.existsById(e.user().getId())).isTrue();
+        assertThat(mfa(e.cookie(), "/me/2fa/disable", credentials).statusCode()).isEqualTo(200);
+        assertThat(request("GET", "/me/2fa", e.cookie(), null).body()).contains("\"enabled\":false", "\"remaining\":0");
+        var login = request("POST", "/auth/login", null,
+                json.writeValueAsString(Map.of("email", e.user().getEmail(), "password", PASSWORD)));
+        assertThat(login.statusCode()).isEqualTo(200);
+    }
+
+    @Test void withdrawalGrantRequiresTheSameArgumentsEvenWhenVerifiedOnTheLastAttempt() throws Exception {
+        var e = enroll();
+        var principal = sessions.authenticate(jwt.extractClaimsAt(e.cookie().substring("access_token=".length())),
+                null, false).orElseThrow();
+        var purpose = com.jexis.jexis_backend.auth.application.security.StepUpService.Purpose.WITHDRAW;
+        String token = stepUp.authorize(principal, purpose, "wallet,bank,100", null).challengeId();
+        for (int i = 0; i < 4; i++) {
+            assertThatThrownBy(() -> stepUp.verify(principal, token, null, "wrong"))
+                    .isInstanceOf(com.jexis.jexis_backend.auth.domain.exception.TwoFactorException.class);
+        }
+        var grant = stepUp.verify(principal, token, null, otp(e.secret(), 1));
+        assertThatThrownBy(() -> stepUp.authorize(principal, purpose, "wallet,bank,200", grant.proof()))
+                .isInstanceOf(com.jexis.jexis_backend.auth.domain.exception.TwoFactorException.class);
+        assertThat(stepUp.authorize(principal, purpose, "wallet,bank,100", grant.proof())).isNull();
+        assertThatThrownBy(() -> stepUp.authorize(principal, purpose, "wallet,bank,100", grant.proof()))
+                .isInstanceOf(com.jexis.jexis_backend.auth.domain.exception.TwoFactorException.class);
+    }
+
 }
