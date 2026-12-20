@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.externalAccount.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.TransferAudit;
 import com.jexis.jexis_backend.account.application.useCases.GetAccountByStripeIdUseCase;
 import com.jexis.jexis_backend.account.application.useCases.GetAccountUseCase;
 import com.jexis.jexis_backend.account.domain.entities.Account;
@@ -59,7 +60,7 @@ class GetCurrentExternalBanksUseCaseTest {
         when(entityManager.createNativeQuery(anyString())).thenReturn(lock);
         when(lock.setParameter(1, "ba_attached")).thenReturn(lock);
         var sync = new SynchronizeExternalAccountUseCase(repo, mock(AsyncLogger.class),
-                mock(GetAccountByStripeIdUseCase.class), entityManager);
+                mock(GetAccountByStripeIdUseCase.class), entityManager, mock(TransferAudit.class));
 
         var destinations = new GetCurrentExternalBanksUseCase(accounts, stripe, sync).execute(accountId);
 

@@ -81,7 +81,7 @@ public class WalletWebhookController {
                         .getObject()
                         .orElseThrow();
 
-                updateOutboundTransferExpectedArrivalDateUseCase.execute(updatedDateTransfer);
+                updateOutboundTransferExpectedArrivalDateUseCase.execute(event.getAccount(), updatedDateTransfer);
                 logger.info("STRIPE_WEBHOOK", "Expected arrival date updated");
                 break;
             case "treasury.outbound_transfer.posted":

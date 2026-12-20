@@ -7,6 +7,7 @@ import {
     ChevronLeft,
     ContactRound,
     CreditCard,
+    History,
     IdCard,
     Landmark,
     LayoutDashboard,
@@ -41,7 +42,7 @@ import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { AccountSwitcher } from "@/shared/ui/account-switcher";
 import { Button } from "@/shared/ui/button";
-import { WorkspaceShell, WorkspaceSidebar } from "@/shared/ui/workspace-shell";
+import { type WorkspaceLink, WorkspaceShell, WorkspaceSidebar } from "@/shared/ui/workspace-shell";
 
 export default function AccountWorkspaceLayout() {
     const { accountId = "" } = useParams();
@@ -83,11 +84,14 @@ export default function AccountWorkspaceLayout() {
     const canManageSettings = can("account.settings.manage");
     const bankAccountsPath = `${accountPath}/bank-accounts`;
     const bankAccountsOpen = useMatch(bankAccountsPath);
+    const auditPath = `${accountPath}/audit-logs`;
+    const auditOpen = useMatch(auditPath);
     const teamOpen = useMatch(`${accountPath}/members/*`);
     const settingsOpen = useMatch(`${accountPath}/settings`);
     const showWorkspace =
         onboarding?.status === "COMPLETED" ||
         teamOpen ||
+        auditOpen ||
         cardsOpen ||
         myCardsOpen ||
         myTransactionsOpen ||
@@ -154,6 +158,19 @@ export default function AccountWorkspaceLayout() {
 
     if (!showWorkspace) return <Outlet />;
 
+    const managementLinks: WorkspaceLink[] = [];
+    if (canManageMembers) {
+        managementLinks.push({
+            to: `${accountPath}/members`,
+            label: t("accounts.navTeam"),
+            icon: Users,
+            matchChildren: true,
+        });
+    }
+    if (can("account.audit.view")) {
+        managementLinks.push({ to: auditPath, label: t("audit.title"), icon: History });
+    }
+
     return (
         <WorkspaceShell
             sidebarLabel={t("accounts.accountOverview")}
@@ -180,7 +197,9 @@ export default function AccountWorkspaceLayout() {
                                     ? "accounts.navMyTransactions"
                                     : transactionsOpen
                                       ? "accounts.navTransactions"
-                                      : "accounts.home",
+                                      : auditOpen
+                                        ? "audit.title"
+                                        : "accounts.home",
             )}
             navbarActions={
                 <div className="relative">
@@ -453,20 +472,8 @@ export default function AccountWorkspaceLayout() {
                                 },
                             ],
                         },
-                        ...(canManageMembers
-                            ? [
-                                  {
-                                      label: t("accounts.navManagement"),
-                                      links: [
-                                          {
-                                              to: `${accountPath}/members`,
-                                              label: t("accounts.navTeam"),
-                                              icon: Users,
-                                              matchChildren: true,
-                                          },
-                                      ],
-                                  },
-                              ]
+                        ...(managementLinks.length
+                            ? [{ label: t("accounts.navManagement"), links: managementLinks }]
                             : []),
                     ]}
                 />

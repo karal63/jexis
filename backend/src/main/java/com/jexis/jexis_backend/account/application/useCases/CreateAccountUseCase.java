@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.account.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.RecordAuditLogUseCase;
 import com.jexis.jexis_backend.subscription.application.useCases.CreateFreeSubscriptionUseCase;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import com.jexis.jexis_backend.user.application.useCases.GetUserUseCase;
@@ -30,6 +31,7 @@ import com.jexis.jexis_backend.user.domain.entities.User;
 @Service
 @RequiredArgsConstructor
 public class CreateAccountUseCase {
+    private final RecordAuditLogUseCase audit;
     private final AccountRepository repo;
     private final AsyncLogger logger;
     private final CreateConnectUseCase createConnectUseCase;
@@ -64,6 +66,7 @@ public class CreateAccountUseCase {
         logger.info("ACCOUNT", "Account created successfully: " + saved.getFirstName() + " " + saved.getLastName());
 
         initializeOwner(saved, user);
+        audit.accountCreated(saved.getId());
         createFreeSubscriptionUseCase.execute(saved);
         logger.info("MEMBER", "Initial member created successfully");
         return dtoHelper.toAccountDto(saved);
@@ -71,6 +74,6 @@ public class CreateAccountUseCase {
 
     // Only account creation can bootstrap its first member before subscribing.
     private void initializeOwner(Account account, User owner) {
-        memberRepository.save(new Member(account, owner, Role.OWNER));
+        audit.memberAdded(memberRepository.save(new Member(account, owner, Role.OWNER)));
     }
 }

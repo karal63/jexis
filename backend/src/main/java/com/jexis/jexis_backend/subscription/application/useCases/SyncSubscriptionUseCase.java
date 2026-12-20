@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.subscription.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.SubscriptionAudit;
+
 import org.springframework.transaction.annotation.Transactional;
 import com.jexis.jexis_backend.account.application.useCases.LockAccountUseCase;
 import com.jexis.jexis_backend.stripe.application.useCases.subscription.CancelDuplicateStripeSubscriptionUseCase;
@@ -29,6 +31,7 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class SyncSubscriptionUseCase {
+    private final SubscriptionAudit audit;
     private final SubscriptionRepository subscriptionRepository;
     private final GetUserUseCase getUserUseCase;
     private final GetAccountUseCase getAccountUseCase;
@@ -74,18 +77,20 @@ public class SyncSubscriptionUseCase {
             LocalDateTime canceledAt = LocalDateTime.now(ZoneOffset.UTC);
             for (Subscription other : otherPaidSubscriptions) {
                 cancelDuplicateStripeSubscriptionUseCase.execute(other.getStripeSubscriptionId());
+                var oldState = audit.snapshot(other);
                 other.setStatus(SubscriptionStatus.CANCELED);
                 other.setCancelAtPeriodEnd(false);
                 other.setCanceledAt(canceledAt);
                 other.setCurrentPeriodEnd(canceledAt);
                 subscriptionRepository.save(other);
+                audit.changed(other, oldState, true);
             }
         }
 
         Subscription subscription = subscriptionRepository
                 .findByStripeSubscriptionId(stripeSub.getId())
                 .orElseGet(Subscription::new);
-//        String planId = stripeSub.getMetadata().get("planId");
+        var before = audit.snapshot(subscription);
 
         User user = getUserUseCase.execute(UUID.fromString(userId));
         Account account = getAccountUseCase.execute(parsedAccountId);
@@ -154,15 +159,19 @@ public class SyncSubscriptionUseCase {
                 || subscription.getStatus() == SubscriptionStatus.TRIALING) {
             for (Subscription local : subscriptionRepository.findByAccountIdAndStripeSubscriptionIdIsNullAndStatus(
                     account.getId(), SubscriptionStatus.ACTIVE)) {
+                var oldState = audit.snapshot(local);
                 local.setStatus(SubscriptionStatus.CANCELED);
                 local.setCanceledAt(LocalDateTime.now(ZoneOffset.UTC));
                 local.setCurrentPeriodEnd(local.getCanceledAt());
                 subscriptionRepository.save(local);
+                audit.changed(local, oldState, true);
             }
             if (!duplicate && pendingOperation != null) {
                 pendingOperations.delete(pendingOperation);
             }
         }
-        return subscriptionRepository.save(subscription);
+        var saved = subscriptionRepository.save(subscription);
+        audit.changed(saved, before, true);
+        return saved;
     }
 }

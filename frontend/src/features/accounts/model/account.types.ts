@@ -3,6 +3,7 @@ export type AccountPermission =
     | "account.subscription.manage"
     | "account.onboarding.manage"
     | "account.delete"
+    | "account.audit.view"
     | "account.members.manage"
     | "account.members.roles.edit"
     | "account.wallets.view"

@@ -1,5 +1,8 @@
 package com.jexis.jexis_backend.account.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.RecordAuditLogUseCase;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -19,13 +22,16 @@ import com.jexis.jexis_backend.account.infrastructure.AccountRepository;
  * Author: Leo
  */
 @Service
+@Transactional
 public class DeleteAccountUseCase {
+    private final RecordAuditLogUseCase audit;
     AccountRepository repo;
     private final DeleteStripeAccountUseCase deleteStripeAccountUseCase;
     private final GetAccountUseCase getAccountUseCase;
 
     public DeleteAccountUseCase(AccountRepository repo, DeleteStripeAccountUseCase deleteStripeAccountUseCase,
-                                GetAccountUseCase getAccountUseCase) {
+                                GetAccountUseCase getAccountUseCase, RecordAuditLogUseCase audit) {
+        this.audit = audit;
         this.repo = repo;
         this.deleteStripeAccountUseCase = deleteStripeAccountUseCase;
         this.getAccountUseCase = getAccountUseCase;
@@ -47,5 +53,6 @@ public class DeleteAccountUseCase {
         account.setDeletedAt(LocalDateTime.now());
 
         repo.save(account);
+        audit.accountDeleted(id);
     }
 }

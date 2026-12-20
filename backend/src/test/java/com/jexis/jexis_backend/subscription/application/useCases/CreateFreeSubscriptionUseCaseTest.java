@@ -28,6 +28,7 @@ class CreateFreeSubscriptionUseCaseTest {
     @Mock PlanRepository plans;
     @Mock SubscriptionRepository subscriptions;
     @Mock LockAccountUseCase lock;
+    @Mock com.jexis.jexis_backend.audit.application.SubscriptionAudit audit;
     @InjectMocks CreateFreeSubscriptionUseCase create;
     Account account;
 

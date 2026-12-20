@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.card.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.CardAudit;
 import com.jexis.jexis_backend.account.application.useCases.CheckAccountResourceLimitUseCase;
 import com.jexis.jexis_backend.account.application.useCases.LockAccountUseCase;
 import com.jexis.jexis_backend.account.domain.entities.Account;
@@ -32,6 +33,7 @@ public class CreateCardUseCase {
     private final CanAccessUseCase canAccessUseCase;
     private final LockAccountUseCase lockAccount;
     private final CheckAccountResourceLimitUseCase checkLimit;
+    private final CardAudit audit;
 
     @Transactional
     public Card execute(CreateCardDto dto) {
@@ -56,8 +58,10 @@ public class CreateCardUseCase {
         var stripeCard = createStripeCard.execute(cardHolder.getStripeCardHolderId(),
                 wallet.getStripeFinancialAccountId(), account.getConnectAccountId(), wallet.getCurrency());
 
-        return cardRepo.save(new Card(stripeCard.getId(), cardHolder, wallet, user, stripeCard.getLast4(),
+        Card card = cardRepo.save(new Card(stripeCard.getId(), cardHolder, wallet, user, stripeCard.getLast4(),
                 CardStatus.valueOf(stripeCard.getStatus()), stripeCard.getBrand(), stripeCard.getType(),
                 stripeCard.getCurrency(), stripeCard.getExpYear()));
+        audit.issued(card);
+        return card;
     }
 }

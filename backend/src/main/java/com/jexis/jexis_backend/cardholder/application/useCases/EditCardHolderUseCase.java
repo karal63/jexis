@@ -1,8 +1,10 @@
 package com.jexis.jexis_backend.cardholder.application.useCases;
 
-import java.util.Optional;
+import com.jexis.jexis_backend.audit.application.CardAudit;
 import java.util.UUID;
 
+import lombok.RequiredArgsConstructor;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 import com.jexis.jexis_backend.cardholder.application.dto.EditCardHolderDto;
@@ -12,24 +14,22 @@ import com.jexis.jexis_backend.cardholder.infrastructure.CardHolderRepository;
 import com.jexis.jexis_backend.stripe.application.useCases.UpdateStripeCardHolderUseCase;
 
 @Service
+@RequiredArgsConstructor
 public class EditCardHolderUseCase {
     private final CardHolderRepository repo;
     private final UpdateStripeCardHolderUseCase updateStripeCardHolderUseCase;
     private final GetCardHolderUseCase getCardHolderUseCase;
+    private final CardAudit audit;
 
-    public EditCardHolderUseCase(CardHolderRepository repo,
-            UpdateStripeCardHolderUseCase updateStripeCardHolderUseCase, GetCardHolderUseCase getCardHolderUseCase) {
-        this.repo = repo;
-        this.updateStripeCardHolderUseCase = updateStripeCardHolderUseCase;
-        this.getCardHolderUseCase = getCardHolderUseCase;
-    }
-
+    @Transactional
     public CardHolder execute(UUID id, EditCardHolderDto dto) {
-        CardHolder cardHolder = getCardHolderUseCase.execute(id);
+        CardHolder cardHolder = getCardHolderUseCase.forUpdate(id);
 
         // update stripe data
         updateStripeCardHolderUseCase.execute(cardHolder.getAccount().getConnectAccountId(),
                 cardHolder.getStripeCardHolderId(), dto);
+
+        audit.holderEdited(cardHolder, dto);
 
         // Billing address
         if (dto.billingAddress() != null) {

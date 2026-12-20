@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.account.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.RecordAuditLogUseCase;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.account.infrastructure.AccountRepository;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
@@ -27,6 +28,7 @@ import static org.assertj.core.api.Assertions.*;
 @ExtendWith(MockitoExtension.class)
 class CreateAccountBootstrapTest {
     @Mock AccountRepository accounts;
+    @Mock RecordAuditLogUseCase audit;
     @Mock AsyncLogger logger;
     @Mock CreateConnectUseCase connect;
     @Mock DtoHelper dto;
@@ -57,9 +59,11 @@ class CreateAccountBootstrapTest {
         when(accounts.save(any())).thenAnswer(invocation -> {
             Account account = invocation.getArgument(0); account.setId(UUID.randomUUID()); return account;
         });
+        when(members.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         create.execute(new AuthUser(userId, "Test", owner.getEmail(), true, List.of()));
         ArgumentCaptor<Member> member = ArgumentCaptor.forClass(Member.class);
         verify(members).save(member.capture());
+        verify(audit).memberAdded(member.getValue());
         verify(freeSubscription).execute(member.getValue().getAccount());
         assertThat(member.getValue().getRole()).isEqualTo(Role.OWNER);
         assertThat(member.getValue().getUser()).isSameAs(owner);

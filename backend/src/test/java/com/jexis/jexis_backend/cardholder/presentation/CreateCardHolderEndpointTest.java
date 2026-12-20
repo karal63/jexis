@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.cardholder.presentation;
 
+import com.jexis.jexis_backend.audit.application.CardAudit;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -41,7 +42,7 @@ class CreateCardHolderEndpointTest {
     private final CanAccessUseCase membership = mock(CanAccessUseCase.class);
     private final JwtUtil jwt = new JwtUtil("a".repeat(32), "b".repeat(32));
     private final CardHolderCreationAuthorization authorization = new CardHolderCreationAuthorization(
-            roles, membership, jwt);
+            roles, membership, jwt, mock(CardAudit.class));
     private MockMvc mvc;
 
     @BeforeEach

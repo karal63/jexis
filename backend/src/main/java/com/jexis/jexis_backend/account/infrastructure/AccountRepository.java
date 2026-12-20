@@ -26,6 +26,10 @@ public interface AccountRepository extends JpaRepository<Account, UUID> {
 
     Optional<Account> findByConnectAccountIdAndIsDeletedFalse(String connectAccountId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Account a where a.connectAccountId = :id and a.isDeleted = false")
+    Optional<Account> lockByConnectId(@Param("id") String id);
+
     // Paging support
     Page<Account> findAllByIsDeletedFalse(Pageable pageable);
 

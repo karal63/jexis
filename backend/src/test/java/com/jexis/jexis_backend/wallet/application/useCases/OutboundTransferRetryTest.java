@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.wallet.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.TransferAudit;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import java.time.Instant;
@@ -21,7 +22,8 @@ import com.jexis.jexis_backend.wallet.infrastructure.OutboundTransferCommandRepo
 
 class OutboundTransferRetryTest {
     final OutboundTransferCommandRepository repo = mock(OutboundTransferCommandRepository.class);
-    final OutboundTransferCommands commands = new OutboundTransferCommands(repo, mock(LockAccountUseCase.class));
+    private final TransferAudit audit = mock(TransferAudit.class);
+    final OutboundTransferCommands commands = new OutboundTransferCommands(repo, mock(LockAccountUseCase.class), audit);
     final GetWalletUseCase wallets = mock(GetWalletUseCase.class);
     final GetExternalAccountUseCase destinations = mock(GetExternalAccountUseCase.class);
     final StripeOutboundTransferUseCase stripe = mock(StripeOutboundTransferUseCase.class);
@@ -59,6 +61,8 @@ class OutboundTransferRetryTest {
         service.execute(walletId, transfer, key);
         verify(stripe, times(2)).execute("acct_1", "fa_1", "pm_1", transfer, "outbound-transfer-" + commandId);
         verify(repo, times(1)).save(any());
+        verify(audit).requested(wallet, saved);
+        verifyNoMoreInteractions(audit);
         assertEquals("obt_1", saved.getStripeTransferId());
     }
 

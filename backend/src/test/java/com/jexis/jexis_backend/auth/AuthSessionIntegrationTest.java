@@ -426,7 +426,7 @@ class AuthSessionIntegrationTest {
         assertThatThrownBy(() -> sessions.create(user.getId())).isInstanceOf(InvalidRtException.class);
     }
 
-    @Test void deletionRemovesMembershipsByUserIdWithoutDeletingOtherMembers() {
+    @Test void deletionRemovesMembershipsByUserIdWithoutDeletingOtherMembers() throws Exception {
         User target = user();
         User other = user();
         var account = accounts.saveAndFlush(new com.jexis.jexis_backend.account.domain.entities.Account(
@@ -435,9 +435,15 @@ class AuthSessionIntegrationTest {
                 account, target, com.jexis.jexis_backend.member.domain.enums.Role.MEMBER));
         var otherMember = members.saveAndFlush(new com.jexis.jexis_backend.member.domain.entities.Member(
                 account, other, com.jexis.jexis_backend.member.domain.enums.Role.OWNER));
-        deleteUser.execute(target.getId());
+        var pair = sessions.create(target.getId());
+        assertThat(request("POST", "/users/" + target.getId() + "/delete", cookie(pair), null).statusCode()).isEqualTo(200);
         assertThat(members.findById(targetMember.getId())).isEmpty();
         assertThat(members.findById(otherMember.getId())).isPresent();
+        var history = request("GET", "/accounts/" + account.getId() + "/audit-logs",
+                cookie(sessions.create(other.getId())), null);
+        assertThat(history.statusCode()).isEqualTo(200);
+        assertThat(history.body()).contains("MEMBER_REMOVED", target.getId().toString(), targetMember.getId().toString())
+                .doesNotContain(otherMember.getId().toString(), target.getEmail());
     }
 
     @Test void deletedFlagAloneBlocksAccessAndRefresh() throws Exception {

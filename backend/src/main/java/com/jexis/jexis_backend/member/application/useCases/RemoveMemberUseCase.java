@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.member.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.RecordAuditLogUseCase;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -17,6 +18,7 @@ import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
 @Service
 @RequiredArgsConstructor
 public class RemoveMemberUseCase {
+    private final RecordAuditLogUseCase audit;
     private final MemberRepository repo;
     private final CardRepository cards;
     private final DeleteCardUseCase deleteCard;
@@ -33,6 +35,7 @@ public class RemoveMemberUseCase {
             // Cancel at Stripe before removing membership; failures must abort removal.
             deleteCard.execute(card.getId());
         }
+        audit.memberRemoved(member);
         repo.deleteById(id);
     }
 }

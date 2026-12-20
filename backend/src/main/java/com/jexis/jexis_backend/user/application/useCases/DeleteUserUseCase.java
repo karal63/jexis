@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.user.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.RecordAuditLogUseCase;
 import com.jexis.jexis_backend.auth.application.security.AuthSessionService;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
 import com.jexis.jexis_backend.user.domain.entities.User;
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class DeleteUserUseCase {
+    private final RecordAuditLogUseCase audit;
     private final UserRepository repo;
     private final GetUserUseCase getUserUseCase;
     private final AuthSessionService sessions;
@@ -24,7 +26,9 @@ public class DeleteUserUseCase {
         User user = getUserUseCase.execute(id);
         user.setIsDeleted(true);
         user.setDeletedAt(LocalDateTime.now());
-        members.deleteByUserId(id);
+        var memberships = members.findAllByUserId(id);
+        memberships.forEach(audit::memberRemoved);
+        members.deleteAll(memberships);
         repo.save(user);
     }
 }

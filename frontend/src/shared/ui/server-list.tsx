@@ -53,6 +53,8 @@ function ListToolbar<Row>({
     const { t } = useI18n();
     const [expanded, setExpanded] = useState(false);
     const { query, change, textValue, changeText } = state;
+    const dates = filters.filter((filter) => filter.type === "date");
+    const fields = filters.filter((filter) => filter.type !== "date");
     const canClear =
         filterCount > 0 ||
         !!query.search ||
@@ -102,7 +104,7 @@ function ListToolbar<Row>({
                         : "contents"
                 }
             >
-                {filters.map(({ name, label: filterLabel, options }) => (
+                {fields.map(({ name, label: filterLabel, options }) => (
                     <label
                         key={name}
                         className={cn(
@@ -150,6 +152,22 @@ function ListToolbar<Row>({
                         )}
                     </label>
                 ))}
+                {dates.length > 0 && (
+                    <div className="col-span-2 grid min-w-0 grid-cols-2 gap-2">
+                        {dates.map(({ name, label: dateLabel }) => (
+                            <label key={name} className="grid min-w-0 gap-1 text-xs font-medium">
+                                {dateLabel}
+                                <input
+                                    type="date"
+                                    name={name}
+                                    value={query[name] ?? ""}
+                                    onChange={(event) => change({ [name]: event.target.value })}
+                                    className={cn(listFieldClass, "min-w-0", compact && "bg-card")}
+                                />
+                            </label>
+                        ))}
+                    </div>
+                )}
                 {compact && (
                     <label className="col-span-2 flex items-center gap-2 text-sm @3xl/list:hidden">
                         <span className="shrink-0">{t("list.sortBy")}</span>

@@ -1,5 +1,8 @@
 package com.jexis.jexis_backend.subscription.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.SubscriptionAudit;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
 import com.jexis.jexis_backend.subscription.infrastructure.SubscriptionRepository;
 import com.jexis.jexis_backend.subscription.infrastructure.stripe.SubscriptionMapper;
@@ -11,8 +14,10 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
 @Service
+@Transactional
 @RequiredArgsConstructor
 public class CancelSubscriptionUseCase {
+    private final SubscriptionAudit audit;
     private final GetSubscriptionByStripeIdUseCase getSubscriptionByStripeIdUseCase;
     private final SubscriptionMapper subscriptionMapper;
     private final SubscriptionRepository subscriptionRepository;
@@ -24,10 +29,12 @@ public class CancelSubscriptionUseCase {
                 .toLocalDateTime() : null;
 
         Subscription subscription = getSubscriptionByStripeIdUseCase.execute(stripeSubscription.getId());
+        var before = audit.snapshot(subscription);
 
         subscription.setStatus(subscriptionMapper.mapSubscriptionStatus(stripeSubscription.getStatus()));
         subscription.setCanceledAt(convertedCanceledAt);
 
         subscriptionRepository.save(subscription);
+        audit.changed(subscription, before, true);
     }
 }

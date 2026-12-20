@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.wallet.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.RecordAuditLogUseCase;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.jexis.jexis_backend.account.application.useCases.LockAccountUseCase;
@@ -22,19 +24,13 @@ import com.stripe.model.treasury.FinancialAccount;
  * Author: Leo
  */
 @Service
+@RequiredArgsConstructor
 public class CreateWalletUseCase {
     private final WalletRepository repo;
     private final CreateTreasuryAccount createTreasuryAccount;
     private final LockAccountUseCase lockAccount;
     private final CheckAccountResourceLimitUseCase checkLimit;
-
-    public CreateWalletUseCase(WalletRepository repo, CreateTreasuryAccount createTreasuryAccount,
-            LockAccountUseCase lockAccount, CheckAccountResourceLimitUseCase checkLimit) {
-        this.lockAccount = lockAccount;
-        this.checkLimit = checkLimit;
-        this.repo = repo;
-        this.createTreasuryAccount = createTreasuryAccount;
-    }
+    private final RecordAuditLogUseCase audit;
 
     /**
      * Creates a new wallet
@@ -53,6 +49,8 @@ public class CreateWalletUseCase {
         FinancialAccount financialAccount = createTreasuryAccount.execute(account.getConnectAccountId(), walletName);
 
         Wallet wallet = new Wallet(walletName, financialAccount.getId(), account);
-        return repo.save(wallet);
+        Wallet saved = repo.save(wallet);
+        audit.walletCreated(saved);
+        return saved;
     }
 }

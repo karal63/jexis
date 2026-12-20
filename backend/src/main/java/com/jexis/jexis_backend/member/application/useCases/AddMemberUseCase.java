@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.member.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.RecordAuditLogUseCase;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.jexis.jexis_backend.account.application.useCases.LockAccountUseCase;
@@ -15,22 +16,17 @@ import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
 import com.jexis.jexis_backend.user.application.useCases.GetUserUseCase;
 import com.jexis.jexis_backend.user.domain.entities.User;
 
+import lombok.RequiredArgsConstructor;
+
 @Service
+@RequiredArgsConstructor
 public class AddMemberUseCase {
+    private final RecordAuditLogUseCase audit;
     private final MemberRepository repo;
     private final GetAccountUseCase getAccountUseCase;
     private final GetUserUseCase getUserUseCase;
     private final LockAccountUseCase lockAccount;
     private final CheckAccountResourceLimitUseCase checkLimit;
-
-    public AddMemberUseCase(MemberRepository repo, GetAccountUseCase getAccountUseCase, GetUserUseCase getUserUseCase,
-            LockAccountUseCase lockAccount, CheckAccountResourceLimitUseCase checkLimit) {
-        this.lockAccount = lockAccount;
-        this.checkLimit = checkLimit;
-        this.repo = repo;
-        this.getAccountUseCase = getAccountUseCase;
-        this.getUserUseCase = getUserUseCase;
-    }
 
     @Transactional
     public Member execute(CreateMemberDto body) {
@@ -48,7 +44,7 @@ public class AddMemberUseCase {
 
         Member member = new Member(account, user, body.role());
         Member savedMember = repo.save(member);
+        audit.memberAdded(savedMember);
         return savedMember;
-
     }
 }

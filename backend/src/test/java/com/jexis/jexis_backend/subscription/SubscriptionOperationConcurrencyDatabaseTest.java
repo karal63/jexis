@@ -55,6 +55,10 @@ class SubscriptionOperationConcurrencyDatabaseTest {
     })
     @Import({LockAccountUseCase.class, GetUserUseCase.class, SubscriptionOperationCommands.class})
     static class Config {
+        @Bean com.jexis.jexis_backend.audit.application.SubscriptionAudit subscriptionAudit() {
+            return org.mockito.Mockito.mock(com.jexis.jexis_backend.audit.application.SubscriptionAudit.class);
+        }
+
         @Bean
         DataSource dataSource() {
             return new DriverManagerDataSource(

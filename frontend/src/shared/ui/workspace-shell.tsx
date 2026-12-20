@@ -31,7 +31,12 @@ export function WorkspaceNavbar({
     );
 }
 
-type WorkspaceLink = { to?: string; matchChildren?: boolean; label: string; icon: LucideIcon };
+export type WorkspaceLink = {
+    to?: string;
+    matchChildren?: boolean;
+    label: string;
+    icon: LucideIcon;
+};
 
 const sidebarItem = "flex min-h-10 items-center gap-2.5 rounded-md px-3 text-sm font-medium";
 

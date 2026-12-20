@@ -19,7 +19,7 @@ class HandleExistingSubscriptionUseCaseTest {
         var upgrade = mock(UpgradeStripeSubscriptionUseCase.class);
         var schedule = mock(ScheduleStripeSubscriptionDowngradeUseCase.class);
         var subscriptions = mock(SubscriptionRepository.class);
-        var useCase = new HandleExistingSubscriptionUseCase(upgrade, schedule, subscriptions);
+        var useCase = new HandleExistingSubscriptionUseCase(mock(com.jexis.jexis_backend.audit.application.SubscriptionAudit.class), upgrade, schedule, subscriptions);
         var plan = new Plan();
         plan.setId(UUID.randomUUID());
         var monthly = new Price(plan, "price_month", "usd", 1000L, "month", 1, true);

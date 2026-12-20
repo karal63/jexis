@@ -1,6 +1,7 @@
 package com.jexis.jexis_backend.card.presentation;
 
 import com.jexis.jexis_backend.common.logging.AsyncLogger;
+import com.jexis.jexis_backend.card.application.useCases.SynchronizeCardUseCase;
 import com.jexis.jexis_backend.transaction.application.dto.CreateCardTransactionDto;
 import com.jexis.jexis_backend.transaction.application.useCases.CreateCardTransactionUseCase;
 import com.jexis.jexis_backend.transaction.application.useCases.UpdateCardTransactionUseCase;
@@ -28,6 +29,7 @@ public class CardWebhookController {
     private final AsyncLogger logger;
     private final CreateCardTransactionUseCase createCardTransactionUseCase;
     private final UpdateCardTransactionUseCase updateCardTransactionUseCase;
+    private final SynchronizeCardUseCase synchronizeCard;
 
     @PostMapping
     public ResponseEntity<String> handleWebhook(
@@ -43,6 +45,10 @@ public class CardWebhookController {
         }
 
         switch (event.getType()) {
+            case "issuing_card.updated":
+                var card = (com.stripe.model.issuing.Card) event.getDataObjectDeserializer().getObject().orElseThrow();
+                synchronizeCard.execute(event.getAccount(), card.getId());
+                break;
             case "issuing_transaction.created":
                 Transaction transaction = (Transaction) event.getDataObjectDeserializer()
                         .getObject().orElseThrow(() -> new IllegalStateException("Unable to deserialize object"));

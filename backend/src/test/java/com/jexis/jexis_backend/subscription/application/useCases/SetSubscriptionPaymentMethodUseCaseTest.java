@@ -28,7 +28,7 @@ class SetSubscriptionPaymentMethodUseCaseTest {
     private final GetPaymentMethodUseCase getMethod = mock(GetPaymentMethodUseCase.class);
     private final GetUserUseCase getUser = mock(GetUserUseCase.class);
     private final SubscriptionRepository subscriptions = mock(SubscriptionRepository.class);
-    private final SetSubscriptionPaymentMethodUseCase update = new SetSubscriptionPaymentMethodUseCase(
+    private final SetSubscriptionPaymentMethodUseCase update = new SetSubscriptionPaymentMethodUseCase(mock(com.jexis.jexis_backend.audit.application.SubscriptionAudit.class),
             updateStripe, getSubscription, getStripeSubscription, getMethod, getUser, subscriptions);
     private final User payer = new User();
     private final Subscription subscription = new Subscription();

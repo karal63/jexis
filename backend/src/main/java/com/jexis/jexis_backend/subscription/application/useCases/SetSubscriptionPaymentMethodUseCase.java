@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.subscription.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.SubscriptionAudit;
+
 import com.jexis.jexis_backend.subscription.domain.exceptions.LocalSubscriptionOperationException;
 import com.jexis.jexis_backend.subscription.domain.exceptions.SubscriptionPaymentMethodNotEligibleException;
 import com.jexis.jexis_backend.stripe.application.useCases.subscription.GetStripeSubscriptionUseCase;
@@ -20,6 +22,7 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class SetSubscriptionPaymentMethodUseCase {
+    private final SubscriptionAudit audit;
     private final SetStripeSubscriptionPaymentMethodUseCase setStripeSubscriptionPaymentMethodUseCase;
     private final GetSubscriptionUseCase getSubscriptionUseCase;
     private final GetStripeSubscriptionUseCase getStripeSubscriptionUseCase;
@@ -53,6 +56,7 @@ public class SetSubscriptionPaymentMethodUseCase {
             throw new SubscriptionPaymentMethodNotEligibleException();
         }
         setStripeSubscriptionPaymentMethodUseCase.execute(subscription.getStripeSubscriptionId(), paymentMethod.getId());
+        audit.paymentMethod(subscription, paymentMethod.getId());
         subscriptionRepository.updateStripePaymentMethodId(subscriptionId, paymentMethod.getId());
     }
 }

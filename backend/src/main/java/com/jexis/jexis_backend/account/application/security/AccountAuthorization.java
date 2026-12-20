@@ -30,6 +30,10 @@ public class AccountAuthorization {
         return hasManagementRole(userId, accountId);
     }
 
+    public boolean canViewAudit(UUID userId, UUID accountId) {
+        return hasManagementRole(userId, accountId);
+    }
+
     public boolean canViewAuthorizations(UUID userId, UUID accountId) {
         return hasManagementRole(userId, accountId);
     }

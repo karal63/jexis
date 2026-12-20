@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.card.application.useCases;
 
+import com.jexis.jexis_backend.audit.application.CardAudit;
 import com.jexis.jexis_backend.account.application.useCases.*;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.account.domain.enums.AccountResource;
@@ -24,6 +25,7 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class CreateCardLimitTest {
+    @Mock CardAudit audit;
     @Mock CardRepository cards;
     @Mock CreateStripeCardUseCase stripe;
     @Mock GetCardHolderUseCase holders;

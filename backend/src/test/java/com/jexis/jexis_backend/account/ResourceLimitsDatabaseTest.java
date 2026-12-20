@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.account;
 
+import com.jexis.jexis_backend.audit.application.CardAudit;
+import com.jexis.jexis_backend.audit.application.RecordAuditLogUseCase;
 import com.jexis.jexis_backend.account.application.useCases.*;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.account.domain.enums.AccountResource;
@@ -100,6 +102,10 @@ class ResourceLimitsDatabaseTest {
             GetCardUseCase.class, EditCardUseCase.class, DeleteCardUseCase.class, CreateCardHolderUseCase.class,
             CreateWalletUseCase.class})
     static class Config {
+        @Bean com.jexis.jexis_backend.audit.application.SubscriptionAudit subscriptionAudit() {
+            return org.mockito.Mockito.mock(com.jexis.jexis_backend.audit.application.SubscriptionAudit.class);
+        }
+
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource("jdbc:h2:mem:limits;MODE=PostgreSQL;NON_KEYWORDS=KEY,VALUE,INTERVAL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000", "sa", "");
         }
@@ -115,6 +121,8 @@ class ResourceLimitsDatabaseTest {
         @Bean CreateStripeCardUseCase stripeCreate() { return mock(CreateStripeCardUseCase.class); }
         @Bean UpdateStripeCardUseCase stripeEdit() { return mock(UpdateStripeCardUseCase.class); }
         @Bean CreateStripeHolderUseCase stripeHolder() { return mock(CreateStripeHolderUseCase.class); }
+        @Bean CardAudit cardAudit() { return mock(CardAudit.class); }
+        @Bean RecordAuditLogUseCase audit() { return mock(RecordAuditLogUseCase.class); }
         @Bean AsyncLogger logger() { return mock(AsyncLogger.class); }
         @Bean CreateTreasuryAccount stripeTreasury() { return mock(CreateTreasuryAccount.class); }
     }
