@@ -74,8 +74,8 @@ export default function Router() {
                     path="/app/accounts/:accountId/cardholder-setup"
                     element={<CardholderSetupPage />}
                 />
+                <Route path="/login" element={<LoginPage />} />
                 <Route element={<GuestOnly />}>
-                    <Route path="/login" element={<LoginPage />} />
                     <Route path="/signup" element={<SignupPage />} />
                     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                 </Route>

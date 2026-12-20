@@ -48,6 +48,38 @@ async function fillLogin() {
     await browser.click(screen.getByRole("button", { name: /sign in/i }));
 }
 describe("auth forms", () => {
+    it.each([false, true])(
+        "waits for the second factor before signing in (recovery = %s)",
+        async (recovery) => {
+            const fetch = mockFetch((request) =>
+                request.url.endsWith("/auth/login")
+                    ? json({ status: "MFA_REQUIRED" }, 202)
+                    : json(user),
+            );
+            const { store, onSuccess } = mountForm();
+            await fillLogin();
+            await screen.findByLabelText("6-digit code from your app");
+            expect(store.getState().session.user).toBeNull();
+            expect(onSuccess).not.toHaveBeenCalled();
+            const code = recovery ? "ABCD-EFGH-IJKL-MNOP" : "012345";
+            if (recovery) await userEvent.click(screen.getByText("Use a recovery code"));
+            await userEvent.type(
+                screen.getByLabelText(recovery ? "Recovery code" : "6-digit code from your app"),
+                code,
+            );
+            await userEvent.click(screen.getByRole("button", { name: "Verify" }));
+            await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(recovery));
+            const verify = fetch.mock.calls[1][0] as Request;
+            expect(verify.url).toMatch(/\/auth\/2fa\/verify$/);
+            expect(verify.headers.get("X-Jexis-Action")).toBe("two-factor");
+            expect(await verify.json()).toEqual({
+                code,
+                method: recovery ? "RECOVERY_CODE" : "TOTP",
+            });
+            expect(store.getState().session.user).toEqual(user);
+            expect(JSON.stringify(store.getState())).not.toContain(code);
+        },
+    );
     it("associates validation errors with fields and sends no invalid request", async () => {
         const fetch = mockFetch(() => json(user));
         mountForm();
@@ -98,6 +130,33 @@ describe("auth forms", () => {
         await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce());
         expect(store.getState().session.user?.id).toBe(user.id);
     });
+    it("directs a recovered session to authenticator replacement", async () => {
+        mockFetch((request) => {
+            if (request.url.endsWith("/auth/me")) return json({}, 401);
+            if (request.url.endsWith("/auth/refresh")) return json({}, 401);
+            if (request.url.endsWith("/auth/login")) return json({ status: "MFA_REQUIRED" }, 202);
+            if (request.url.endsWith("/auth/2fa/verify")) return json(user);
+            if (request.url.endsWith("/me/2fa"))
+                return json({ enabled: true, recovered: true, remaining: 9 });
+            return json({}, 404);
+        });
+        render(
+            <Provider store={createAppStore()}>
+                <MemoryRouter initialEntries={["/login"]}>
+                    <App />
+                </MemoryRouter>
+            </Provider>,
+        );
+        await screen.findByLabelText("Email address");
+        await fillLogin();
+        await userEvent.click(await screen.findByText("Use a recovery code"));
+        await userEvent.type(screen.getByLabelText("Recovery code"), "ABCD-EFGH-IJKL-MNOP");
+        await userEvent.click(screen.getByRole("button", { name: "Verify" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Change authenticator" }));
+        expect(screen.getByLabelText("Current password")).toBeInTheDocument();
+        expect(screen.queryByLabelText("6-digit code from your app")).toBeNull();
+    });
+
     it("validates signup rules and omits confirmation from the API payload", () => {
         const values = {
             firstName: " Sam ",

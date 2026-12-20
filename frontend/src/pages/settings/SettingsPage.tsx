@@ -201,7 +201,8 @@ export default function SettingsPage() {
                                     tabIndex={0}
                                     hidden={activeTab !== id}
                                 >
-                                    {((id !== "billing" && id !== "sessions") ||
+                                    {(id === "profile" ||
+                                        id === "appearance" ||
                                         activeTab === id) && (
                                         <Panel key={user?.id ?? "anonymous"} />
                                     )}

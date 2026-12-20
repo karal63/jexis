@@ -1,3 +1,4 @@
+import { TwoFactorSettings } from "./TwoFactorSettings";
 import { useCallback, useState } from "react";
 import { KeyRound } from "lucide-react";
 import { useAppSelector } from "@/app/hooks";
@@ -57,6 +58,7 @@ export function PasswordSettings() {
                     </p>
                 )}
             </section>
+            <TwoFactorSettings />
             {resetLinkSent && user && (
                 <AlertDialog
                     title={t("settings.resetLinkTitle")}

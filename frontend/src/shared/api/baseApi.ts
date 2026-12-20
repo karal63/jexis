@@ -6,6 +6,7 @@ import type {
     FetchBaseQueryError,
     FetchBaseQueryMeta,
 } from "@reduxjs/toolkit/query";
+import { stepUpHandlers, stepUpPrompt } from "./stepUp";
 import { env } from "@/shared/config/env";
 import { isBackgroundRequest, sessionEnded } from "./sessionEvents";
 
@@ -42,6 +43,7 @@ export function createBaseQuery(): BaseQueryFn<
         const url = typeof args === "string" ? args : args.url;
         const publicRequest = [
             "/auth/login",
+            "/auth/2fa/verify",
             "/auth/signup",
             "/auth/forgot-password",
             "/users/reset-password/confirm",
@@ -53,6 +55,17 @@ export function createBaseQuery(): BaseQueryFn<
         const requestResource = async () => {
             const result = await request(args, api, options);
             if (result.error?.status === 403) {
+                const prompt = stepUpPrompt.safeParse(result.error.data);
+                if (prompt.success) {
+                    const handler = stepUpHandlers.get(api.getState);
+                    const proof = await handler?.(prompt.data, api.signal);
+                    if (!proof || api.signal.aborted)
+                        return { error: { status: 403, data: { code: "MFA_CANCELLED" } } };
+                    const original = typeof args === "string" ? { url: args } : args;
+                    const headers = new Headers(original.headers as HeadersInit);
+                    headers.set("X-Jexis-Proof", proof);
+                    return request({ ...original, headers }, api, options);
+                }
                 const account = /^\/accounts\/([^/]+)(?:\/|$)/.exec(url);
                 if (account && !url.endsWith("/permissions")) {
                     api.dispatch(

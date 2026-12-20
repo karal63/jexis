@@ -33,7 +33,7 @@ export function Dialog({
                         event.preventDefault();
                         if (opener.current?.isConnected) opener.current.focus();
                     }}
-                    className="fixed left-1/2 top-1/2 z-50 w-[calc(100%_-_2.5rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-6 text-foreground shadow-xl"
+                    className="fixed left-1/2 top-1/2 z-50 w-[calc(100%_-_2.5rem)] max-h-[90dvh] max-w-md overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-6 text-foreground shadow-xl"
                 >
                     <Primitive.Title className="font-display text-xl font-bold">
                         {title}
