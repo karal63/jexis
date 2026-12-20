@@ -1,6 +1,65 @@
+import { Fragment, useId } from "react";
+import { OTPInput, REGEXP_ONLY_DIGITS } from "input-otp";
 import { useI18n } from "@/shared/i18n/useI18n";
+import { cn } from "@/shared/lib/utils";
 import { FormField } from "@/shared/ui/form-field";
 import { PasswordInput } from "@/shared/ui/password-input";
+
+function AuthenticatorCode() {
+    const { t } = useI18n();
+    const id = useId();
+    return (
+        <div className="pb-5">
+            <label htmlFor={id} className="mb-2.5 block text-xs font-semibold text-foreground/90">
+                {t("mfa.code")}
+            </label>
+            <OTPInput
+                id={id}
+                name="code"
+                required
+                minLength={6}
+                maxLength={6}
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                pattern={REGEXP_ONLY_DIGITS}
+                pasteTransformer={(value) => value.replace(/[\s-]/g, "")}
+                containerClassName="h-12 w-full sm:h-14"
+                pushPasswordManagerStrategy="none"
+                render={({ slots }) => (
+                    <div
+                        aria-hidden="true"
+                        className="grid h-full w-full grid-cols-[repeat(3,minmax(0,1fr))_auto_repeat(3,minmax(0,1fr))] items-center gap-1.5 sm:gap-2"
+                    >
+                        {slots.map(({ char, isActive, hasFakeCaret }, index) => (
+                            <Fragment key={index}>
+                                {index === 3 && (
+                                    <span className="h-0.5 w-2 rounded-full bg-muted-foreground/40 sm:w-3" />
+                                )}
+                                <span
+                                    className={cn(
+                                        "grid h-full place-items-center rounded-lg border font-display text-xl font-bold tabular-nums transition-colors sm:text-2xl",
+                                        char
+                                            ? "border-brand-leaf/30 bg-brand-leaf/5"
+                                            : "border-input bg-background",
+                                        isActive &&
+                                            "border-brand-leaf bg-card ring-3 ring-brand-leaf/15",
+                                    )}
+                                >
+                                    {char ??
+                                        (hasFakeCaret ? (
+                                            <span className="h-6 w-0.5 rounded-full bg-brand-leaf motion-safe:animate-pulse" />
+                                        ) : (
+                                            <span className="size-1.5 rounded-full bg-muted-foreground/25" />
+                                        ))}
+                                </span>
+                            </Fragment>
+                        ))}
+                    </div>
+                )}
+            />
+        </div>
+    );
+}
 
 export function TwoFactorFields({ password = false, code = true, recovery = false }) {
     const { t } = useI18n();
@@ -15,24 +74,20 @@ export function TwoFactorFields({ password = false, code = true, recovery = fals
                     label={t("mfa.password")}
                 />
             )}
-            {code && (
-                <FormField
-                    key={String(recovery)}
-                    label={t(recovery ? "mfa.recovery" : "mfa.code")}
-                    inputMode={recovery ? "text" : "numeric"}
-                    name="code"
-                    autoComplete="one-time-code"
-                    required
-                    pattern={recovery ? undefined : "[0-9]{6}"}
-                    maxLength={recovery ? 32 : 6}
-                    placeholder={recovery ? "XXXX-XXXX-XXXX-XXXX" : "000000"}
-                    className={
-                        recovery
-                            ? "font-mono uppercase"
-                            : "text-center font-mono text-lg tracking-[0.4em]"
-                    }
-                />
-            )}
+            {code &&
+                (recovery ? (
+                    <FormField
+                        label={t("mfa.recovery")}
+                        name="code"
+                        autoComplete="one-time-code"
+                        required
+                        maxLength={32}
+                        placeholder="XXXX-XXXX-XXXX-XXXX"
+                        className="font-mono uppercase"
+                    />
+                ) : (
+                    <AuthenticatorCode />
+                ))}
         </>
     );
 }

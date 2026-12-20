@@ -32,8 +32,11 @@ export const en = {
         "Signed in with a recovery code. Lost your phone? Change your authenticator within 10 minutes of signing in using your password.",
     "mfa.scan": "Connect your authenticator",
     "mfa.scanHelp":
-        "Scan this QR code in your authenticator app, then enter the code it shows. Finish within five minutes.",
-    "mfa.manual": "Enter a setup key instead",
+        "Add Jexis to your authenticator app with the QR code or setup key. Enter the code from the app within five minutes.",
+    "mfa.qr": "QR code",
+    "mfa.manual": "Setup key",
+    "mfa.manualHelp": "Enter this key in your authenticator app.",
+    "mfa.copyKey": "Copy key",
     "mfa.save": "Save your recovery codes",
     "mfa.saveHelp":
         "Store these codes somewhere safe, separate from your phone. Each works once. You won’t see this list again.",

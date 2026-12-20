@@ -572,7 +572,7 @@ describe("two-factor settings", () => {
     const path = "/app/settings?tab=password";
     it("confirms setup before enabling 2FA and keeps all secrets out of the store", async () => {
         let enabled = false;
-        const secret = "EXAMPLESECRET";
+        const secret = "ABCD2345EFGH2345IJKL2345MNOP2345";
         const codes = Array.from({ length: 10 }, (_, n) => "BACK-UPCO-DEXX-000" + n);
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
             const req = input as Request;
@@ -596,10 +596,23 @@ describe("two-factor settings", () => {
         await browser.click(await screen.findByRole("button", { name: "Enable 2FA" }));
         await browser.type(screen.getByLabelText("Current password"), "example-password");
         await browser.click(screen.getByRole("button", { name: "Continue" }));
-        expect(await screen.findByText(secret)).toBeInTheDocument();
+        const manual = await screen.findByRole("button", { name: "Setup key" });
+        const qr = screen.getByRole("button", { name: "QR code" });
+        expect(qr).toHaveAttribute("aria-pressed", "true");
+        expect(screen.queryByText("Copy key")).toBeNull();
+        await browser.click(manual);
+        expect(manual).toHaveAttribute("aria-pressed", "true");
+        expect(screen.getByText("ABCD 2345 EFGH 2345 IJKL 2345 MNOP 2345")).toBeVisible();
+        await browser.click(screen.getByRole("button", { name: "Copy key" }));
+        expect(await navigator.clipboard.readText()).toBe(secret);
+        await browser.click(qr);
+        expect(screen.queryByText("Copied")).toBeNull();
         expect(enabled).toBe(false);
         expect(JSON.stringify(store.getState())).not.toContain(secret);
-        await browser.type(screen.getByLabelText("6-digit code from your app"), "012345");
+        const otp = screen.getByLabelText("6-digit code from your app");
+        await browser.click(otp);
+        await browser.paste("012 345");
+        expect(otp).toHaveValue("012345");
         await browser.click(screen.getByRole("button", { name: "Verify" }));
         expect(await screen.findByText(codes[9])).toBeInTheDocument();
         expect(JSON.stringify(store.getState())).not.toContain(codes[0]);

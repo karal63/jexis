@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ShieldCheck, KeyRound, Copy, Download } from "lucide-react";
+import { ShieldCheck, KeyRound, Copy, Download, QrCode, Check } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useAppDispatch } from "@/app/hooks";
 import { authApi } from "@/features/auth/api/authApi";
@@ -174,25 +174,7 @@ function ManagementDialog({
             }}
         >
             <form key={setup ? "confirm" : action} className="mt-5" onSubmit={submit}>
-                {setup && !expired && (
-                    <>
-                        <QRCodeSVG
-                            value={setup.uri}
-                            size={184}
-                            marginSize={4}
-                            title={t("mfa.scan")}
-                            className="mx-auto"
-                        />
-                        <details className="mb-4 text-sm">
-                            <summary className="cursor-pointer text-center text-brand-leaf">
-                                {t("mfa.manual")}
-                            </summary>
-                            <code className="mt-2 block select-all break-all text-center">
-                                {setup.secret}
-                            </code>
-                        </details>
-                    </>
-                )}
+                {setup && !expired && <AuthenticatorSetup setup={setup} />}
                 {!expired && <TwoFactorFields password={!setup} code={!!setup || needsCode} />}
                 <FormError message={error} />
                 <div className="flex flex-wrap justify-end gap-2">
@@ -215,6 +197,82 @@ function ManagementDialog({
                 </div>
             </form>
         </Dialog>
+    );
+}
+
+function AuthenticatorSetup({ setup }: { setup: Setup }) {
+    const { t } = useI18n();
+    const [manual, setManual] = useState(false);
+    const [copy, setCopy] = useState<"copyKey" | "copied" | "copyFailed">("copyKey");
+
+    async function copyKey() {
+        try {
+            await navigator.clipboard.writeText(setup.secret);
+            setCopy("copied");
+        } catch {
+            setCopy("copyFailed");
+        }
+    }
+
+    return (
+        <div className="mb-5">
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+                {(
+                    [
+                        ["qr", QrCode],
+                        ["manual", KeyRound],
+                    ] as const
+                ).map(([method, Icon]) => (
+                    <button
+                        key={method}
+                        type="button"
+                        aria-pressed={manual === (method === "manual")}
+                        onClick={() => {
+                            setManual(method === "manual");
+                            setCopy("copyKey");
+                        }}
+                        className="flex min-h-9 items-center justify-center gap-2 rounded-lg px-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-card aria-pressed:text-brand-leaf aria-pressed:shadow-sm"
+                    >
+                        <Icon size={15} aria-hidden />
+                        {t(method === "qr" ? "mfa.qr" : "mfa.manual")}
+                    </button>
+                ))}
+            </div>
+            <div className="mt-4 grid min-h-48 place-items-center">
+                {manual ? (
+                    <div className="flex w-full flex-col items-center gap-3 rounded-xl border border-border bg-background px-3 py-4 text-center">
+                        <p className="text-xs text-muted-foreground">{t("mfa.manualHelp")}</p>
+                        <code
+                            dir="ltr"
+                            className="max-w-[22ch] select-all font-mono text-sm font-semibold tracking-wider sm:text-base"
+                        >
+                            {setup.secret.match(/.{1,4}/g)?.join(" ")}
+                        </code>
+                        <Button
+                            size="small"
+                            variant="secondary"
+                            className="bg-card"
+                            onClick={copyKey}
+                        >
+                            {copy === "copied" ? (
+                                <Check size={14} aria-hidden />
+                            ) : (
+                                <Copy size={14} aria-hidden />
+                            )}
+                            <span aria-live="polite">{t(`mfa.${copy}`)}</span>
+                        </Button>
+                    </div>
+                ) : (
+                    <QRCodeSVG
+                        value={setup.uri}
+                        size={192}
+                        marginSize={4}
+                        title={t("mfa.qr")}
+                        className="rounded-xl border border-border bg-white shadow-sm"
+                    />
+                )}
+            </div>
+        </div>
     );
 }
 

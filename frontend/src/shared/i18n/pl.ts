@@ -37,8 +37,11 @@ export const pl: Record<
         "Zalogowano kodem odzyskiwania. Jeśli telefon zaginął, w ciągu 10 minut od zalogowania możesz zmienić aplikację za pomocą hasła.",
     "mfa.scan": "Połącz aplikację",
     "mfa.scanHelp":
-        "Zeskanuj kod QR w aplikacji uwierzytelniającej i wpisz wyświetlony kod. Masz na to pięć minut.",
-    "mfa.manual": "Wprowadź klucz ręcznie",
+        "Dodaj Jexis w aplikacji za pomocą kodu QR lub klucza. W ciągu pięciu minut wpisz kod z aplikacji.",
+    "mfa.qr": "Kod QR",
+    "mfa.manual": "Klucz",
+    "mfa.manualHelp": "Wpisz ten klucz w aplikacji uwierzytelniającej.",
+    "mfa.copyKey": "Kopiuj klucz",
     "mfa.save": "Zapisz kody odzyskiwania",
     "mfa.saveHelp":
         "Przechowuj kody w bezpiecznym miejscu poza telefonem. Każdy kod działa tylko raz. Lista nie będzie ponownie dostępna.",
