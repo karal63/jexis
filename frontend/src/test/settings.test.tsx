@@ -570,6 +570,19 @@ describe("settings reliability", () => {
 
 describe("two-factor settings", () => {
     const path = "/app/settings?tab=password";
+    it("keeps the complete code when a required password is missing", async () => {
+        const fetch = vi
+            .spyOn(globalThis, "fetch")
+            .mockImplementation(async () => Response.json({ enabled: true, remaining: 8 }));
+        mount(accountUser, path);
+        const browser = userEvent.setup();
+        await browser.click(await screen.findByRole("button", { name: "Disable 2FA" }));
+        const input = screen.getByLabelText("6-digit code from your app");
+        await browser.type(input, "123456");
+        expect(input).toHaveValue("123456");
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
     it("confirms setup before enabling 2FA and keeps all secrets out of the store", async () => {
         let enabled = false;
         const secret = "ABCD2345EFGH2345IJKL2345MNOP2345";
@@ -612,8 +625,6 @@ describe("two-factor settings", () => {
         const otp = screen.getByLabelText("6-digit code from your app");
         await browser.click(otp);
         await browser.paste("012 345");
-        expect(otp).toHaveValue("012345");
-        await browser.click(screen.getByRole("button", { name: "Verify" }));
         expect(await screen.findByText(codes[9])).toBeInTheDocument();
         expect(JSON.stringify(store.getState())).not.toContain(codes[0]);
         const done = screen.getByRole("button", { name: "Done" });
@@ -667,7 +678,6 @@ describe("two-factor settings", () => {
             }
             await browser.type(screen.getByLabelText("Current password"), "example-password");
             await browser.type(screen.getByLabelText("6-digit code from your app"), "654321");
-            await browser.click(screen.getByRole("button", { name: "Verify" }));
             await screen.findByRole("alertdialog");
             expect(attempts).toBe(2);
             expect(JSON.stringify(store.getState())).not.toContain("private-proof");

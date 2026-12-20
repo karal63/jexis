@@ -1,4 +1,4 @@
-import { Fragment, useId } from "react";
+import { Fragment, useId, useRef, useState } from "react";
 import { OTPInput, REGEXP_ONLY_DIGITS } from "input-otp";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { cn } from "@/shared/lib/utils";
@@ -8,21 +8,44 @@ import { PasswordInput } from "@/shared/ui/password-input";
 function AuthenticatorCode() {
     const { t } = useI18n();
     const id = useId();
+    const input = useRef<HTMLInputElement>(null);
+    const [digits, setDigits] = useState("");
+
+    function submitCode() {
+        const form = input.current?.form;
+        if (!form?.checkValidity()) return;
+        form.requestSubmit();
+        // The form reads the code synchronously. Start fresh if the user needs to retry.
+        setDigits("");
+    }
+
+    function preparePaste(value: string) {
+        const pasted = value.replace(/[\s-]/g, "");
+        if (!/^[0-9]{1,6}$/.test(pasted)) return "";
+        // Replace a partial entry instead of submitting a mixture of two codes.
+        if (pasted.length === 6) input.current?.select();
+        return pasted;
+    }
+
     return (
         <div className="pb-5">
             <label htmlFor={id} className="mb-2.5 block text-xs font-semibold text-foreground/90">
                 {t("mfa.code")}
             </label>
             <OTPInput
+                ref={input}
                 id={id}
                 name="code"
+                value={digits}
+                onChange={setDigits}
+                onComplete={submitCode}
                 required
                 minLength={6}
                 maxLength={6}
                 autoComplete="one-time-code"
                 inputMode="numeric"
                 pattern={REGEXP_ONLY_DIGITS}
-                pasteTransformer={(value) => value.replace(/[\s-]/g, "")}
+                pasteTransformer={preparePaste}
                 containerClassName="h-12 w-full sm:h-14"
                 pushPasswordManagerStrategy="none"
                 render={({ slots }) => (

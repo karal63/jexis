@@ -67,8 +67,12 @@ describe("auth forms", () => {
                 screen.getByLabelText(recovery ? "Recovery code" : "6-digit code from your app"),
                 code,
             );
-            await userEvent.click(screen.getByRole("button", { name: "Verify" }));
+            if (recovery) {
+                expect(fetch).toHaveBeenCalledTimes(1);
+                await userEvent.click(screen.getByRole("button", { name: "Verify" }));
+            }
             await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(recovery));
+            expect(fetch).toHaveBeenCalledTimes(2);
             const verify = fetch.mock.calls[1][0] as Request;
             expect(verify.url).toMatch(/\/auth\/2fa\/verify$/);
             expect(verify.headers.get("X-Jexis-Action")).toBe("two-factor");
@@ -80,6 +84,30 @@ describe("auth forms", () => {
             expect(JSON.stringify(store.getState())).not.toContain(code);
         },
     );
+    it("submits only complete codes and lets a pasted code retry a rejected one", async () => {
+        const browser = userEvent.setup();
+        const fetch = mockFetch(async (request) => {
+            if (request.url.endsWith("/auth/login")) return json({ status: "MFA_REQUIRED" }, 202);
+            const { code } = await request.json();
+            return code === "012345" ? json(user) : json({ code: "MFA_INVALID" }, 400);
+        });
+        const { onSuccess } = mountForm();
+        await fillLogin();
+        const input = await screen.findByLabelText("6-digit code from your app");
+        await browser.type(input, "12345");
+        expect(fetch).toHaveBeenCalledTimes(1);
+        await browser.keyboard("6");
+        await screen.findByRole("alert");
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(input).toHaveValue("");
+        await browser.paste("1234567");
+        expect(fetch).toHaveBeenCalledTimes(2);
+        await browser.keyboard("98");
+        await browser.paste("012-345");
+        await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce());
+        expect(fetch).toHaveBeenCalledTimes(3);
+    });
+
     it("associates validation errors with fields and sends no invalid request", async () => {
         const fetch = mockFetch(() => json(user));
         mountForm();
