@@ -146,6 +146,7 @@ class AuditLogIntegrationTest {
     }
 
     @Test void recordsOnlyChangedSubscriptionAndDisputeValues() throws Exception {
+        var admin = members.saveAndFlush(new Member(account, user("Manager"), Role.ADMIN));
         var plan = new Plan();
         plan.setName("Pro");
         var price = new Price();
@@ -166,6 +167,8 @@ class AuditLogIntegrationTest {
             disputes.updated(dispute, DisputeStatus.UNDER_REVIEW, 4500L, null);
             disputes.updated(dispute, DisputeStatus.WON, 4500L, null);
         });
+        assertThat(inbox(login(admin.getUser()), "").toString()).contains("DISPUTE_UPDATED").doesNotContain("PAUSED");
+        assertThat(inbox(token, "/unread-count").get("count").asInt()).isEqualTo(2);
         var events = history("").get("items");
         assertThat(events.size()).isEqualTo(2);
         assertThat(events.toString()).contains("WON", "UNDER_REVIEW", "PAUSED", "paymentMethod")
@@ -331,6 +334,70 @@ class AuditLogIntegrationTest {
         }
     }
 
+    private JsonNode inbox(String actor, String suffix) throws Exception {
+        var response = send(actor, "GET", path + "/notifications" + suffix, null);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return json.readTree(response.body());
+    }
+
+    @Test void personalInboxIsScopedFilteredAndRevokedWithMembership() throws Exception {
+        var admin = members.saveAndFlush(new Member(account, user("Manager"), Role.ADMIN));
+        var target = members.saveAndFlush(new Member(account, user("Jamie"), Role.MEMBER));
+        var adminToken = login(admin.getUser());
+        var personalToken = login(target.getUser());
+        var url = path + "/members/" + target.getId();
+        for (String name : List.of("Jamie_1", "Jamie_2", "Jamie_2")) {
+            assertThat(send(token, "PUT", url + "/display-name",
+                    "{\"displayName\":\"" + name + "\"}").statusCode()).isEqualTo(200);
+        }
+        assertThat(inbox(token, "/unread-count").get("count").asInt()).isZero();
+        assertThat(inbox(adminToken, "/unread-count").get("count").asInt()).isEqualTo(2);
+        var page = inbox(personalToken, "?unread=true&pageSize=1&resourceType=MEMBER&search=alex");
+        assertThat(page.get("totalPages").asInt()).isEqualTo(2);
+        assertThat(page.at("/items/0/event/changes/displayName/after").asString()).isEqualTo("Jamie_2");
+        assertThat(page.toString()).doesNotContain(owner.getId().toString(), target.getId().toString());
+        var id = page.at("/items/0/id").asString();
+        var mark = path + "/notifications/" + id + "/read";
+        assertThat(send(adminToken, "PATCH", mark, null).statusCode()).isEqualTo(404);
+        var other = accounts.saveAndFlush(new Account(owner.getEmail(), "acct_" + UUID.randomUUID(), owner));
+        members.saveAndFlush(new Member(other, target.getUser(), Role.MEMBER));
+        assertThat(send(personalToken, "PATCH", "/accounts/" + other.getId() + "/notifications/" + id + "/read",
+                null).statusCode()).isEqualTo(404);
+        for (int i = 0; i < 2; i++) assertThat(send(personalToken, "PATCH", mark, null).statusCode()).isEqualTo(204);
+        assertThat(inbox(personalToken, "?unread=false").get("totalItems").asInt()).isOne();
+        assertThat(send(personalToken, "PATCH", path + "/notifications/read-all", null).statusCode()).isEqualTo(204);
+        assertThat(inbox(personalToken, "/unread-count").get("count").asInt()).isZero();
+        assertThat(inbox(adminToken, "/unread-count").get("count").asInt()).isEqualTo(2);
+        assertThat(send(token, "PATCH", path + "/members/" + admin.getId() + "/edit",
+                "{\"role\":\"MEMBER\"}").statusCode()).isEqualTo(200);
+        assertThat(inbox(adminToken, "/unread-count").get("count").asInt()).isOne();
+        assertThat(inbox(adminToken, "").at("/items/0/event/action").asString()).isEqualTo("MEMBER_ROLE_CHANGED");
+        assertThat(send(token, "POST", url + "/remove", null).statusCode()).isEqualTo(200);
+        assertThat(send(personalToken, "GET", path + "/notifications", null).statusCode()).isEqualTo(403);
+        assertThat(send(personalToken, "PATCH", mark, null).statusCode()).isEqualTo(403);
+        members.saveAndFlush(new Member(account, target.getUser(), Role.MEMBER));
+        assertThat(inbox(personalToken, "").get("totalItems").asInt()).isZero();
+        assertThat(send(token, "GET", path + "/notifications?pageSize=101", null).statusCode()).isEqualTo(400);
+    }
+
+    @Test void onlyCardOwnerAndManagersReceiveCardActivity() throws Exception {
+        var user = user("Cardholder");
+        var other = user("Other");
+        members.saveAndFlush(new Member(account, user, Role.MEMBER));
+        members.saveAndFlush(new Member(account, other, Role.MEMBER));
+        var holder = holders.saveAndFlush(new CardHolder("ich_" + UUID.randomUUID(), account, user,
+                "Jamie", "Private address", "City", "State", "US", "12345", CardHolderStatus.active));
+        var wallet = wallets.saveAndFlush(new Wallet("Confidential", "fa_" + UUID.randomUUID(), account));
+        when(issue.execute(anyString(), anyString(), anyString(), anyString())).thenReturn(stripeCard("4567"));
+        var created = send(token, "POST", "/cards/create", """
+                {"accountId":"%s","cardHolderId":"%s","walletId":"%s"}
+                """.formatted(account.getId(), holder.getId(), wallet.getId()));
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(200);
+        assertThat(inbox(login(user), "").toString()).contains("CARD_ISSUED", "4567")
+                .doesNotContain("Confidential", "Private address", owner.getId().toString());
+        assertThat(inbox(login(other), "").get("totalItems").asInt()).isZero();
+    }
+
     @Test void rollbackDiscardsBothTheMemberChangeAndItsAuditEntry() throws Exception {
         var member = members.saveAndFlush(new Member(account, user("Sam"), Role.MEMBER));
         var actor = new AuthUser(owner.getId(), "Alex", owner.getEmail(), true, List.of());
@@ -347,5 +414,6 @@ class AuditLogIntegrationTest {
         }
         assertThat(members.findById(member.getId()).orElseThrow().getRole()).isEqualTo(Role.MEMBER);
         assertThat(history("").get("totalItems").asInt()).isZero();
+        assertThat(inbox(login(member.getUser()), "/unread-count").get("count").asInt()).isZero();
     }
 }

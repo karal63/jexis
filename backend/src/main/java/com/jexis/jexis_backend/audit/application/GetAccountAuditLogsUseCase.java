@@ -25,7 +25,7 @@ public class GetAccountAuditLogsUseCase {
     public record Entry(UUID id, Instant createdAt, UUID actorId, String actorName, AuditLog.ActorType actorType,
             AuditAction action, AuditLog.ResourceType resourceType, UUID resourceId, String resourceName,
             Map<String, AuditLog.Change> changes, Map<String, String> metadata) {
-        static Entry from(AuditLog log, UUID requestId) {
+        public static Entry from(AuditLog log, UUID requestId) {
             var details = new HashMap<>(log.getMetadata());
             if (requestId != null) details.put("requestId", requestId.toString());
             return new Entry(log.getId(), log.getCreatedAt(), log.getActorId(), log.getActorName(),
@@ -55,7 +55,7 @@ public class GetAccountAuditLogsUseCase {
                 result.getTotalElements(), result.getTotalPages());
     }
 
-    private String pattern(String value) {
+    public static String pattern(String value) {
         if (value == null || value.isBlank()) return "%";
         return "%" + value.strip().toLowerCase(Locale.ROOT)
                 .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";

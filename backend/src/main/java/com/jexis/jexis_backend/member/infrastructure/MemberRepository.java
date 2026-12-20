@@ -14,6 +14,36 @@ import com.jexis.jexis_backend.member.domain.entities.Member;
 import com.jexis.jexis_backend.member.domain.enums.Role;
 
 public interface MemberRepository extends JpaRepository<Member, UUID> {
+    interface Recipient {
+        UUID getId();
+        UUID getUserId();
+        Role getRole();
+    }
+
+    @Query("""
+            select m.id as id, m.user.id as userId, m.role as role from Member m
+            where m.account.id = :accountId and (m.role in (Role.OWNER, Role.ADMIN) or m.id = :personal)
+            """)
+    List<Recipient> notificationRecipients(UUID accountId, UUID personal);
+
+    @Query("""
+            select m.id as id, m.user.id as userId, m.role as role from Member m
+            where m.account.id = :accountId and m.user.id = :userId and m.account.isDeleted = false
+            """)
+    Optional<Recipient> inboxRecipient(UUID accountId, UUID userId);
+
+    @Query("""
+            select m.id from Member m, Card c where c.id = :cardId and c.cardHolder.account.id = :accountId
+            and m.account.id = :accountId and m.user = c.user
+            """)
+    Optional<UUID> cardMember(UUID accountId, UUID cardId);
+
+    @Query("""
+            select m.id from Member m, CardHolder h where h.id = :holderId and h.account.id = :accountId
+            and m.account.id = :accountId and m.user = h.user
+            """)
+    Optional<UUID> holderMember(UUID accountId, UUID holderId);
+
     List<Member> findAllByUserId(UUID userId);
     long countByAccountId(UUID accountId);
     public List<Member> findAllByAccountId(UUID accountId);

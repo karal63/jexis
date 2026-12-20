@@ -1,6 +1,6 @@
 import { en, type TranslationKey, type Translator } from "@/shared/i18n/en";
 import { useRecordFormat, valueLabel } from "@/features/records/recordFormat";
-import type { AuditEntry } from "./auditApi";
+import type { AuditEvent } from "./auditApi";
 
 function translated(t: Translator, key: string, fallback: string) {
     return Object.hasOwn(en, key) ? t(key as TranslationKey) : fallback;
@@ -14,7 +14,7 @@ function fieldLabel(t: Translator, key: string) {
     return translated(t, "audit." + key, key);
 }
 
-export function useAuditFormat(entry: AuditEntry) {
+export function useAuditFormat(entry: AuditEvent) {
     const { t, amount, calendarDate } = useRecordFormat();
     const meta = entry.metadata;
     const currency = meta?.currency;
