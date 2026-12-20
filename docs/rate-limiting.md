@@ -14,6 +14,9 @@ including requests that later fail validation or authentication.
 | --- | --- | --- |
 | POST /auth/login | Client IP | 30 / 1 minute |
 | POST /auth/login | Client IP + normalized email | 5 / 1 minute |
+| POST /auth/2fa/verify and POST /me/2fa/* | Shared client IP | 40 / 5 minutes |
+| Verification and factor management | Shared user ID | 10 / 5 minutes |
+| Creation of login, setup and step-up challenges | User ID | 30 / 5 minutes |
 | POST /auth/signup | Client IP | 5 / 1 hour |
 | POST /auth/forgot-password and POST /users/change-password | Shared client IP | 10 / 1 hour |
 | Both password reset entry points | Shared normalized recipient email | 3 / 1 hour |

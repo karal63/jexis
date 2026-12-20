@@ -47,6 +47,7 @@ API reference at `http://localhost:3000/api/swagger-ui/index.html`.
 
 - [Company notifications](docs/notifications.md) — personal inbox, recipient rules and read status.
 - [Company audit logs](docs/audit-logs.md) — team and financial activity, permissions, API filters and Stripe webhook setup.
+- [Two-factor authentication](docs/two-factor.md) covers setup, recovery and sensitive actions.
 - [Authentication sessions](docs/auth-sessions.md) — refresh rotation, revocation,
   and client session expectations.
 - [Rate limiting](docs/rate-limiting.md) — limits, responses, and Redis outage
@@ -116,6 +117,9 @@ the Spring profile; do not put Spring profile settings into the environment file
 The files contain database, RabbitMQ, JWT, Stripe, SMTP and URL settings. Keep them
 private. Both Git and the Docker build context exclude actual environment files.
 Use independent credentials for DEV and PROD. JWT secrets must be at least 32 bytes.
+Set `MFA_ENCRYPTION_KEY` to a separate Base64-encoded 32-byte key generated once per
+environment with `openssl rand -base64 32`. Keep it stable and backed up separately
+from the database. See [two-factor deployment](docs/two-factor.md#deployment).
 PROD mode can use Stripe test credentials for a local rehearsal.
 
 ## Daily use
