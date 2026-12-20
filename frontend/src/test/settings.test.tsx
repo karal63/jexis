@@ -578,8 +578,10 @@ describe("two-factor settings", () => {
         const browser = userEvent.setup();
         await browser.click(await screen.findByRole("button", { name: "Disable 2FA" }));
         const input = screen.getByLabelText("6-digit code from your app");
-        await browser.type(input, "123456");
+        expect(input).toHaveFocus();
+        await browser.keyboard("123456");
         expect(input).toHaveValue("123456");
+        expect(screen.getByLabelText("Current password")).toHaveFocus();
         expect(fetch).toHaveBeenCalledTimes(1);
     });
 
@@ -610,6 +612,8 @@ describe("two-factor settings", () => {
         await browser.type(screen.getByLabelText("Current password"), "example-password");
         await browser.click(screen.getByRole("button", { name: "Continue" }));
         const manual = await screen.findByRole("button", { name: "Setup key" });
+        expect(screen.getByLabelText("6-digit code from your app")).toHaveFocus();
+        expect(screen.queryByRole("button", { name: "Verify" })).toBeNull();
         const qr = screen.getByRole("button", { name: "QR code" });
         expect(qr).toHaveAttribute("aria-pressed", "true");
         expect(screen.queryByText("Copy key")).toBeNull();
@@ -635,9 +639,9 @@ describe("two-factor settings", () => {
         expect(screen.queryByText(codes[9])).toBeNull();
     });
 
-    it.each([false, true])(
-        "only repeats the original request after verification (cancel = %s)",
-        async (cancel) => {
+    it.each(["cancel", "password first", "code first"])(
+        "only repeats the original request after verification (%s)",
+        async (order) => {
             let attempts = 0;
             vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
                 const req = input as Request;
@@ -670,14 +674,23 @@ describe("two-factor settings", () => {
             const browser = userEvent.setup();
             await browser.click(await screen.findByRole("button", { name: "Send reset link" }));
             await screen.findByRole("dialog");
-            if (cancel) {
+            expect(screen.getByLabelText("6-digit code from your app")).toHaveFocus();
+            expect(screen.queryByRole("button", { name: "Verify" })).toBeNull();
+            if (order === "cancel") {
                 await browser.click(screen.getByRole("button", { name: "Cancel" }));
                 expect(await screen.findByText("Verification cancelled.")).toBeInTheDocument();
                 expect(attempts).toBe(1);
                 return;
             }
-            await browser.type(screen.getByLabelText("Current password"), "example-password");
-            await browser.type(screen.getByLabelText("6-digit code from your app"), "654321");
+            if (order === "code first") {
+                await browser.paste("654321");
+                expect(screen.getByLabelText("Current password")).toHaveFocus();
+                await browser.keyboard("example-password");
+                await browser.click(screen.getByRole("button", { name: "Continue" }));
+            } else {
+                await browser.type(screen.getByLabelText("Current password"), "example-password");
+                await browser.type(screen.getByLabelText("6-digit code from your app"), "654321");
+            }
             await screen.findByRole("alertdialog");
             expect(attempts).toBe(2);
             expect(JSON.stringify(store.getState())).not.toContain("private-proof");

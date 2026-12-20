@@ -175,22 +175,22 @@ function ManagementDialog({
         >
             <form key={setup ? "confirm" : action} className="mt-5" onSubmit={submit}>
                 {setup && !expired && <AuthenticatorSetup setup={setup} />}
-                {!expired && <TwoFactorFields password={!setup} code={!!setup || needsCode} />}
+                {!expired && (
+                    <TwoFactorFields password={!setup} code={!!setup || needsCode} busy={busy} />
+                )}
                 <FormError message={error} />
                 <div className="flex flex-wrap justify-end gap-2">
                     <Button variant="secondary" onClick={close} disabled={busy}>
                         {t("mfa.cancel")}
                     </Button>
-                    {!expired && (
+                    {!expired && !setup && (
                         <Button type="submit" disabled={busy}>
                             {t(
                                 busy
                                     ? "common.wait"
-                                    : setup
-                                      ? "mfa.verify"
-                                      : action === "disable" || action === "regenerate"
-                                        ? `mfa.${action}`
-                                        : "mfa.continue",
+                                    : action === "disable" || action === "regenerate"
+                                      ? `mfa.${action}`
+                                      : "mfa.continue",
                             )}
                         </Button>
                     )}

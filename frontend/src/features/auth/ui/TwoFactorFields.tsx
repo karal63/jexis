@@ -5,7 +5,7 @@ import { cn } from "@/shared/lib/utils";
 import { FormField } from "@/shared/ui/form-field";
 import { PasswordInput } from "@/shared/ui/password-input";
 
-function AuthenticatorCode() {
+function AuthenticatorCode({ busy }: { busy: boolean }) {
     const { t } = useI18n();
     const id = useId();
     const input = useRef<HTMLInputElement>(null);
@@ -13,7 +13,7 @@ function AuthenticatorCode() {
 
     function submitCode() {
         const form = input.current?.form;
-        if (!form?.checkValidity()) return;
+        if (busy || !form?.checkValidity()) return;
         form.requestSubmit();
         // The form reads the code synchronously. Start fresh if the user needs to retry.
         setDigits("");
@@ -29,13 +29,20 @@ function AuthenticatorCode() {
 
     return (
         <div className="pb-5">
-            <label htmlFor={id} className="mb-2.5 block text-xs font-semibold text-foreground/90">
-                {t("mfa.code")}
-            </label>
+            <div className="mb-2.5 flex items-center justify-between gap-2 text-xs">
+                <label htmlFor={id} className="font-semibold text-foreground/90">
+                    {t("mfa.code")}
+                </label>
+                <span role="status" className="text-muted-foreground">
+                    {busy && t("common.wait")}
+                </span>
+            </div>
             <OTPInput
                 ref={input}
                 id={id}
                 name="code"
+                autoFocus
+                readOnly={busy}
                 value={digits}
                 onChange={setDigits}
                 onComplete={submitCode}
@@ -84,7 +91,19 @@ function AuthenticatorCode() {
     );
 }
 
-export function TwoFactorFields({ password = false, code = true, recovery = false }) {
+export function TwoFactorFields({
+    password = false,
+    code = true,
+    recovery = false,
+    busy = false,
+    onPasswordNeeded,
+}: {
+    password?: boolean;
+    code?: boolean;
+    recovery?: boolean;
+    busy?: boolean;
+    onPasswordNeeded?: () => void;
+}) {
     const { t } = useI18n();
     return (
         <>
@@ -95,6 +114,10 @@ export function TwoFactorFields({ password = false, code = true, recovery = fals
                     required
                     maxLength={128}
                     label={t("mfa.password")}
+                    onInvalid={(event) => {
+                        event.currentTarget.focus();
+                        onPasswordNeeded?.();
+                    }}
                 />
             )}
             {code &&
@@ -102,6 +125,7 @@ export function TwoFactorFields({ password = false, code = true, recovery = fals
                     <FormField
                         label={t("mfa.recovery")}
                         name="code"
+                        autoFocus
                         autoComplete="one-time-code"
                         required
                         maxLength={32}
@@ -109,7 +133,7 @@ export function TwoFactorFields({ password = false, code = true, recovery = fals
                         className="font-mono uppercase"
                     />
                 ) : (
-                    <AuthenticatorCode />
+                    <AuthenticatorCode busy={busy} />
                 ))}
         </>
     );

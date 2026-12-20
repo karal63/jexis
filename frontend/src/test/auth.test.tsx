@@ -58,15 +58,16 @@ describe("auth forms", () => {
             );
             const { store, onSuccess } = mountForm();
             await fillLogin();
-            await screen.findByLabelText("6-digit code from your app");
+            expect(await screen.findByLabelText("6-digit code from your app")).toHaveFocus();
+            expect(screen.queryByRole("button", { name: "Verify" })).toBeNull();
             expect(store.getState().session.user).toBeNull();
             expect(onSuccess).not.toHaveBeenCalled();
             const code = recovery ? "ABCD-EFGH-IJKL-MNOP" : "012345";
-            if (recovery) await userEvent.click(screen.getByText("Use a recovery code"));
-            await userEvent.type(
-                screen.getByLabelText(recovery ? "Recovery code" : "6-digit code from your app"),
-                code,
-            );
+            if (recovery) {
+                await userEvent.click(screen.getByText("Use a recovery code"));
+                expect(screen.getByLabelText("Recovery code")).toHaveFocus();
+            }
+            await userEvent.keyboard(code);
             if (recovery) {
                 expect(fetch).toHaveBeenCalledTimes(1);
                 await userEvent.click(screen.getByRole("button", { name: "Verify" }));
@@ -93,13 +94,18 @@ describe("auth forms", () => {
         });
         const { onSuccess } = mountForm();
         await fillLogin();
-        const input = await screen.findByLabelText("6-digit code from your app");
-        await browser.type(input, "12345");
+        await screen.findByLabelText("6-digit code from your app");
+        await browser.click(screen.getByText("Use a recovery code"));
+        await browser.click(screen.getByText("Use authenticator app"));
+        const activeInput = screen.getByLabelText("6-digit code from your app");
+        expect(activeInput).toHaveFocus();
+        expect(screen.queryByRole("button", { name: "Verify" })).toBeNull();
+        await browser.keyboard("12345");
         expect(fetch).toHaveBeenCalledTimes(1);
         await browser.keyboard("6");
         await screen.findByRole("alert");
         expect(fetch).toHaveBeenCalledTimes(2);
-        expect(input).toHaveValue("");
+        expect(activeInput).toHaveValue("");
         await browser.paste("1234567");
         expect(fetch).toHaveBeenCalledTimes(2);
         await browser.keyboard("98");

@@ -48,6 +48,7 @@ function Verification({ prompt, finish }: Interaction) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>();
     const [expired, setExpired] = useState(false);
+    const [codeEnteredFirst, setCodeEnteredFirst] = useState(false);
     async function verify(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         if (busy) return;
@@ -72,15 +73,21 @@ function Verification({ prompt, finish }: Interaction) {
             onClose={() => finish(null)}
         >
             <form className="mt-5" onSubmit={verify}>
-                {!expired && <TwoFactorFields password={prompt.passwordRequired} />}
+                {!expired && (
+                    <TwoFactorFields
+                        password={prompt.passwordRequired}
+                        busy={busy}
+                        onPasswordNeeded={() => setCodeEnteredFirst(true)}
+                    />
+                )}
                 <FormError message={error} />
                 <div className="flex justify-end gap-2">
                     <Button variant="secondary" onClick={() => finish(null)}>
                         {t("mfa.cancel")}
                     </Button>
-                    {!expired && (
+                    {!expired && codeEnteredFirst && (
                         <Button type="submit" disabled={busy}>
-                            {t(busy ? "common.wait" : "mfa.verify")}
+                            {t(busy ? "common.wait" : "mfa.continue")}
                         </Button>
                     )}
                 </div>

@@ -47,11 +47,11 @@ export function TwoFactorLogin({
     return (
         <form onSubmit={verify} className="space-y-4">
             <h2 className="font-display text-lg font-bold">{t("mfa.title")}</h2>
-            {!expired && <TwoFactorFields recovery={recovery} />}
+            {!expired && <TwoFactorFields recovery={recovery} busy={busy} />}
             <FormError message={error} />
             {!expired && (
                 <>
-                    <AuthSubmit loading={busy}>{t("mfa.verify")}</AuthSubmit>
+                    {recovery && <AuthSubmit loading={busy}>{t("mfa.verify")}</AuthSubmit>}
                     <button
                         type="button"
                         className="block w-full text-sm font-semibold text-brand-leaf"
