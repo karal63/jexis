@@ -12,6 +12,7 @@ application.yml
 /.env
 .postman
 postman
+/jexis-recovery-codes.txt
 
 ### STS ###
 .apt_generated
