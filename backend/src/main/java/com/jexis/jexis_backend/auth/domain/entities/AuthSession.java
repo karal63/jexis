@@ -33,6 +33,7 @@ public class AuthSession {
     private Instant createdAt;
 
     private Instant revokedAt;
+    private Instant recoveryUntil;
 
     @Column(length = 64)
     private String browser;
