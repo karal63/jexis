@@ -19,6 +19,8 @@ API keeps its `/api` prefix. Select the environment using the launch scripts.
   have separate administrative routes.
 - **Business accounts and teams:** create and manage company accounts, add or
   remove members, and apply plan entitlements and configurable resource limits.
+  Account admins and owners can see whether each member has enabled two-factor
+  authentication in the Team directory and on the member's overview.
   New business accounts receive a local free subscription; paid plans use Stripe
   billing. See [free subscription behavior](docs/free-subscriptions.md) and
   [member financial records](docs/member-resources.md).
