@@ -53,6 +53,10 @@ public class TwoFactorService {
         return factors.existsById(id);
     }
 
+    public Set<UUID> enabledUserIds(Collection<UUID> userIds) {
+        return userIds.isEmpty() ? Set.of() : factors.findEnabledUserIds(userIds);
+    }
+
     public void verify(UUID id, String code) {
         var factor = factors.findById(id).orElseThrow(TwoFactorException::expired);
         long step = totp.verify(encryption.decrypt(id, factor.getEncryptedSecret()), code,

@@ -63,6 +63,15 @@ used again, including across sessions and operations. Wait for the next code
 if an action follows immediately after login. Verification accepts one
 adjacent 30-second step in either direction. See [rate limits](rate-limiting.md).
 
+## Team visibility
+
+Account admins and owners can see each member's 2FA status in the Team
+directory and member overview. `GET /accounts/{id}/members` includes the
+boolean `twoFactorEnabled` on each member. `GET /accounts/{id}/members/{memberId}`
+includes the same field only for admins and owners of that account. The field
+is omitted for ordinary members. A pending initial setup counts as disabled
+until the user confirms the authenticator.
+
 ## Sensitive actions
 
 For enrolled users the server checks existing permissions and requires a fresh

@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.auth;
 
+import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.auth.application.dto.TokenPair;
 import com.jexis.jexis_backend.auth.application.security.AuthSessionService;
 import com.jexis.jexis_backend.auth.application.useCases.RefreshTokensUseCase;
@@ -8,6 +9,8 @@ import com.jexis.jexis_backend.auth.domain.exception.InvalidRtException;
 import com.jexis.jexis_backend.auth.infrastructure.AuthSessionRepository;
 import com.jexis.jexis_backend.auth.infrastructure.security.JwtUtil;
 import com.jexis.jexis_backend.common.hashUtils.HashUtils;
+import com.jexis.jexis_backend.member.domain.entities.Member;
+import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
 import com.jexis.jexis_backend.user.application.useCases.ChangePasswordUseCase;
 import com.jexis.jexis_backend.user.application.useCases.DeleteUserUseCase;
@@ -660,6 +663,47 @@ class AuthSessionIntegrationTest {
         assertThat(request("GET", "/me/2fa", current, null).body()).contains("\"enabled\":true", "\"remaining\":10")
                 .doesNotContain(secret, codes.get(0).asString());
         return new Enrollment(user, current, secret, codes.get(0).asString());
+    }
+
+    @Test void onlyAccountManagersSeeMemberTwoFactorStatus() throws Exception {
+        var enrolled = enroll();
+        User owner = user(), admin = user(), viewer = user();
+        var account = accounts.saveAndFlush(new Account(owner.getEmail(), "acct_" + UUID.randomUUID(), owner));
+        members.save(new Member(account, owner, Role.OWNER));
+        members.save(new Member(account, admin, Role.ADMIN));
+        var disabled = members.save(new Member(account, viewer, Role.MEMBER));
+        var enabled = members.save(new Member(account, enrolled.user(), Role.MEMBER));
+        String path = "/accounts/" + account.getId() + "/members";
+
+        for (User manager : List.of(owner, admin)) {
+            String cookie = cookie(sessions.create(manager.getId()));
+            var directory = request("GET", path + "?role=MEMBER", cookie, null);
+            assertThat(directory.statusCode()).as(directory.body()).isEqualTo(200);
+            var rows = json.readTree(directory.body()).get("items");
+            assertThat(rows.size()).isEqualTo(2);
+            for (var row : rows) {
+                boolean expected = row.get("id").asString().equals(enabled.getId().toString());
+                assertThat(row.get("twoFactorEnabled").booleanValue()).isEqualTo(expected);
+                assertThat(row.get("user").has("twoFactorEnabled")).isFalse();
+            }
+            for (var target : List.of(enabled, disabled)) {
+                var detail = request("GET", path + "/" + target.getId(), cookie, null);
+                assertThat(detail.statusCode()).as(detail.body()).isEqualTo(200);
+                assertThat(json.readTree(detail.body()).get("twoFactorEnabled").booleanValue())
+                        .isEqualTo(target == enabled);
+                assertThat(detail.body()).doesNotContain(enrolled.secret(), enrolled.backup(), "encryptedSecret", "enabledAt");
+            }
+        }
+
+        var other = accounts.saveAndFlush(new Account(viewer.getEmail(), "acct_" + UUID.randomUUID(), viewer));
+        members.save(new Member(other, viewer, Role.OWNER));
+        String viewerCookie = cookie(sessions.create(viewer.getId()));
+        assertThat(request("GET", path, viewerCookie, null).statusCode()).isEqualTo(403);
+        var detail = request("GET", path + "/" + enabled.getId(), viewerCookie, null);
+        assertThat(detail.statusCode()).isEqualTo(200);
+        assertThat(detail.body()).doesNotContain("twoFactorEnabled");
+        assertThat(request("GET", "/accounts/" + other.getId() + "/members/" + enabled.getId(),
+                viewerCookie, null).statusCode()).isEqualTo(404);
     }
 
     private String beginLogin(User user) throws Exception {
