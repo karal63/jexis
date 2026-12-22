@@ -289,6 +289,52 @@ class AuditLogIntegrationTest {
         return "/me/invitations/" + json.readTree(response.body()).get("id").asString();
     }
 
+    @Test void invitationCanPrecedeSignupAndIsScopedToItsCompany() throws Exception {
+        String email = UUID.randomUUID() + "@example.com";
+        String payload = json.writeValueAsString(java.util.Map.of("email", email, "role", "MEMBER"));
+        var created = send(token, "POST", path + "/invitations", payload);
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(200);
+        assertThat(users.findByEmail(email)).isEmpty();
+        var id = json.readTree(created.body()).get("id").asString();
+        var other = accounts.saveAndFlush(new Account(owner.getEmail(), "acct_" + UUID.randomUUID(), owner));
+        members.saveAndFlush(new Member(other, owner, Role.OWNER));
+        var otherPath = "/accounts/" + other.getId() + "/invitations";
+        assertThat(send(token, "POST", otherPath + "/" + id + "/revoke", null).statusCode()).isEqualTo(404);
+        assertThat(send(token, "POST", otherPath, payload).statusCode()).isEqualTo(200);
+        var target = new User("Sam", "Test", email, null, "unused-hash", null, List.of(UserRole.USER));
+        target.setIsActivated(true);
+        var recipient = login(users.saveAndFlush(target));
+        assertThat(json.readTree(send(recipient, "GET", "/me/invitations", null).body()).size()).isEqualTo(2);
+        assertThat(send(recipient, "POST", "/me/invitations/" + id + "/accept", null).statusCode()).isEqualTo(200);
+        assertThat(members.countByAccountId(other.getId())).isOne();
+        assertThat(send(recipient, "GET", path + "/invitations", null).statusCode()).isEqualTo(403);
+        assertThat(send(token, "POST", path + "/invitations", payload).body()).contains("MEMBER_EXISTS");
+    }
+
+    @Test void parallelAcceptsCreateOnlyOneMembership() throws Exception {
+        var target = user("Sam");
+        target.setIsActivated(true);
+        users.saveAndFlush(target);
+        var recipient = login(target);
+        var accept = invite(target, "MEMBER") + "/accept";
+        var start = new java.util.concurrent.CyclicBarrier(2);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<Integer> task = () -> {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return send(recipient, "POST", accept, null).statusCode();
+            };
+            var first = pool.submit(task);
+            var second = pool.submit(task);
+            assertThat(List.of(first.get(15, java.util.concurrent.TimeUnit.SECONDS),
+                    second.get(15, java.util.concurrent.TimeUnit.SECONDS))).containsExactlyInAnyOrder(200, 409);
+            assertThat(members.countByAccountId(account.getId())).isEqualTo(2);
+            assertThat(history("?action=MEMBER_ADDED").get("totalItems").asInt()).isOne();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     @Test void invitationsRequireVerifiedRecipientAndCreateOneMembershipAndOneNotification() throws Exception {
         var target = user("Sam");
         var review = invite(target, "ADMIN");
@@ -337,13 +383,13 @@ class AuditLogIntegrationTest {
         assertThat(send(adminToken, "POST", url + "/revoke", null).statusCode()).isEqualTo(403);
         assertThat(send(token, "POST", url + "/resend", null).statusCode()).isEqualTo(429);
         jdbc.update("update member_invitations set last_sent_at = ? where email = ?",
-                java.time.Instant.now().minusSeconds(120), target.getEmail());
+                java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(120)), target.getEmail());
         assertThat(send(token, "POST", url + "/resend", null).body()).contains("\"sendCount\":2");
         assertThat(send(token, "POST", url + "/revoke", null).statusCode()).isEqualTo(200);
         assertThat(send(recipient, "POST", review + "/accept", null).statusCode()).isEqualTo(409);
         var next = invite(target, "MEMBER");
         jdbc.update("update member_invitations set expires_at = ? where email = ?",
-                java.time.Instant.now().minusSeconds(1), target.getEmail());
+                java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(1)), target.getEmail());
         assertThat(send(recipient, "POST", next + "/accept", null).statusCode()).isEqualTo(409);
         expiry.expireDue();
         assertThat(history("?action=MEMBER_INVITATION_EXPIRED").get("totalItems").asInt()).isOne();
