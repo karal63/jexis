@@ -17,7 +17,7 @@ API keeps its `/api` prefix. Select the environment using the launch scripts.
   rotating refresh tokens, password recovery, logout, and revocable sessions.
   Business accounts contain members with role-based access; global administrators
   have separate administrative routes.
-- **Business accounts and teams:** create and manage company accounts, add or
+- **Business accounts and teams:** create and manage company accounts, invite or
   remove members, and apply plan entitlements and configurable resource limits.
   Account admins and owners can see whether each member has enabled two-factor
   authentication in the Team directory and on the member's overview.
@@ -47,6 +47,7 @@ API reference at `http://localhost:3000/api/swagger-ui/index.html`.
 
 ## Product and operations guides
 
+- [Employee invitations](docs/invitations.md) — email, in-app responses, roles and expiry.
 - [Company notifications](docs/notifications.md) — personal inbox, recipient rules and read status.
 - [Company audit logs](docs/audit-logs.md) — team and financial activity, permissions, API filters and Stripe webhook setup.
 - [Two-factor authentication](docs/two-factor.md) covers setup, recovery and sensitive actions.
@@ -63,7 +64,7 @@ API reference at `http://localhost:3000/api/swagger-ui/index.html`.
   funding history and webhook setup.
 - [Outbound transfer retries](docs/outbound-transfer-retries.md) — safe use of
   idempotency keys and reconciliation requirements.
-- [Email delivery](docs/email-delivery.md) — activation and recovery messages.
+- [Email delivery](docs/email-delivery.md) — invitations, activation and recovery messages.
 - [Environment and operations guide](docs/environments.md) — existing data,
   migrations, backups, and deployment checks.
 
@@ -174,8 +175,8 @@ inbound ports 80 and 443. Then run:
 
 Caddy obtains and renews HTTPS certificates. For a local production rehearsal, keep
 `CADDY_ADDRESS=http://localhost` and `PUBLIC_API_URL=http://localhost/api`.
-`APP_ORIGIN` is the frontend URL; the frontend is not included in this repository.
-Activation emails use `PUBLIC_API_URL`, password-reset emails use `APP_ORIGIN`.
+`APP_ORIGIN` is the [frontend](frontend/README.md) URL. Activation emails use
+`PUBLIC_API_URL`. Password-reset and invitation emails use `APP_ORIGIN`.
 
 Containers restart when Docker restarts; enable the Docker service at server boot.
 After updating source, rerun `./scripts/prod` to rebuild. Startup is not an atomic

@@ -28,6 +28,15 @@ access to company history.
 Only committed membership changes appear. Unchanged values and profile edits
 outside the company produce no events.
 
+## Employee invitations
+
+V26 adds the `INVITATION` resource. Actions use the prefix `MEMBER_INVITATION_`
+with `CREATED`, `RESENT`, `REVOKED`, `DECLINED`, `ACCEPTED`, `EXPIRED` or
+`BLOCKED`. The latter records the first capacity denial. Expiration uses a
+system actor. The resource name contains a short invitation ID that matches
+the [invitation directory](invitations.md). The role is in metadata.
+Acceptance also records `MEMBER_ADDED` with the new membership ID.
+
 ## Financial activity
 
 Financial history starts with V23. There is no backfill. Stripe events show
@@ -136,8 +145,9 @@ Historical identifiers and names are retained after membership and user
 deletion. There is no automatic expiration. Include this data in backup and
 retention planning.
 
-For a smoke test, add a member in a test company, change their role, then remove
-them. Verify the three events as the owner. Check that the removed member
+For a smoke test, invite a member to a test company. After they accept, change
+their role and remove them. As the owner, check for two invitation events and
+three membership events. Check that the removed member
 cannot fetch the log and that a second company's history is unchanged.
 In Stripe test mode, freeze a test card and replay the update webhook. Verify
 that the freeze appears once with the correct actor and a masked card label.

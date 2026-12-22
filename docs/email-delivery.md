@@ -1,6 +1,6 @@
 # Email delivery
 
-Activation user creation and password-reset token creation commit their email outbox
+Invitation sends and resends, signup and password resets commit their email outbox
 entries in the same database transaction. RabbitMQ outages do not roll back successful
 registration: committed emails remain in `email_outbox` for publication after recovery.
 The publisher locks up to 20 due rows with `FOR UPDATE SKIP LOCKED`, permitting multiple

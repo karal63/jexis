@@ -1,17 +1,20 @@
-# Authentication rate limiting
+# Authentication and invitation rate limiting
 
 Bucket4j 8.16.0 uses Redis through Lettuce to share atomic token buckets across
-backend instances. This first stage protects authentication and password recovery.
-Stripe operations, ordinary reads, and account-wide business-operation limits are
-not implemented yet. Webhooks, logout, and health checks are outside these policies.
+backend instances. These protect authentication, password recovery and
+[employee invitation](invitations.md) mail. Webhooks, logout and health checks
+are outside these policies.
 
 ## Policies
 
-Paths below are relative to the `/api` context path. All limits count attempts,
-including requests that later fail validation or authentication.
+Paths below are relative to the `/api` context path. Invitation mail checks
+run after authorization and validation, immediately before enqueueing. Each
+invitation also enforces a 60-second resend cooldown in the database.
 
 | Request | Bucket identity | Capacity / refill period |
 | --- | --- | --- |
+| Invitation create or resend | Company ID | 100 / 24 hours |
+| Invitation create or resend | Company ID + normalized email | 5 / 24 hours |
 | POST /auth/login | Client IP | 30 / 1 minute |
 | POST /auth/login | Client IP + normalized email | 5 / 1 minute |
 | POST /auth/2fa/verify and POST /me/2fa/* | Shared client IP | 40 / 5 minutes |
