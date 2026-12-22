@@ -16,12 +16,10 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
 import com.jexis.jexis_backend.common.web.error.ErrorResponse;
-import com.jexis.jexis_backend.member.application.dto.CreateMemberDto;
 import com.jexis.jexis_backend.member.application.dto.EditMemberDto;
 import com.jexis.jexis_backend.member.application.dto.EditMemberDisplayNameDto;
 import com.jexis.jexis_backend.member.application.dto.MemberResponseDto;
 import com.jexis.jexis_backend.member.application.security.MemberAuthorization;
-import com.jexis.jexis_backend.member.application.useCases.AddMemberUseCase;
 import com.jexis.jexis_backend.member.application.useCases.EditMemberUseCase;
 import com.jexis.jexis_backend.member.application.useCases.GetAccountMembersUseCase;
 import com.jexis.jexis_backend.member.application.useCases.GetMemberUseCase;
@@ -45,7 +43,6 @@ import jakarta.validation.constraints.Pattern;
 public class MemberController {
     private final GetMemberUseCase getMemberUseCase;
     private final GetMembersUseCase getMembersUseCase;
-    private final AddMemberUseCase addMemberUseCase;
     private final EditMemberUseCase editMemberUseCase;
     private final RemoveMemberUseCase removeMemberUseCase;
     private final DtoHelper dtoHelper;
@@ -67,13 +64,6 @@ public class MemberController {
                 pageSize, search, role, sortBy, sortDirection);
 
         return mapToPageAdminResponse(membersPage, page, pageSize);
-    }
-
-    @PostMapping("/members/add")
-    @PreAuthorize("@memberAuthorization.canManage(authentication.principal.id(), #body.accountId)")
-    public MemberResponseDto add(@Valid @RequestBody CreateMemberDto body) {
-        Member member = addMemberUseCase.execute(body);
-        return dtoHelper.toMemberDto(member);
     }
 
     private MemberPageResponseDto mapToPageResponse(Page<Member> membersPage, int page, int pageSize) {

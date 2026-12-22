@@ -1,6 +1,11 @@
 package com.jexis.jexis_backend.audit;
 
 import com.jexis.jexis_backend.account.application.useCases.CheckAccountResourceLimitUseCase;
+import com.jexis.jexis_backend.account.application.dto.AccountResourceLimitDto;
+import com.jexis.jexis_backend.account.domain.enums.AccountResource;
+import com.jexis.jexis_backend.emailService.infrastructure.outbox.EmailOutboxRepository;
+import com.jexis.jexis_backend.invitation.application.InvitationExpiry;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.jexis.jexis_backend.account.application.useCases.EditAccountUseCase;
 import com.jexis.jexis_backend.audit.application.SubscriptionAudit;
 import com.jexis.jexis_backend.audit.application.DisputeAudit;
@@ -52,6 +57,9 @@ import static org.assertj.core.api.Assertions.*;
 @ActiveProfiles("test")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AuditLogIntegrationTest {
+    @Autowired EmailOutboxRepository emails;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired InvitationExpiry expiry;
     @Autowired SubscriptionAudit billing;
     @Autowired DisputeAudit disputes;
     @Autowired EditAccountUseCase syncAccount;
@@ -97,6 +105,8 @@ class AuditLogIntegrationTest {
         member.setDisplayName("Alex Lee");
         members.saveAndFlush(member);
         path = "/accounts/" + account.getId();
+        when(limits.execute(account.getId(), AccountResource.MEMBERS, 1))
+                .thenReturn(new AccountResourceLimitDto(true, 1, 3L, 2, 1, null));
     }
 
     private HttpResponse<String> send(String actor, String method, String url, String data) throws Exception {
@@ -272,11 +282,96 @@ class AuditLogIntegrationTest {
         assertThat(events.toString()).doesNotContain(stripe.getId());
     }
 
+    private String invite(User recipient, String role) throws Exception {
+        var response = send(token, "POST", path + "/invitations",
+                json.writeValueAsString(java.util.Map.of("email", recipient.getEmail().toUpperCase(), "role", role)));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return "/me/invitations/" + json.readTree(response.body()).get("id").asString();
+    }
+
+    @Test void invitationsRequireVerifiedRecipientAndCreateOneMembershipAndOneNotification() throws Exception {
+        var target = user("Sam");
+        var review = invite(target, "ADMIN");
+        var recipient = login(target);
+        assertThat(emails.findAll()).anySatisfy(mail -> {
+            assertThat(mail.getRecipient()).isEqualTo(target.getEmail());
+            assertThat(mail.getBody()).contains("Alex Lee", "administrator", review.substring(3));
+        });
+        assertThat(send(recipient, "GET", review, null).statusCode()).isEqualTo(403);
+        assertThat(send(recipient, "POST", review + "/accept", null).statusCode()).isEqualTo(403);
+        var stranger = user("Other");
+        stranger.setIsActivated(true);
+        users.saveAndFlush(stranger);
+        assertThat(send(login(stranger), "POST", review + "/accept", null).statusCode()).isEqualTo(404);
+        target.setIsActivated(true);
+        users.saveAndFlush(target);
+        assertThat(send(recipient, "GET", "/me/invitations", null).body()).contains("PENDING", "Alex Lee");
+        assertThat(send(recipient, "GET", review, null).statusCode()).isEqualTo(200);
+        assertThat(send(token, "POST", path + "/invitations",
+                "{\"email\":\"" + target.getEmail() + "\",\"role\":\"MEMBER\"}").statusCode()).isEqualTo(409);
+        assertThat(members.countByAccountId(account.getId())).isOne();
+        assertThat(send(recipient, "POST", review + "/accept", null).statusCode()).isEqualTo(200);
+        assertThat(send(recipient, "POST", review + "/decline", null).statusCode()).isEqualTo(409);
+        assertThat(send(recipient, "GET", "/me/invitations", null).body()).isEqualTo("[]");
+        var member = members.findByAccountIdAndUserId(account.getId(), target.getId()).orElseThrow();
+        assertThat(member.getRole()).isEqualTo(Role.ADMIN);
+        assertThat(send(token, "GET", path + "/invitations", null).body()).contains(member.getId().toString(), "ACCEPTED");
+        assertThat(history("").get("totalItems").asInt()).isEqualTo(3);
+        assertThat(inbox(token, "/unread-count").get("count").asInt()).isOne();
+    }
+
+    @Test void invitationPermissionsRevocationExpiryAndResend() throws Exception {
+        var admin = user("Admin");
+        members.saveAndFlush(new Member(account, admin, Role.ADMIN));
+        String adminToken = login(admin);
+        String collection = path + "/invitations";
+        assertThat(send(adminToken, "POST", collection, "{\"email\":\"new@example.org\",\"role\":\"ADMIN\"}").statusCode()).isEqualTo(403);
+        assertThat(send(token, "POST", collection, "{\"email\":\"new@example.org\",\"role\":\"OWNER\"}").statusCode()).isEqualTo(400);
+        assertThat(send(token, "POST", "/members/add", "{}").statusCode()).isEqualTo(404);
+        var target = user("New");
+        target.setIsActivated(true);
+        users.saveAndFlush(target);
+        var recipient = login(target);
+        var review = invite(target, "ADMIN");
+        var url = path + review.substring(3);
+        assertThat(send(adminToken, "POST", url + "/revoke", null).statusCode()).isEqualTo(403);
+        assertThat(send(token, "POST", url + "/resend", null).statusCode()).isEqualTo(429);
+        jdbc.update("update member_invitations set last_sent_at = ? where email = ?",
+                java.time.Instant.now().minusSeconds(120), target.getEmail());
+        assertThat(send(token, "POST", url + "/resend", null).body()).contains("\"sendCount\":2");
+        assertThat(send(token, "POST", url + "/revoke", null).statusCode()).isEqualTo(200);
+        assertThat(send(recipient, "POST", review + "/accept", null).statusCode()).isEqualTo(409);
+        var next = invite(target, "MEMBER");
+        jdbc.update("update member_invitations set expires_at = ? where email = ?",
+                java.time.Instant.now().minusSeconds(1), target.getEmail());
+        assertThat(send(recipient, "POST", next + "/accept", null).statusCode()).isEqualTo(409);
+        expiry.expireDue();
+        assertThat(history("?action=MEMBER_INVITATION_EXPIRED").get("totalItems").asInt()).isOne();
+        assertThat(send(recipient, "POST", invite(target, "MEMBER") + "/decline", null).body()).contains("DECLINED");
+        assertThat(members.countByAccountId(account.getId())).isEqualTo(2);
+    }
+
+    @Test void capacityDenialPreservesPendingInvitationAndNotifiesOnce() throws Exception {
+        var target = user("Sam");
+        target.setIsActivated(true);
+        users.saveAndFlush(target);
+        var review = invite(target, "MEMBER");
+        var recipient = login(target);
+        when(limits.execute(account.getId(), AccountResource.MEMBERS, 1))
+                .thenReturn(new AccountResourceLimitDto(false, 1, 1L, 0, 1, "LIMIT_EXCEEDED"));
+        for (int i = 0; i < 2; i++)
+            assertThat(send(recipient, "POST", review + "/accept", null).body()).contains("INVITATION_CAPACITY");
+        assertThat(send(recipient, "GET", review, null).body()).contains("PENDING");
+        assertThat(members.countByAccountId(account.getId())).isOne();
+        assertThat(inbox(token, "/unread-count").get("count").asInt()).isOne();
+    }
+
     @Test void tracksChangesWithoutDuplicatesAndRetainsHistoricalNamesAfterRemoval() throws Exception {
         var target = user("Sam");
-        var added = send(token, "POST", "/members/add", """
-                {"accountId":"%s","userId":"%s","role":"MEMBER"}
-                """.formatted(account.getId(), target.getId()));
+        var invite = invite(target, "MEMBER");
+        target.setIsActivated(true);
+        users.saveAndFlush(target);
+        var added = send(login(target), "POST", invite + "/accept", null);
         assertThat(added.statusCode()).as(added.body()).isEqualTo(200);
         var memberId = members.findByAccountIdAndUserId(account.getId(), target.getId()).orElseThrow().getId();
         var url = path + "/members/" + memberId;
@@ -285,7 +380,7 @@ class AuditLogIntegrationTest {
             assertThat(send(token, "PUT", url + "/display-name", "{\"displayName\":\" Sam_1 \"}").statusCode()).isEqualTo(200);
         }
         assertThat(send(login(target), "POST", url + "/remove", null).statusCode()).isEqualTo(200);
-        var history = history("");
+        var history = history("?resourceType=MEMBER");
         assertThat(history.get("totalItems").asInt()).isEqualTo(4);
         var items = history.get("items");
         assertThat(items.toString()).doesNotContain("@example.com", "unused-hash", "access_token");
@@ -301,9 +396,9 @@ class AuditLogIntegrationTest {
         assertThat(history("?actorId=" + owner.getId() + "&resourceId=" + memberId +
                 "&actor=alex&action=MEMBER_ROLE_CHANGED&resourceType=MEMBER").get("totalItems").asInt()).isOne();
         assertThat(history("?search=_").get("totalItems").asInt()).isOne();
-        assertThat(history("?pageSize=1&page=2&sortDirection=asc").at("/items/0/id")).isEqualTo(items.get(2).get("id"));
+        assertThat(history("?resourceType=MEMBER&pageSize=1&page=2&sortDirection=asc").at("/items/0/id")).isEqualTo(items.get(2).get("id"));
         var boundary = items.get(2).get("createdAt").asString();
-        assertThat(history("?to=" + boundary).get("totalItems").asInt()).isOne();
+        assertThat(history("?resourceType=MEMBER&to=" + boundary).get("totalItems").asInt()).isOne();
         assertThat(history("?from=" + boundary).get("totalItems").asInt()).isEqualTo(3);
     }
 

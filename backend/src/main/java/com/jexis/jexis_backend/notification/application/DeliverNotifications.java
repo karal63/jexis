@@ -24,7 +24,9 @@ public class DeliverNotifications {
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void deliver(AuditLog event) {
-        if (event.getAction() == AuditAction.ACCOUNT_DELETED) return;
+        // Acceptance also emits MEMBER_ADDED, which already reaches management.
+        if (event.getAction() == AuditAction.ACCOUNT_DELETED
+                || event.getAction() == AuditAction.MEMBER_INVITATION_ACCEPTED) return;
         UUID accountId = event.getAccountId();
         UUID resource = event.getResourceId();
         UUID personal = switch (event.getResourceType()) {

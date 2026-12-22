@@ -27,6 +27,8 @@ public class RateLimitProperties {
             "refresh-user", new Limit(30, Duration.ofMinutes(1))));
 
     public RateLimitProperties() {
+        policies.put("invitation-account", new Limit(100, Duration.ofDays(1)));
+        policies.put("invitation-recipient", new Limit(5, Duration.ofDays(1)));
         policies.put("mfa-user", new Limit(10, Duration.ofMinutes(5)));
         policies.put("mfa-challenge", new Limit(30, Duration.ofMinutes(5)));
         policies.put("mfa-ip", new Limit(40, Duration.ofMinutes(5)));

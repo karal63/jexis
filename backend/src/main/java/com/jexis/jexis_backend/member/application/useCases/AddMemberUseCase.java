@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jexis.jexis_backend.account.application.useCases.LockAccountUseCase;
 import com.jexis.jexis_backend.account.application.useCases.CheckAccountResourceLimitUseCase;
 import com.jexis.jexis_backend.account.domain.enums.AccountResource;
+import com.jexis.jexis_backend.account.domain.exception.ResourceLimitException;
 
 import com.jexis.jexis_backend.account.application.useCases.GetAccountUseCase;
 import com.jexis.jexis_backend.account.domain.entities.Account;
@@ -30,6 +31,17 @@ public class AddMemberUseCase {
 
     @Transactional
     public Member execute(CreateMemberDto body) {
+        Result result = tryAdd(body);
+        if (result.denial() != null)
+            throw new ResourceLimitException(403, result.denial(), "Account resource limit check denied");
+        return result.member();
+    }
+
+    public record Result(Member member, String denial) {}
+
+    // A capacity denial can commit a management notification without committing a membership.
+    @Transactional
+    public Result tryAdd(CreateMemberDto body) {
         lockAccount.execute(body.accountId());
         User user = body.userId() == null
                 ? getUserUseCase.findByPublicId(body.publicId())
@@ -40,11 +52,12 @@ public class AddMemberUseCase {
 
         Account account = getAccountUseCase.execute(body.accountId());
 
-        checkLimit.requireCapacity(body.accountId(), AccountResource.MEMBERS, 1);
+        var capacity = checkLimit.execute(body.accountId(), AccountResource.MEMBERS, 1);
+        if (!capacity.allowed()) return new Result(null, capacity.reason());
 
         Member member = new Member(account, user, body.role());
         Member savedMember = repo.save(member);
         audit.memberAdded(savedMember);
-        return savedMember;
+        return new Result(savedMember, null);
     }
 }

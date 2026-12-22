@@ -11,7 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.*;
 
 public interface InvitationRepository extends JpaRepository<MemberInvitation, UUID> {
-    Page<MemberInvitation> findByAccountIdOrderByCreatedAtDescIdDesc(UUID accountId, Pageable page);
+    Page<MemberInvitation> findByAccountIdAndEmailContainingOrderByCreatedAtDescIdDesc(UUID accountId, String email, Pageable page);
 
     @Query("""
             select i from MemberInvitation i join fetch i.account a where i.email = :email
