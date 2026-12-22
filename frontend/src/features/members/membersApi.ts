@@ -79,13 +79,6 @@ const membersApi = baseApi.injectEndpoints({
             query: memberPath,
             providesTags: (_result, _error, { accountId }) => tags(accountId),
         }),
-        addMember: builder.mutation<
-            Member,
-            { accountId: string; publicId: string; role: AssignableRole }
-        >({
-            query: (body) => ({ url: "/members/add", method: "POST", body }),
-            invalidatesTags: (_result, error, { accountId }) => (error ? [] : changed(accountId)),
-        }),
         editMemberDisplayName: builder.mutation<Member, MemberKey & { displayName: string | null }>(
             {
                 query: ({ displayName, ...member }) => ({
@@ -134,7 +127,6 @@ const membersApi = baseApi.injectEndpoints({
 export const {
     useAccountMembersQuery,
     useAccountMemberQuery,
-    useAddMemberMutation,
     useEditMemberDisplayNameMutation,
     useEditMemberRoleMutation,
     useRemoveMemberMutation,

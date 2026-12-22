@@ -1,5 +1,14 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { Bell, Building2, CreditCard, Landmark, ReceiptText, Users, Wallet } from "lucide-react";
+import {
+    Bell,
+    Building2,
+    CreditCard,
+    Landmark,
+    Mail,
+    ReceiptText,
+    Users,
+    Wallet,
+} from "lucide-react";
 import { Link } from "react-router-dom";
 import { useState } from "react";
 import { ChangeSummary } from "@/features/audit/AuditDetails";
@@ -19,6 +28,7 @@ import {
 const icons = {
     ACCOUNT: Building2,
     MEMBER: Users,
+    INVITATION: Mail,
     CARDHOLDER: Users,
     CARD: CreditCard,
     WALLET: Wallet,

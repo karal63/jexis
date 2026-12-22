@@ -9,15 +9,17 @@ import { listFieldClass } from "@/shared/ui/server-list";
 import {
     type AssignableRole,
     type Member,
-    useAddMemberMutation,
     useEditMemberDisplayNameMutation,
     useEditMemberRoleMutation,
     useRemoveMemberMutation,
 } from "./membersApi";
 
+import { useInviteEmployeeMutation, type Invitation } from "@/features/invitations/invitationsApi";
 import { assignableRoles, roleLabel } from "./memberRoles";
 
-export type MemberAction = { type: "add" } | { type: "name" | "role" | "remove"; member: Member };
+export type MemberAction =
+    | { type: "add"; defaults?: Pick<Invitation, "email" | "role"> }
+    | { type: "name" | "role" | "remove"; member: Member };
 
 const actionIcons = {
     add: UserRoundPlus,
@@ -36,15 +38,17 @@ export function MemberActionDialog({
     action,
     onClose,
     onSuccess,
+    canInviteAdmin = false,
 }: {
     accountId: string;
     action: MemberAction;
     onClose: () => void;
     onSuccess?: () => void;
+    canInviteAdmin?: boolean;
 }) {
     const { t } = useI18n();
     const notify = useNotify();
-    const [add, addResult] = useAddMemberMutation();
+    const [add, addResult] = useInviteEmployeeMutation();
     const [editName, nameResult] = useEditMemberDisplayNameMutation();
     const [editRole, roleResult] = useEditMemberRoleMutation();
     const [remove, removeResult] = useRemoveMemberMutation();
@@ -61,10 +65,12 @@ export function MemberActionDialog({
         try {
             const role: AssignableRole = data.get("role") === "ADMIN" ? "ADMIN" : "MEMBER";
             let affectedMember = member;
+            let email = "";
             if (action.type === "add") {
-                affectedMember = await add({
+                email = String(data.get("email")).trim();
+                await add({
                     accountId,
-                    publicId: String(data.get("publicId")).trim(),
+                    email,
                     role,
                 }).unwrap();
             } else {
@@ -87,7 +93,11 @@ export function MemberActionDialog({
             notify({
                 tone: "success",
                 message: t(`team.success.${action.type}`, {
-                    name: affectedMember?.effectiveDisplayName || affectedMember?.user.email || "",
+                    name:
+                        email ||
+                        affectedMember?.effectiveDisplayName ||
+                        affectedMember?.user.email ||
+                        "",
                 }),
             });
             onSuccess?.();
@@ -117,12 +127,14 @@ export function MemberActionDialog({
             >
                 {action.type === "add" && (
                     <label className="grid gap-1.5 text-sm font-medium">
-                        {t("team.publicId")}
+                        {t("common.email")}
                         <input
-                            name="publicId"
+                            name="email"
+                            type="email"
+                            defaultValue={action.defaults?.email}
                             className={listFieldClass}
                             required
-                            maxLength={80}
+                            maxLength={255}
                             spellCheck={false}
                             autoCapitalize="none"
                             autoComplete="off"
@@ -136,14 +148,25 @@ export function MemberActionDialog({
                         <select
                             name="role"
                             className={listFieldClass}
-                            defaultValue={member?.role === "ADMIN" ? "ADMIN" : "MEMBER"}
+                            defaultValue={
+                                action.type === "add"
+                                    ? (action.defaults?.role ?? "MEMBER")
+                                    : member?.role
+                            }
                             disabled={pending}
                         >
-                            {assignableRoles.map((role) => (
-                                <option key={role} value={role}>
-                                    {roleLabel(t, role)}
-                                </option>
-                            ))}
+                            {assignableRoles
+                                .filter(
+                                    (role) =>
+                                        action.type !== "add" ||
+                                        role === "MEMBER" ||
+                                        canInviteAdmin,
+                                )
+                                .map((role) => (
+                                    <option key={role} value={role}>
+                                        {roleLabel(t, role)}
+                                    </option>
+                                ))}
                         </select>
                     </label>
                 )}

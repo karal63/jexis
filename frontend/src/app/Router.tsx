@@ -1,3 +1,4 @@
+import { useInvitationReturn } from "@/features/invitations/useInvitationReturn";
 import { lazy, Suspense } from "react";
 import {
     AccountMembershipBoundary,
@@ -9,6 +10,7 @@ const LoginPage = lazy(() => import("@/pages/auth/LoginPage"));
 const SignupPage = lazy(() => import("@/pages/auth/SignupPage"));
 const ForgotPasswordPage = lazy(() => import("@/pages/auth/ForgotPasswordPage"));
 const ResetPasswordPage = lazy(() => import("@/pages/auth/ResetPasswordPage"));
+const InvitationPage = lazy(() => import("@/pages/accounts/InvitationPage"));
 const AllAccountsPage = lazy(() => import("@/pages/accounts/AllAccountsPage"));
 const AccountHome = lazy(() => import("@/app/routes/accounts/AccountHome"));
 const AccountPage = lazy(() => import("@/pages/accounts/AccountPage"));
@@ -59,8 +61,9 @@ function AccountLayout() {
 }
 
 function GuestOnly() {
+    const { destination } = useInvitationReturn();
     const status = useAppSelector((state) => state.session.status);
-    return status === "authenticated" ? <Navigate to="/app" replace /> : <Outlet />;
+    return status === "authenticated" ? <Navigate to={destination} replace /> : <Outlet />;
 }
 
 export default function Router() {
@@ -74,6 +77,7 @@ export default function Router() {
                     path="/app/accounts/:accountId/cardholder-setup"
                     element={<CardholderSetupPage />}
                 />
+                <Route path="/invitations/:id" element={<InvitationPage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route element={<GuestOnly />}>
                     <Route path="/signup" element={<SignupPage />} />

@@ -114,6 +114,12 @@ export function AuditDetailsContent({ entry }: { entry: AuditEvent }) {
                             <dd className="font-medium">{transferAmount}</dd>
                         </div>
                     )}
+                    {meta?.role && (
+                        <div>
+                            <dt className="text-muted-foreground">{t("team.role")}</dt>
+                            <dd className="font-medium">{t(`team.role.${meta.role}`)}</dd>
+                        </div>
+                    )}
                     {meta?.wallet && (
                         <div>
                             <dt className="text-muted-foreground">{t("audit.resource.WALLET")}</dt>

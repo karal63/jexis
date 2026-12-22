@@ -1,3 +1,4 @@
+import { IncomingInvitations } from "@/features/invitations/IncomingInvitations";
 import { useEffect, useState } from "react";
 import { Building2, ChevronRight, Cog, Leaf, LogOut, Plus, Search } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -109,6 +110,7 @@ export default function AllAccountsPage() {
                 </div>
                 <p className="mt-2 text-sm text-muted-foreground">{t("accounts.intro")}</p>
 
+                <IncomingInvitations />
                 <div role="search" className="relative mt-9">
                     <label htmlFor="account-search" className="sr-only">
                         {t("accounts.searchLabel")}

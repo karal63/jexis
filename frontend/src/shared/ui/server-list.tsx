@@ -168,7 +168,7 @@ function ListToolbar<Row>({
                         ))}
                     </div>
                 )}
-                {compact && (
+                {compact && columns.some((column) => column.sortBy) && (
                     <label className="col-span-2 flex items-center gap-2 text-sm @3xl/list:hidden">
                         <span className="shrink-0">{t("list.sortBy")}</span>
                         <select
@@ -244,7 +244,10 @@ export function ServerList<Row extends { id: string }>({
                     columns={columns}
                     filters={filters}
                     state={state}
-                    compact={!!stackedOrder}
+                    compact={
+                        !!stackedOrder &&
+                        (filters.length > 0 || columns.some((column) => column.sortBy))
+                    }
                     filterCount={filterCount}
                 />
             )}
@@ -335,6 +338,10 @@ export function ServerList<Row extends { id: string }>({
                                                         "px-4 py-3",
                                                         order !== undefined && [
                                                             "@max-3xl/list:wrap-anywhere @max-3xl/list:p-0 @3xl/list:last:text-right @3xl/list:@max-4xl/list:px-2.5",
+                                                            id === "actions" &&
+                                                                stackedOrder?.at(-1) === id &&
+                                                                order % 2 === 0 &&
+                                                                "@max-3xl/list:col-span-2 @max-3xl/list:mt-2",
                                                             order % 2 === 1 &&
                                                                 "@max-3xl/list:text-right",
                                                             order > 1 &&

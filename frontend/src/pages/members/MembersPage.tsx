@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useParams, useNavigate } from "react-router-dom";
+import { InvitationHistory } from "@/features/invitations/InvitationHistory";
 import { useAccountPermissions } from "@/features/accounts";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
@@ -19,6 +20,8 @@ export default function MembersPage() {
     const { t } = useI18n();
     const { accountId = "" } = useParams();
     const location = useLocation();
+    const invitations = new URLSearchParams(location.search).get("tab") === "invitations";
+    const navigate = useNavigate();
     const { can } = useAccountPermissions(accountId);
     const [action, setAction] = useState<MemberAction | null>(null);
 
@@ -89,33 +92,60 @@ export default function MembersPage() {
     });
     const result = useAccountMembersQuery(
         { accountId, params: list.query },
-        { refetchOnMountOrArgChange: true },
+        { refetchOnMountOrArgChange: true, skip: invitations },
     );
 
     return (
         <section className="space-y-5">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="font-display text-2xl font-bold tracking-tight">
-                    {t("team.members")}
+                    {t(invitations ? "invite.title" : "team.members")}
                 </h1>
                 <Button size="small" onClick={() => setAction({ type: "add" })}>
                     <MemberActionIcon type="add" />
                     {t("team.action.add")}
                 </Button>
             </header>
-            <ServerList
-                label={t("team.members")}
-                columns={columns}
-                filters={filters}
-                state={list}
-                result={result}
-                searchPlaceholder={t("team.search")}
-                empty={t("team.empty")}
-            />
+            <nav className="flex gap-6 border-b text-sm font-medium">
+                {(["members", "invitations"] as const).map((tab) => {
+                    const active = invitations === (tab === "invitations");
+                    return (
+                        <Link
+                            key={tab}
+                            to={tab === "invitations" ? "?tab=invitations" : "."}
+                            aria-current={active ? "page" : undefined}
+                            className={`border-b-2 pb-3 ${active ? "border-brand-leaf text-brand-leaf" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+                        >
+                            {t(tab === "members" ? "team.members" : "invite.title")}
+                        </Link>
+                    );
+                })}
+            </nav>
+            {invitations ? (
+                <InvitationHistory
+                    accountId={accountId}
+                    owner={can("account.members.roles.edit")}
+                    inviteAgain={(defaults) => setAction({ type: "add", defaults })}
+                />
+            ) : (
+                <ServerList
+                    label={t("team.members")}
+                    columns={columns}
+                    filters={filters}
+                    state={list}
+                    result={result}
+                    searchPlaceholder={t("team.search")}
+                    empty={t("team.empty")}
+                />
+            )}
             {action && (
                 <MemberActionDialog
                     accountId={accountId}
                     action={action}
+                    canInviteAdmin={can("account.members.roles.edit")}
+                    onSuccess={
+                        action.type === "add" ? () => navigate("?tab=invitations") : undefined
+                    }
                     onClose={() => setAction(null)}
                 />
             )}

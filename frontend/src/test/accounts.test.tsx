@@ -1305,8 +1305,10 @@ describe("all accounts", () => {
     it("cancels or dismisses confirmation without creating an account", async () => {
         const fetch = vi
             .spyOn(globalThis, "fetch")
-            .mockResolvedValue(
-                json({ items: [], page: 1, pageSize: 12, totalItems: 0, totalPages: 0 }),
+            .mockImplementation(async (input) =>
+                new URL((input as Request).url).pathname.endsWith("/me/invitations")
+                    ? json([])
+                    : json({ items: [], page: 1, pageSize: 12, totalItems: 0, totalPages: 0 }),
             );
         mount();
         const browser = userEvent.setup();
@@ -1456,8 +1458,10 @@ describe("all accounts", () => {
     );
 
     it("changes theme and language in personal settings", async () => {
-        vi.spyOn(globalThis, "fetch").mockResolvedValue(
-            json({ items: [], page: 1, pageSize: 12, totalItems: 0, totalPages: 0 }),
+        vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+            new URL((input as Request).url).pathname.endsWith("/me/invitations")
+                ? json([])
+                : json({ items: [], page: 1, pageSize: 12, totalItems: 0, totalPages: 0 }),
         );
         mount();
 
@@ -2053,8 +2057,10 @@ describe("all accounts", () => {
     });
 
     it("shows an empty state when the user has no accounts", async () => {
-        vi.spyOn(globalThis, "fetch").mockResolvedValue(
-            json({ items: [], page: 1, pageSize: 12, totalItems: 0, totalPages: 0 }),
+        vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+            new URL((input as Request).url).pathname.endsWith("/me/invitations")
+                ? json([])
+                : json({ items: [], page: 1, pageSize: 12, totalItems: 0, totalPages: 0 }),
         );
         mount();
         expect(await screen.findByRole("heading", { name: "No accounts yet" })).toBeInTheDocument();

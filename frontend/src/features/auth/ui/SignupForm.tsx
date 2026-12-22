@@ -1,3 +1,4 @@
+import { useInvitationReturn } from "@/features/invitations/useInvitationReturn";
 import { useSignupMutation } from "../api/authApi";
 import { toSignupRequest } from "../model/signup.schema";
 import { PasswordInput } from "@/shared/ui/password-input";
@@ -13,6 +14,7 @@ import { useI18n } from "@/shared/i18n/useI18n";
 import { useEffect } from "react";
 
 export function SignupForm({ onSuccess }: { onSuccess: () => void }) {
+    const { suffix } = useInvitationReturn();
     const { t, locale } = useI18n();
     const {
         register,
@@ -103,7 +105,10 @@ export function SignupForm({ onSuccess }: { onSuccess: () => void }) {
                 </AuthSubmit>
                 <p className="pt-4 text-center text-xs text-muted-foreground">
                     {t("auth.haveAccount")}{" "}
-                    <Link className="font-semibold text-brand-leaf hover:underline" to="/login">
+                    <Link
+                        className="font-semibold text-brand-leaf hover:underline"
+                        to={"/login" + suffix}
+                    >
                         {t("common.signIn")}
                     </Link>
                 </p>
