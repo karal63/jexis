@@ -447,6 +447,37 @@ class AuthSessionIntegrationTest {
         assertThat(request("GET", "/admin/users", verified, null).statusCode()).isEqualTo(403);
     }
 
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Test void adminAuditRecordsReadDeniedAndRolledBackChangeWithoutPayloads() throws Exception {
+        var e = enroll();
+        var actor = e.user();
+        actor.setIsActivated(true);
+        actor.setRoles(List.of(UserRole.ADMIN));
+        users.saveAndFlush(actor);
+        var target = user();
+        var url = "/users/" + target.getId() + "/edit";
+        var denied = request("PATCH", url, e.cookie(), "{\"firstName\":\"Forbidden\"}");
+        assertThat(denied.statusCode()).isEqualTo(403);
+        var verified = accessCookie(mfa(beginLogin(actor), "/auth/2fa/verify",
+                Map.of("method", "TOTP", "code", otp(e.secret(), 1))));
+        var read = request("GET", "/admin/users/" + target.getId(), verified, null);
+        assertThat(read.statusCode()).as(read.body()).isEqualTo(200);
+        var failed = request("PATCH", url, verified, "{\"firstName\":\"Private\",\"lastName\":\" \"}");
+        assertThat(failed.statusCode()).as(failed.body()).isEqualTo(400);
+        assertThat(users.findById(target.getId()).orElseThrow().getFirstName()).isEqualTo("Session");
+        var search = request("GET", "/admin/users?search=privateSearch", verified, null);
+        assertThat(search.statusCode()).isEqualTo(200);
+        for (var entry : Map.of(denied, "DENIED", read, "SUCCESS", failed, "FAILED", search, "SUCCESS").entrySet()) {
+            var id = UUID.fromString(entry.getKey().headers().firstValue("X-Request-Id").orElseThrow());
+            var event = jdbc.queryForMap("SELECT * FROM admin_audit_events WHERE request_id = ? AND actor_id = ?",
+                    id, actor.getId());
+            assertThat(event.get("outcome")).isEqualTo(entry.getValue());
+            if (entry.getKey() != search) assertThat(event.get("target_id")).isEqualTo(target.getId());
+            assertThat(event.toString()).doesNotContain("privateSearch", "Private", target.getEmail(), e.secret());
+        }
+    }
+
     @Test void deletionRevokesEveryDeviceAndBlocksNewSessions() throws Exception {
         User user = user();
         TokenPair first = sessions.create(user.getId());
