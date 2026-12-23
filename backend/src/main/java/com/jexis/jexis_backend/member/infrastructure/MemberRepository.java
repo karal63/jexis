@@ -45,6 +45,13 @@ public interface MemberRepository extends JpaRepository<Member, UUID> {
     Optional<UUID> holderMember(UUID accountId, UUID holderId);
 
     List<Member> findAllByUserId(UUID userId);
+    @Query("""
+            select m.id as id, m.user.id as userId, m.role as role from Member m
+            where m.account.id = :accountId and m.user.id in :userIds
+            """)
+    List<Recipient> membersForUsers(UUID accountId, List<UUID> userIds);
+
+    boolean existsByAccountIdAndUserEmailIgnoreCase(UUID accountId, String email);
     long countByAccountId(UUID accountId);
     public List<Member> findAllByAccountId(UUID accountId);
 

@@ -1,3 +1,4 @@
+import { useIncomingInvitations } from "@/features/invitations/invitationsApi";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, Building2, Check, ChevronsUpDown } from "lucide-react";
@@ -22,7 +23,10 @@ export function AccountSwitcher({
     portalContainer?: RefObject<HTMLElement | null>;
 }) {
     const { t } = useI18n();
+    const { currentData: invitations } = useIncomingInvitations();
+    const pending = invitations?.length ?? 0;
     const nameId = useId();
+    const badgeId = useId();
     const planId = useId();
     const [open, setOpen] = useState(false);
     const [page, setPage] = useState(1);
@@ -88,12 +92,14 @@ export function AccountSwitcher({
                 type="button"
                 onClick={toggle}
                 aria-label={t("accounts.switchAccount")}
-                aria-describedby={planName ? `${nameId} ${planId}` : nameId}
+                aria-describedby={[nameId, planName && planId, pending > 0 && badgeId]
+                    .filter(Boolean)
+                    .join(" ")}
                 aria-expanded={open}
                 aria-haspopup="dialog"
                 title={collapsed ? (planName ? `${name} · ${planName}` : name) : undefined}
                 className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg p-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-ring",
+                    "relative flex w-full items-center gap-2.5 rounded-lg p-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-ring",
                     collapsed && "md:justify-center md:p-2",
                 )}
             >
@@ -118,6 +124,19 @@ export function AccountSwitcher({
                         </span>
                     )}
                 </span>
+                {pending > 0 && (
+                    <span
+                        id={badgeId}
+                        className={cn(
+                            "rounded-full bg-brand-green px-1.5 py-0.5 text-xs font-semibold text-primary-foreground",
+                            collapsed && "md:absolute md:top-0 md:right-0",
+                        )}
+                        title={t("invite.pending", { total: pending })}
+                    >
+                        <span className="sr-only">{t("invite.pending", { total: pending })}</span>
+                        <span aria-hidden="true">{pending}</span>
+                    </span>
+                )}
                 <ChevronsUpDown
                     aria-hidden="true"
                     size={15}
@@ -137,6 +156,15 @@ export function AccountSwitcher({
                         <p className="px-3 py-2 text-xs font-medium text-muted-foreground">
                             {t("accounts.switchAccount")}
                         </p>
+                        {pending > 0 && (
+                            <Link
+                                to="/app/accounts"
+                                onClick={() => setOpen(false)}
+                                className="block rounded-md bg-brand-leaf/10 px-3 py-3 text-sm font-medium text-brand-leaf hover:underline"
+                            >
+                                {t("invite.pending", { total: pending })}
+                            </Link>
+                        )}
                         {isFetching && !data && (
                             <p role="status" className="px-3 py-3 text-sm text-muted-foreground">
                                 {t("accounts.loading")}

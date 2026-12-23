@@ -18,6 +18,7 @@ a member deletes their inbox while preserving the original audit history.
 
 | Event | Recipients |
 | --- | --- |
+| Employee invitations | Owners and admins. Acceptance is delivered via the membership event. Recipients use [All accounts](invitations.md). |
 | Membership, cardholder and card | Owners, admins and the affected member if still present |
 | Subscription changes and requests | Owners |
 | Other company activity, including transfers and disputes | Owners and admins |

@@ -5,7 +5,20 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import App from "@/app/App";
 import { createAppStore } from "@/app/store";
+import { sessionEnded } from "@/shared/api/sessionEvents";
 import { sessionReceived } from "@/features/auth/model/sessionSlice";
+
+const invite = {
+    id: "a9874fb4-38c3-4f3d-b4fe-eaba14ea33ef",
+    accountId: "acme",
+    companyName: "Acme",
+    email: "new@example.com",
+    inviterName: "Sam Smith",
+    role: "MEMBER",
+    status: "PENDING",
+    lastSentAt: "2026-09-10T12:00:00Z",
+    expiresAt: "2026-09-17T12:00:00Z",
+};
 
 const memberPath = "/accounts/acme/members/m-1";
 const appPath = "/app/accounts/acme";
@@ -422,7 +435,7 @@ describe("account Team", () => {
         expect(brand).toHaveValue("");
     });
 
-    it("adds members by public ID and saves an account display name", async () => {
+    it("invites an employee by email and edits an existing member’s display name", async () => {
         const user = userEvent.setup();
         let addBody: unknown;
         let nameBody: unknown;
@@ -431,9 +444,10 @@ describe("account Team", () => {
             appPath + "/members",
             [...teamGrant, "account.members.roles.edit"],
             async (request, url) => {
-                if (url.pathname === "/members/add") {
+                if (url.pathname === "/accounts/acme/invitations") {
+                    if (request.method === "GET") return page([invite]);
                     addBody = await request.json();
-                    return json(currentMember);
+                    return json(invite);
                 }
                 if (url.pathname === memberPath + "/display-name") {
                     nameBody = await request.json();
@@ -444,21 +458,23 @@ describe("account Team", () => {
                     };
                     return json(currentMember);
                 }
-                if (url.pathname === "/accounts/acme/members")
-                    return page(addBody ? [currentMember] : []);
+                if (url.pathname === "/accounts/acme/members") return page([currentMember]);
                 if (url.pathname === memberPath) return json(currentMember);
                 if (url.pathname === memberPath + "/cards") return page([]);
             },
         );
-        await user.click(await screen.findByRole("button", { name: "Add member" }));
+        await user.click(await screen.findByRole("button", { name: "Invite employee" }));
         const addDialog = screen.getByRole("dialog");
         await user.type(
-            within(addDialog).getByRole("textbox", { name: "Public ID" }),
-            "jane-doe-23",
+            within(addDialog).getByRole("textbox", { name: "Email address" }),
+            invite.email,
         );
-        await user.click(within(addDialog).getByRole("button", { name: "Add member" }));
+        await user.click(within(addDialog).getByRole("button", { name: "Send invitation" }));
+        expect(await screen.findByText("Pending")).toBeVisible();
+        expect(addBody).toEqual({ email: invite.email, role: "MEMBER" });
+        await user.click(screen.getByRole("link", { name: "Members" }));
         await user.click(await screen.findByRole("link", { name: "Jane at Acme" }));
-        expect(addBody).toEqual({ accountId: "acme", publicId: "jane-doe-23", role: "MEMBER" });
+
         await user.click(await screen.findByRole("button", { name: "Edit display name" }));
         const nameDialog = screen.getByRole("dialog");
         const input = within(nameDialog).getByRole("textbox", { name: "Display name" });
@@ -469,8 +485,119 @@ describe("account Team", () => {
         expect(nameBody).toEqual({ displayName: "J. Doe" });
         expect(screen.getByRole("button", { name: "Change role" })).toBeVisible();
         const notices = within(await screen.findByRole("region", { name: "Notifications (F8)" }));
-        expect(notices.getByText("Jane at Acme was added to this account.")).toBeVisible();
+        expect(notices.getByText("Invitation sent to new@example.com.")).toBeVisible();
         expect(notices.getByText("Display name updated.")).toBeVisible();
+    });
+
+    it("lets admins resend and revoke member invitations but only invite members", async () => {
+        const user = userEvent.setup();
+        const actions: string[] = [];
+        mount(appPath + "/members?tab=invitations", teamGrant, (request, url) => {
+            if (url.pathname === "/accounts/acme/invitations")
+                return page([
+                    { ...invite, status: actions.includes("revoke") ? "REVOKED" : "PENDING" },
+                ]);
+            if (request.method === "POST" && url.pathname.includes(invite.id)) {
+                actions.push(url.pathname.split("/").at(-1)!);
+                return json(invite);
+            }
+        });
+        await user.click(await screen.findByRole("button", { name: "Resend" }));
+        await user.click(await screen.findByRole("button", { name: "Revoke invitation" }));
+        await user.click(
+            within(screen.getByRole("alertdialog")).getByRole("button", {
+                name: "Revoke invitation",
+            }),
+        );
+        await user.click(await screen.findByRole("button", { name: "Invite again" }));
+        expect(actions).toEqual(["resend", "revoke"]);
+        expect(screen.getByRole("textbox", { name: "Email address" })).toHaveValue(invite.email);
+        expect(within(screen.getByRole("dialog")).getAllByRole("option")).toHaveLength(1);
+    });
+
+    it("shows invitations without company membership and removes a declined invitation", async () => {
+        const user = userEvent.setup();
+        let pending = true;
+        mount("/app/accounts", [], (request, url) => {
+            if (url.pathname === "/accounts/me") return page([]);
+            if (url.pathname === "/me/invitations") return json(pending ? [invite] : []);
+            if (
+                url.pathname === "/me/invitations/" + invite.id + "/decline" &&
+                request.method === "POST"
+            ) {
+                pending = false;
+                return json({ ...invite, status: "DECLINED" });
+            }
+        });
+        await screen.findByText("Pending invitations (1)");
+        await user.click(screen.getByRole("button", { name: "Decline" }));
+        await waitFor(() => expect(screen.queryByText("Pending invitations (1)")).toBeNull());
+        expect(pending).toBe(false);
+    });
+
+    it("returns to the email invitation after signup and waits for email verification", async () => {
+        const browser = userEvent.setup();
+        const store = createAppStore();
+        store.dispatch(sessionEnded());
+        let activated = false;
+        let reviews = 0;
+        vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            const url = new URL((input as Request).url);
+            if (url.pathname.endsWith("/auth/signup") || url.pathname.endsWith("/auth/me"))
+                return json({
+                    ...member.user,
+                    email: invite.email,
+                    isActivated: activated,
+                    roles: ["USER"],
+                });
+            if (url.pathname.endsWith("/me/invitations/" + invite.id)) {
+                reviews++;
+                return json(invite);
+            }
+            return json({}, 404);
+        });
+        render(
+            <Provider store={store}>
+                <MemoryRouter initialEntries={["/invitations/" + invite.id]}>
+                    <App />
+                </MemoryRouter>
+            </Provider>,
+        );
+        await browser.click(await screen.findByRole("link", { name: "Sign in" }));
+        await browser.click(await screen.findByRole("link", { name: "Create an account" }));
+        await browser.type(await screen.findByLabelText("First name"), "Jane");
+        await browser.type(screen.getByLabelText("Last name"), "Doe");
+        await browser.type(screen.getByLabelText("Work email"), invite.email);
+        await browser.type(screen.getByLabelText("Password"), "test-pass");
+        await browser.type(screen.getByLabelText("Confirm password"), "test-pass");
+        await browser.click(screen.getByRole("button", { name: "Create account" }));
+        const check = await screen.findByRole("button", { name: "Check activation status" });
+        await waitFor(() => expect(check).toBeEnabled());
+        expect(reviews).toBe(0);
+        activated = true;
+        await browser.click(check);
+        expect(await screen.findByRole("button", { name: "Accept" })).toBeVisible();
+        expect(reviews).toBe(1);
+    });
+
+    it("requires a deliberate response to an email link and preserves a blocked invitation", async () => {
+        const user = userEvent.setup();
+        let attempts = 0;
+        mount("/invitations/" + invite.id, [], (request, url) => {
+            if (url.pathname === "/me/invitations/" + invite.id) return json(invite);
+            if (url.pathname.endsWith("/accept") && request.method === "POST") {
+                attempts++;
+                if (attempts === 1) return json({ code: "INVITATION_CAPACITY" }, 409);
+                return json({ ...invite, status: "ACCEPTED" });
+            }
+        });
+        const accept = await screen.findByRole("button", { name: "Accept" });
+        expect(attempts).toBe(0);
+        await user.click(accept);
+        await screen.findByText(/managers have been notified/);
+        await user.click(accept);
+        await screen.findByRole("heading", { name: "Acme" });
+        expect(attempts).toBe(2);
     });
 
     it("changes a role from the row menu and confirms it when the row leaves the filter", async () => {

@@ -179,7 +179,9 @@ describe("company audit logs", () => {
                 resourceType: "TRANSFER",
             }),
         );
-        await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+        const refresh = screen.getByRole("button", { name: "Refresh" });
+        await waitFor(() => expect(refresh).toBeEnabled());
+        await userEvent.click(refresh);
         await waitFor(() => expect(requests.length).toBe(4));
     });
 

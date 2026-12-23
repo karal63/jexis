@@ -8,6 +8,7 @@ import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import com.jexis.jexis_backend.member.domain.entities.Member;
 import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
+import com.jexis.jexis_backend.invitation.domain.MemberInvitation;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -45,6 +46,19 @@ public class RecordAuditLogUseCase {
     public void accountUpdated(UUID id, Map<String, Change> changes) {
         if (!changes.isEmpty()) stripe(id, AuditAction.ACCOUNT_UPDATED, ResourceType.ACCOUNT, id,
                 id.toString(), changes, Map.of());
+    }
+
+    public void invitation(MemberInvitation invite, AuditAction action) {
+        UUID accountId = invite.getAccount().getId();
+        UUID id = invite.getId();
+        String label = "#" + id.toString().substring(0, 8);
+        var metadata = Map.of("role", invite.getRole().name());
+        if (action == AuditAction.MEMBER_INVITATION_EXPIRED) {
+            save(new AuditLog(accountId, null, "Jexis", AuditLog.ActorType.SYSTEM, action,
+                    ResourceType.INVITATION, id, label, Map.of(), metadata));
+        } else {
+            user(accountId, action, ResourceType.INVITATION, id, label, Map.of(), metadata);
+        }
     }
 
     public void memberAdded(Member member) {

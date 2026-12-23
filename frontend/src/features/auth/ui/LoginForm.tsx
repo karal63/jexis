@@ -1,3 +1,4 @@
+import { useInvitationReturn } from "@/features/invitations/useInvitationReturn";
 import { useLoginMutation } from "../api/authApi";
 import { PasswordInput } from "@/shared/ui/password-input";
 import { createLoginSchema, type LoginValues } from "../model/login.schema";
@@ -13,6 +14,7 @@ import { useEffect, useState } from "react";
 import { TwoFactorLogin } from "./TwoFactorLogin";
 
 export function LoginForm({ onSuccess }: { onSuccess?: (recovered?: boolean) => void }) {
+    const { suffix } = useInvitationReturn();
     const { t, locale } = useI18n();
     const {
         register,
@@ -77,7 +79,10 @@ export function LoginForm({ onSuccess }: { onSuccess?: (recovered?: boolean) => 
                 </AuthSubmit>
                 <p className="pt-5 text-center text-xs text-muted-foreground">
                     {t("auth.newHere")}{" "}
-                    <Link className="font-semibold text-brand-leaf hover:underline" to="/signup">
+                    <Link
+                        className="font-semibold text-brand-leaf hover:underline"
+                        to={"/signup" + suffix}
+                    >
                         {t("auth.createLink")}
                     </Link>
                 </p>

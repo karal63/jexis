@@ -5,6 +5,7 @@ export const auditResources = [
     "ACCOUNT",
     "SUBSCRIPTION",
     "DISPUTE",
+    "INVITATION",
     "MEMBER",
     "WALLET",
     "CARDHOLDER",
@@ -21,6 +22,13 @@ export const auditActions = [
     "DISPUTE_DRAFT_REQUESTED",
     "DISPUTE_SUBMISSION_REQUESTED",
     "DISPUTE_UPDATED",
+    "MEMBER_INVITATION_CREATED",
+    "MEMBER_INVITATION_RESENT",
+    "MEMBER_INVITATION_REVOKED",
+    "MEMBER_INVITATION_ACCEPTED",
+    "MEMBER_INVITATION_DECLINED",
+    "MEMBER_INVITATION_EXPIRED",
+    "MEMBER_INVITATION_BLOCKED",
     "MEMBER_ADDED",
     "MEMBER_REMOVED",
     "MEMBER_ROLE_CHANGED",
@@ -70,6 +78,7 @@ export interface AuditEvent {
     resourceType: (typeof auditResources)[number];
     changes: Record<string, { before: string | null; after: string | null }>;
     metadata?: {
+        role?: "MEMBER" | "ADMIN";
         amount?: string;
         currency?: string;
         direction?: "DEBIT" | "CREDIT";
