@@ -85,7 +85,7 @@ public class UserController {
     /**
      * Retrieves a single user by their identifier.
      * <p>
-     * Endpoint: GET /user/list/{id}
+     * Endpoint: GET /admin/users/{id}
      *
      * @param id the unique identifier of the user to retrieve
      * @return the matching user entity
@@ -99,7 +99,7 @@ public class UserController {
     /**
      * Creates a new user account.
      * <p>
-     * Endpoint: POST /user/create
+     * Endpoint: POST /admin/users/create
      *
      * @param body the request payload containing user creation details
      * @return the newly created user entity
@@ -139,9 +139,8 @@ public class UserController {
      */
     @PatchMapping("/users/{id}/edit")
     @PreAuthorize("authentication.principal.id() == #id or @adminAuthorization.has('USERS_EDIT')")
-    public UserResponseDto editUser(@Valid @RequestBody EditDto editDto, @PathVariable UUID id,
-                                    @AuthenticationPrincipal AuthUser actor) {
-        return dtoHelper.toUserDto(editUserUseCase.execute(id, editDto), !actor.id().equals(id));
+    public UserResponseDto editUser(@Valid @RequestBody EditDto editDto, @PathVariable UUID id) {
+        return dtoHelper.toUserDto(editUserUseCase.execute(id, editDto));
     }
 
     /**

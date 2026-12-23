@@ -9,6 +9,8 @@ import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 
 @Component
 @RequiredArgsConstructor
@@ -23,6 +25,14 @@ public class AdminAuthorization {
 
     public record Decision(UUID actor, AdminPermission permission, String denial) {}
     private final HttpServletRequest request;
+
+    // Shared DTOs can be nested several levels deep. Apply the same redaction at every level
+    // when the global override, rather than a customer permission, authorized this request.
+    public static boolean usingGlobalAccess() {
+        var attributes = RequestContextHolder.getRequestAttributes();
+        return attributes != null && attributes.getAttribute(Decision.class.getName(), RequestAttributes.SCOPE_REQUEST)
+                instanceof Decision decision && decision.denial() == null;
+    }
 
     private Set<AdminPermission> grants(AuthUser user) {
         var grants = EnumSet.noneOf(AdminPermission.class);

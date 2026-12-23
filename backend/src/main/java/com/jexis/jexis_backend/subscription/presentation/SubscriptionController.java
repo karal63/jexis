@@ -12,6 +12,7 @@ import com.jexis.jexis_backend.invoice.application.useCases.GetSubscriptionInvoi
 import com.jexis.jexis_backend.plan.application.useCases.GetPublicPlansUseCase;
 import com.jexis.jexis_backend.subscription.application.dto.AccountSubscriptionPlanResponseDto;
 import com.jexis.jexis_backend.subscription.application.dto.SetSubscriptionPaymentMethodDto;
+import com.jexis.jexis_backend.subscription.application.dto.SubscriptionAdminResponseDto;
 import com.jexis.jexis_backend.subscription.application.dto.SubscriptionPageAdminResponseDto;
 import com.jexis.jexis_backend.subscription.application.dto.SubscriptionPageResponseDto;
 import com.jexis.jexis_backend.subscription.application.dto.SubscriptionResponseDto;
@@ -237,8 +238,8 @@ public class SubscriptionController {
     }
 
     private SubscriptionPageAdminResponseDto mapToPageAdminResponse(Page<Subscription> subscriptionsPage) {
-        List<SubscriptionResponseDto> items = subscriptionsPage.getContent().stream()
-                .map(dtoHelper::toSubscriptionDtoWithOptionalPaymentMethod)
+        List<SubscriptionAdminResponseDto> items = subscriptionsPage.getContent().stream()
+                .map(dtoHelper::toSubscriptionAdminDto)
                 .toList();
         return new SubscriptionPageAdminResponseDto(
                 items,

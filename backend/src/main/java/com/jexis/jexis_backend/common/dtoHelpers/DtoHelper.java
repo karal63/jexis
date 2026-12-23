@@ -1,9 +1,12 @@
 package com.jexis.jexis_backend.common.dtoHelpers;
 
+import static com.jexis.jexis_backend.admin.AdminAuthorization.usingGlobalAccess;
+
 import com.jexis.jexis_backend.plan.application.dto.PlanResponseDto;
 import com.jexis.jexis_backend.plan.domain.entities.Plan;
 import com.jexis.jexis_backend.plan.domain.enums.PlanStatus;
 import com.jexis.jexis_backend.subscription.application.dto.SubscriptionResponseDto;
+import com.jexis.jexis_backend.subscription.application.dto.SubscriptionAdminResponseDto;
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
 import com.jexis.jexis_backend.user.application.dto.PaymentMethodResponseDto;
 import com.jexis.jexis_backend.user.application.useCases.GetPaymentMethodUseCase;
@@ -54,10 +57,7 @@ public class DtoHelper {
     }
 
     public UserResponseDto toUserDto(User user) {
-        return toUserDto(user, false);
-    }
-
-    public UserResponseDto toUserDto(User user, boolean maskContacts) {
+        boolean maskContacts = usingGlobalAccess();
         return new UserResponseDto(
                 user.getId(),
                 user.getFirstName(),
@@ -72,18 +72,19 @@ public class DtoHelper {
     }
 
     public AccountResponseDto toAccountDto(Account account) {
+        boolean mask = usingGlobalAccess();
         return new AccountResponseDto(
                 account.getId(),
                 account.getFirstName(),
                 account.getLastName(),
                 account.getCity(),
                 account.getCountry(),
-                account.getLine1(),
-                account.getLine2(),
-                account.getPostalCode(),
+                mask ? null : account.getLine1(),
+                mask ? null : account.getLine2(),
+                mask ? null : account.getPostalCode(),
                 account.getState(),
-                account.getPhone(),
-                account.getEmail(),
+                mask ? maskedPhone(account.getPhone()) : account.getPhone(),
+                mask ? maskedEmail(account.getEmail()) : account.getEmail(),
                 account.getConnectAccountId(),
                 toUserDto(account.getOwner()),
                 account.getCreatedAt(),
@@ -95,17 +96,18 @@ public class DtoHelper {
     }
 
     public CardHolderResponseDto toCardHolderDto(CardHolder cardHolder, CardHolderResponseDto.MemberReference member) {
+        boolean mask = usingGlobalAccess();
         return new CardHolderResponseDto(
                 cardHolder.getId(),
                 toAccountDto(cardHolder.getAccount()),
                 toUserDto(cardHolder.getUser()),
                 cardHolder.getName(),
-                cardHolder.getBillingAddressLine1(),
-                cardHolder.getBillingAddressLine2(),
+                mask ? null : cardHolder.getBillingAddressLine1(),
+                mask ? null : cardHolder.getBillingAddressLine2(),
                 cardHolder.getBillingCity(),
                 cardHolder.getBillingState(),
                 cardHolder.getBillingCountry(),
-                cardHolder.getBillingPostalCode(),
+                mask ? null : cardHolder.getBillingPostalCode(),
                 cardHolder.getSpendingLimits(),
                 cardHolder.getStatus(),
                 cardHolder.getCreatedAt(),
@@ -169,7 +171,7 @@ public class DtoHelper {
                 transaction.getDirection(),
                 transaction.getBankName(),
                 transaction.getBankAccountLast4(),
-                transaction.getRoutingNumber(),
+                usingGlobalAccess() ? null : transaction.getRoutingNumber(),
                 transaction.getPaymentMethod(),
                 transaction.getCard() != null ? toCardDto(transaction.getCard()) : null,
                 transaction.getMerchantName(),
@@ -344,7 +346,7 @@ public class DtoHelper {
                 transaction.getDirection().toString(),
                 transaction.getBankName(),
                 transaction.getBankAccountLast4(),
-                transaction.getRoutingNumber(),
+                null, // No bank routing details in the admin directory.
                 transaction.getPaymentMethod(),
                 transaction.getCard() != null ? toCardAdminDto(transaction.getCard()) : null,
                 transaction.getMerchantName(),
@@ -431,6 +433,14 @@ public class DtoHelper {
                 wallet == null ? null : wallet.getType(),
                 created == null ? null : Instant.ofEpochSecond(created)
         );
+    }
+
+    public SubscriptionAdminResponseDto toSubscriptionAdminDto(Subscription subscription) {
+        var summary = toSubscriptionDtoWithOptionalPaymentMethod(subscription);
+        return new SubscriptionAdminResponseDto(summary.id(), toUserAdminDto(summary.user()),
+                toAccountAdminDto(summary.account()), summary.plan(), summary.price(), summary.paymentMethod(),
+                summary.status(), summary.currentPeriodStart(), summary.currentPeriodEnd(), summary.cancelAtPeriodEnd(),
+                summary.canceledAt(), summary.scheduledPlan(), summary.createdAt(), summary.updatedAt());
     }
 
     public SubscriptionResponseDto toSubscriptionDto(Subscription subscription) {

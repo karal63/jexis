@@ -410,6 +410,59 @@ class AuthSessionIntegrationTest {
                 .filter(c -> c.startsWith("access_token=")).findFirst().orElseThrow().split(";")[0];
     }
 
+    @Autowired
+    @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
+    org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping mappings;
+
+    @Test void adminRoutesRequireExplicitPermissionAndDenyUnverifiedReads() throws Exception {
+        var actor = user();
+        actor.setIsActivated(true);
+        actor.setRoles(List.of(UserRole.ADMIN));
+        users.saveAndFlush(actor);
+        String unverified = cookie(sessions.create(actor.getId()));
+        int reads = 0;
+        for (var entry : mappings.getHandlerMethods().entrySet()) {
+            for (String path : entry.getKey().getPatternValues()) {
+                if (!path.startsWith("/admin/")) continue;
+                var policy = entry.getValue().getMethodAnnotation(
+                        org.springframework.security.access.prepost.PreAuthorize.class);
+                assertThat(policy).as(path).isNotNull();
+                assertThat(policy.value()).as(path).startsWith("@adminAuthorization.");
+                if (entry.getKey().getMethodsCondition().getMethods()
+                        .contains(org.springframework.web.bind.annotation.RequestMethod.GET)) {
+                    String url = path.replaceAll("\\{[^}]+}", UUID.randomUUID().toString());
+                    var response = request("GET", url, unverified, null);
+                    assertThat(response.statusCode()).as(path + " " + response.body()).isEqualTo(403);
+                    assertThat(response.body()).as(path).contains("ADMIN_2FA_SETUP_REQUIRED");
+                    reads++;
+                }
+            }
+        }
+        assertThat(reads).isGreaterThan(10);
+    }
+
+    @Test void adminStaffCreationRequiresStepUpAndAuditsTheChallenge() throws Exception {
+        var e = enroll();
+        var actor = e.user();
+        actor.setIsActivated(true);
+        actor.setRoles(List.of(UserRole.ADMIN));
+        users.saveAndFlush(actor);
+        var verified = accessCookie(mfa(beginLogin(actor), "/auth/2fa/verify",
+                Map.of("method", "TOTP", "code", otp(e.secret(), 1))));
+        var email = UUID.randomUUID() + "@example.org";
+        var body = json.writeValueAsString(Map.of("firstName", "New", "lastName", "Operator",
+                "email", email, "password", PASSWORD, "roles", List.of("ADMIN")));
+        var response = request("POST", "/admin/users/create", verified, body);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(403);
+        assertThat(response.body()).contains("STEP_UP_REQUIRED", "CREATE_USER");
+        assertThat(users.findByEmail(email)).isEmpty();
+        var id = UUID.fromString(response.headers().firstValue("X-Request-Id").orElseThrow());
+        var event = jdbc.queryForMap("SELECT * FROM admin_audit_events WHERE request_id = ?", id);
+        assertThat(event.get("action")).isEqualTo("admin.staff.manage");
+        assertThat(event.get("outcome")).isEqualTo("CHALLENGED");
+        assertThat(event.toString()).doesNotContain(PASSWORD, email);
+    }
+
     @Test void adminAccessRequiresActivationEnrollmentAndAuthenticatorLogin() throws Exception {
         User user = user();
         var passwordOnly = cookie(sessions.create(user.getId()));
@@ -441,6 +494,10 @@ class AuthSessionIntegrationTest {
         assertThat(permissions.statusCode()).as(permissions.body()).isEqualTo(200);
         assertThat(permissions.body()).contains("admin.console.access", "admin.users.read");
         assertThat(request("GET", "/admin/users", verified, null).statusCode()).isEqualTo(200);
+        operator.setIsActivated(false);
+        users.saveAndFlush(operator);
+        assertThat(request("GET", "/admin/users", verified, null).statusCode()).isEqualTo(403);
+        operator.setIsActivated(true);
         operator.setRoles(List.of(UserRole.MODERATOR));
         users.saveAndFlush(operator);
         assertThat(request("GET", "/admin/permissions", verified, null).statusCode()).isEqualTo(403);
@@ -463,6 +520,13 @@ class AuthSessionIntegrationTest {
                 Map.of("method", "TOTP", "code", otp(e.secret(), 1))));
         var read = request("GET", "/admin/users/" + target.getId(), verified, null);
         assertThat(read.statusCode()).as(read.body()).isEqualTo(200);
+        var edit = request("PATCH", url, verified, "{\"lastName\":\"Updated\"}");
+        assertThat(edit.statusCode()).as(edit.body()).isEqualTo(200);
+        assertThat(edit.body()).contains("Updated").doesNotContain(target.getEmail(), target.getPhoneNumber());
+        var self = request("PATCH", url, cookie(sessions.create(target.getId())), "{\"lastName\":\"Restored\"}");
+        assertThat(self.statusCode()).as(self.body()).isEqualTo(200);
+        assertThat(self.body()).contains(target.getEmail(), target.getPhoneNumber());
+        assertThat(self.headers().firstValue("X-Request-Id")).isEmpty();
         var failed = request("PATCH", url, verified, "{\"firstName\":\"Private\",\"lastName\":\" \"}");
         assertThat(failed.statusCode()).as(failed.body()).isEqualTo(400);
         assertThat(users.findById(target.getId()).orElseThrow().getFirstName()).isEqualTo("Session");
@@ -771,6 +835,7 @@ class AuthSessionIntegrationTest {
 
         for (User manager : List.of(owner, admin)) {
             String cookie = cookie(sessions.create(manager.getId()));
+            assertThat(request("GET", "/admin/users", cookie, null).statusCode()).isEqualTo(403);
             var directory = request("GET", path + "?role=MEMBER", cookie, null);
             assertThat(directory.statusCode()).as(directory.body()).isEqualTo(200);
             var rows = json.readTree(directory.body()).get("items");
