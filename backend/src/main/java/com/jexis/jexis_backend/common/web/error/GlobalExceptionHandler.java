@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.common.web.error;
 
+import com.jexis.jexis_backend.auth.infrastructure.security.StepUpAspect;
 import com.jexis.jexis_backend.common.ratelimit.RateLimitException;
 
 import java.util.*;
@@ -38,6 +39,11 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleNotFound(Exception ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(new ErrorResponse(404, "NOT_FOUND", "Resource not found"));
+    }
+
+    @ExceptionHandler(StepUpAspect.Required.class)
+    public ResponseEntity<?> stepUp(StepUpAspect.Required ex) {
+        return ResponseEntity.status(403).cacheControl(org.springframework.http.CacheControl.noStore()).body(ex.prompt);
     }
 
     @ExceptionHandler(DomainException.class)

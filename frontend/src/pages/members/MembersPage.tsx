@@ -11,6 +11,7 @@ import {
     type MemberAction,
 } from "@/features/members/MemberActionDialog";
 import { MemberActionsMenu } from "@/features/members/MemberActionsMenu";
+import { MemberTwoFactorBadge } from "@/features/members/MemberTwoFactorBadge";
 import { memberRoles, roleLabel } from "@/features/members/memberRoles";
 import { useAccountMembersQuery, type Member } from "@/features/members/membersApi";
 
@@ -51,6 +52,16 @@ export default function MembersPage() {
                     {roleLabel(t, member.role)}
                 </span>
             ),
+        },
+        {
+            id: "twoFactorEnabled",
+            label: "2FA",
+            render: (member) =>
+                member.twoFactorEnabled == null ? (
+                    "—"
+                ) : (
+                    <MemberTwoFactorBadge enabled={member.twoFactorEnabled} />
+                ),
         },
         {
             id: "actions",

@@ -1,6 +1,8 @@
 # Authentication sessions
 
-Login and signup create one database-backed session per device/login. Both JWTs
+Signup and completed login create one database-backed session per device/login.
+For [two-factor authentication](two-factor.md), password verification alone creates
+a short-lived challenge. Session creation waits for the second factor. Both JWTs
 contain its `sid`, a random `jti`, and an explicit `token_use`. Only a SHA-256 hash
 of the current refresh token is stored in `auth_sessions`; raw tokens are never
 persisted or logged. Access tokens last 15 minutes. Refresh tokens last 30 days,

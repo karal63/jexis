@@ -75,10 +75,12 @@ function CardSecrets({ card, onClose }: { card: Card; onClose: () => void }) {
             window.clearTimeout(expiryTimer);
             for (const element of mounted.splice(0)) element.destroy();
         }
-        const loadTimer = window.setTimeout(() => {
-            stop();
-            setState("failed");
-        }, 25_000);
+        const startTimer = () =>
+            window.setTimeout(() => {
+                stop();
+                setState("failed");
+            }, 25_000);
+        let loadTimer = startTimer();
 
         async function reveal(key: string) {
             try {
@@ -98,6 +100,8 @@ function CardSecrets({ card, onClose }: { card: Card; onClose: () => void }) {
                 const result = await stripe.createEphemeralKeyNonce({ issuingCard: stripeCardId });
                 if (controller.signal.aborted) return;
                 if (!result.nonce) throw new Error("Stripe did not return a nonce");
+                // The user may need to open their authenticator during this request.
+                window.clearTimeout(loadTimer);
                 const { ephemeralKeySecret } = await requestOutsideCache<{
                     ephemeralKeySecret: string;
                 }>(
@@ -111,6 +115,7 @@ function CardSecrets({ card, onClose }: { card: Card; onClose: () => void }) {
                     controller,
                 );
                 if (controller.signal.aborted) return;
+                loadTimer = startTimer();
                 expiryTimer = window.setTimeout(() => {
                     stop();
                     setState("expired");

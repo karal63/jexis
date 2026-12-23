@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.wallet.presentation;
 
+import com.jexis.jexis_backend.auth.infrastructure.security.RequireStepUp;
+import com.jexis.jexis_backend.auth.application.security.StepUpService.Purpose;
 import org.springframework.web.bind.annotation.RequestHeader;
 import java.util.List;
 import java.util.UUID;
@@ -143,6 +145,7 @@ public class WalletController {
         return ResponseEntity.ok("Wallet has been closed");
     }
 
+    @RequireStepUp(Purpose.WITHDRAW)
     @PostMapping("/wallets/{id}/create-outbound-transfer")
     @PreAuthorize("@walletAuthorization.canCreateOutboundTransfers(authentication.principal.id(), #id, #body.externalAccountId())")
     public ResponseEntity<?> createOutboundTransfer(@PathVariable UUID id, @Valid @RequestBody CreateOutboundTransferDto body,

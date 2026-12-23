@@ -1,3 +1,4 @@
+import { StepUpDialog } from "@/features/auth/ui/StepUpDialog";
 import { useEffect, type ReactNode } from "react";
 import { useCurrentUserQuery, sessionReceived } from "@/features/auth";
 import { useAppDispatch, useAppSelector } from "../hooks";
@@ -38,5 +39,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                 <Button onClick={() => refetch()}>{t("session.retry")}</Button>
             </main>
         );
-    return children;
+    return (
+        <>
+            {children}
+            {status === "authenticated" && <StepUpDialog />}
+        </>
+    );
 }

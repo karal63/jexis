@@ -9,12 +9,14 @@ import { useForm } from "react-hook-form";
 import { FormField as AuthField } from "@/shared/ui/form-field";
 import { AuthForm, AuthSubmit, FormError } from "./AuthForm";
 import { useI18n } from "@/shared/i18n/useI18n";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { TwoFactorLogin } from "./TwoFactorLogin";
 
-export function LoginForm({ onSuccess }: { onSuccess?: () => void }) {
+export function LoginForm({ onSuccess }: { onSuccess?: (recovered?: boolean) => void }) {
     const { t, locale } = useI18n();
     const {
         register,
+        resetField,
         handleSubmit,
         setError,
         clearErrors,
@@ -24,16 +26,24 @@ export function LoginForm({ onSuccess }: { onSuccess?: () => void }) {
     });
     useEffect(() => clearErrors(), [clearErrors, locale]);
 
-    const [login] = useLoginMutation();
+    const [login, loginState] = useLoginMutation();
+    const [pending, setPending] = useState(false);
     async function submit(values: LoginValues) {
         try {
-            await login(values).unwrap();
+            const result = await login(values).unwrap();
+            loginState.reset();
+            if ("status" in result) {
+                resetField("password");
+                setPending(true);
+                return;
+            }
             onSuccess?.();
         } catch (error) {
             applyFormError(error, setError, ["email", "password"], t);
         }
     }
 
+    if (pending) return <TwoFactorLogin onSuccess={onSuccess} back={() => setPending(false)} />;
     return (
         <>
             <AuthForm onSubmit={handleSubmit(submit)}>

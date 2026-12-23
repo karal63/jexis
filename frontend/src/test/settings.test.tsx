@@ -416,7 +416,13 @@ describe("settings", () => {
     });
 
     it("shows the email in a reusable alert after the reset request succeeds", async () => {
-        const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("Sent"));
+        const fetch = vi
+            .spyOn(globalThis, "fetch")
+            .mockImplementation(async (input) =>
+                (input as Request).url.endsWith("/me/2fa")
+                    ? Response.json({ enabled: false, remaining: 0 })
+                    : new Response("Sent"),
+            );
         mount();
         const browser = userEvent.setup();
         await browser.click(await screen.findByRole("tab", { name: "Password & authentication" }));
@@ -426,7 +432,9 @@ describe("settings", () => {
         expect(
             within(alert).getByText("A password reset link was sent to sam@example.com."),
         ).toBeInTheDocument();
-        const request = fetch.mock.calls[0][0] as Request;
+        const request = fetch.mock.calls.find(([input]) =>
+            (input as Request).url.endsWith("/users/change-password"),
+        )![0] as Request;
         expect(request.method).toBe("POST");
         expect(request.url).toContain("/users/change-password");
         expect(await request.text()).toBe("");
@@ -454,7 +462,9 @@ describe("settings", () => {
     });
 
     it("shows an error without claiming a link was sent when the request fails", async () => {
-        vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("Error", { status: 500 }));
+        vi.spyOn(globalThis, "fetch").mockImplementation(
+            async () => new Response("Error", { status: 500 }),
+        );
         mount();
         await userEvent.click(
             await screen.findByRole("tab", { name: "Password & authentication" }),
@@ -554,6 +564,136 @@ describe("settings reliability", () => {
             expect(
                 authApi.endpoints.currentUser.select()(store.getState()).data?.firstName,
             ).not.toBe("Late");
+        },
+    );
+});
+
+describe("two-factor settings", () => {
+    const path = "/app/settings?tab=password";
+    it("keeps the complete code when a required password is missing", async () => {
+        const fetch = vi
+            .spyOn(globalThis, "fetch")
+            .mockImplementation(async () => Response.json({ enabled: true, remaining: 8 }));
+        mount(accountUser, path);
+        const browser = userEvent.setup();
+        await browser.click(await screen.findByRole("button", { name: "Disable 2FA" }));
+        const input = screen.getByLabelText("6-digit code from your app");
+        expect(input).toHaveFocus();
+        await browser.keyboard("123456");
+        expect(input).toHaveValue("123456");
+        expect(screen.getByLabelText("Current password")).toHaveFocus();
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("confirms setup before enabling 2FA and keeps all secrets out of the store", async () => {
+        let enabled = false;
+        const secret = "ABCD2345EFGH2345IJKL2345MNOP2345";
+        const codes = Array.from({ length: 10 }, (_, n) => "BACK-UPCO-DEXX-000" + n);
+        vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            const req = input as Request;
+            if (req.url.endsWith("/setup")) {
+                expect(await req.json()).toEqual({ password: "example-password", code: "" });
+                return Response.json({
+                    secret,
+                    uri: "otpauth://totp/Jexis?secret=" + secret,
+                    challengeId: "pending",
+                });
+            }
+            if (req.url.endsWith("/confirm")) {
+                expect(await req.json()).toEqual({ code: "012345", challengeId: "pending" });
+                enabled = true;
+                return Response.json({ codes });
+            }
+            return Response.json({ enabled, remaining: enabled ? 10 : 0 });
+        });
+        const store = mount(accountUser, path);
+        const browser = userEvent.setup();
+        await browser.click(await screen.findByRole("button", { name: "Enable 2FA" }));
+        await browser.type(screen.getByLabelText("Current password"), "example-password");
+        await browser.click(screen.getByRole("button", { name: "Continue" }));
+        const manual = await screen.findByRole("button", { name: "Setup key" });
+        expect(screen.getByLabelText("6-digit code from your app")).toHaveFocus();
+        expect(screen.queryByRole("button", { name: "Verify" })).toBeNull();
+        const qr = screen.getByRole("button", { name: "QR code" });
+        expect(qr).toHaveAttribute("aria-pressed", "true");
+        expect(screen.queryByText("Copy key")).toBeNull();
+        await browser.click(manual);
+        expect(manual).toHaveAttribute("aria-pressed", "true");
+        expect(screen.getByText("ABCD 2345 EFGH 2345 IJKL 2345 MNOP 2345")).toBeVisible();
+        await browser.click(screen.getByRole("button", { name: "Copy key" }));
+        expect(await navigator.clipboard.readText()).toBe(secret);
+        await browser.click(qr);
+        expect(screen.queryByText("Copied")).toBeNull();
+        expect(enabled).toBe(false);
+        expect(JSON.stringify(store.getState())).not.toContain(secret);
+        const otp = screen.getByLabelText("6-digit code from your app");
+        await browser.click(otp);
+        await browser.paste("012 345");
+        expect(await screen.findByText(codes[9])).toBeInTheDocument();
+        expect(JSON.stringify(store.getState())).not.toContain(codes[0]);
+        const done = screen.getByRole("button", { name: "Done" });
+        expect(done).toBeDisabled();
+        await browser.click(screen.getByRole("checkbox"));
+        await browser.click(done);
+        expect(await screen.findByText("10 of 10 codes remaining")).toBeInTheDocument();
+        expect(screen.queryByText(codes[9])).toBeNull();
+    });
+
+    it.each(["cancel", "password first", "code first"])(
+        "only repeats the original request after verification (%s)",
+        async (order) => {
+            let attempts = 0;
+            vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+                const req = input as Request;
+                if (req.url.endsWith("/me/2fa"))
+                    return Response.json({ enabled: true, remaining: 8 });
+                if (req.url.endsWith("/step-up")) {
+                    expect(await req.json()).toEqual({
+                        password: "example-password",
+                        code: "654321",
+                        challengeId: "challenge",
+                    });
+                    return Response.json({ proof: "private-proof" });
+                }
+                expect(req.url).toMatch(/\/users\/change-password$/);
+                attempts++;
+                if (attempts === 1)
+                    return Response.json(
+                        {
+                            code: "STEP_UP_REQUIRED",
+                            challengeId: "challenge",
+                            purpose: "CHANGE_PASSWORD",
+                            passwordRequired: true,
+                        },
+                        { status: 403 },
+                    );
+                expect(req.headers.get("X-Jexis-Proof")).toBe("private-proof");
+                return new Response("sent");
+            });
+            const store = mount(accountUser, path);
+            const browser = userEvent.setup();
+            await browser.click(await screen.findByRole("button", { name: "Send reset link" }));
+            await screen.findByRole("dialog");
+            expect(screen.getByLabelText("6-digit code from your app")).toHaveFocus();
+            expect(screen.queryByRole("button", { name: "Verify" })).toBeNull();
+            if (order === "cancel") {
+                await browser.click(screen.getByRole("button", { name: "Cancel" }));
+                expect(await screen.findByText("Verification cancelled.")).toBeInTheDocument();
+                expect(attempts).toBe(1);
+                return;
+            }
+            if (order === "code first") {
+                await browser.paste("654321");
+                expect(screen.getByLabelText("Current password")).toHaveFocus();
+                await browser.keyboard("example-password");
+                await browser.click(screen.getByRole("button", { name: "Continue" }));
+            } else {
+                await browser.type(screen.getByLabelText("Current password"), "example-password");
+                await browser.type(screen.getByLabelText("6-digit code from your app"), "654321");
+            }
+            await screen.findByRole("alertdialog");
+            expect(attempts).toBe(2);
+            expect(JSON.stringify(store.getState())).not.toContain("private-proof");
         },
     );
 });

@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.card.presentation;
 
+import com.jexis.jexis_backend.auth.infrastructure.security.RequireStepUp;
+import com.jexis.jexis_backend.auth.application.security.StepUpService.Purpose;
 import java.util.List;
 import java.util.UUID;
 
@@ -123,6 +125,7 @@ public class CardController {
      * @param body the card update payload
      * @return the updated card entity
      */
+    @RequireStepUp(Purpose.CHANGE_LIMITS)
     @PatchMapping("/cards/{cardId}/edit")
     @PreAuthorize("@cardAuthorization.canEdit(authentication.principal.id(), #cardId)")
     public CardResponseDto edit(@PathVariable UUID cardId, @Valid @RequestBody EditCardDto body) {
@@ -172,6 +175,7 @@ public class CardController {
         return new CardDisplaySessionResponseDto(card.getStripeCardId());
     }
 
+    @RequireStepUp(Purpose.REVEAL_CARD)
     @PostMapping("/cards/{id}/ephemeral-key")
     @PreAuthorize("@cardAuthorization.canRevealDetails(authentication.principal.id(), #id)")
     public ResponseEntity<EphemeralKeyResponseDto> getEphemeralKey(

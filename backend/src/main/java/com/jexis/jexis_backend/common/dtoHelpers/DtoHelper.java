@@ -141,11 +141,15 @@ public class DtoHelper {
     }
 
     public MemberResponseDto toMemberDto(Member member) {
+        return toMemberDto(member, null);
+    }
+
+    public MemberResponseDto toMemberDto(Member member, Boolean twoFactorEnabled) {
         return new MemberResponseDto(
                 member.getId(),
                 toAccountDto(member.getAccount()),
                 toUserDto(member.getUser()),
-                member.getRole(), member.getDisplayName(), member.getEffectiveDisplayName());
+                member.getRole(), member.getDisplayName(), member.getEffectiveDisplayName(), twoFactorEnabled);
     }
 
     public TransactionResponseDto toTransactionDto(Transaction transaction) {

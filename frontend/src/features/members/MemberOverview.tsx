@@ -5,6 +5,7 @@ import { recentCardsQuery } from "@/features/cards/cardsApi";
 import { RecentCards } from "@/features/cards/RecentCards";
 import { RecordCopyButton } from "@/features/records/RecordCopyButton";
 import { useI18n } from "@/shared/i18n/useI18n";
+import { MemberTwoFactorBadge } from "./MemberTwoFactorBadge";
 import { useMemberCardsQuery, type Member } from "./membersApi";
 
 function MemberProfile({ member }: { member: Member }) {
@@ -67,6 +68,12 @@ function MemberProfile({ member }: { member: Member }) {
                 </div>
                 <RecordCopyButton kind="email" value={email} />
             </div>
+            {member.twoFactorEnabled != null && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+                    <span className="text-sm text-muted-foreground">{t("mfa.title")}</span>
+                    <MemberTwoFactorBadge enabled={member.twoFactorEnabled} />
+                </div>
+            )}
         </section>
     );
 }

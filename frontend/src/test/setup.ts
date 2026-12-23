@@ -16,3 +16,12 @@ Object.defineProperty(window, "matchMedia", {
         };
     },
 });
+
+// jsdom has no layout engine. The OTP input observes its height for caret positioning.
+if (!globalThis.ResizeObserver) {
+    globalThis.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    };
+}

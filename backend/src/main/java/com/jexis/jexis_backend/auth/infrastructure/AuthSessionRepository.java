@@ -67,6 +67,10 @@ public interface AuthSessionRepository extends JpaRepository<AuthSession, UUID> 
     void recordActivity(UUID id, Instant now, Instant cutoff, String browser, String os, String type);
 
     @Modifying
+    @Query("update AuthSession s set s.revokedAt = :now where s.user.id = :userId and s.id <> :current and s.revokedAt is null")
+    void revokeOthers(UUID userId, UUID current, Instant now);
+
+    @Modifying
     @Query("update AuthSession s set s.revokedAt = :now where s.user.id = :userId and s.revokedAt is null")
     void revokeAll(@Param("userId") UUID userId, @Param("now") Instant now);
 }

@@ -8,12 +8,24 @@ export const authApi = baseApi.injectEndpoints({
     endpoints: (builder) => ({
         currentUser: builder.query<AuthUser, void>({ query: () => "/auth/me" }),
 
-        login: builder.mutation<AuthUser, LoginRequest>({
+        twoFactorStatus: builder.query<
+            {
+                enabled: boolean;
+                enabledAt: string | null;
+                remaining: number;
+                recovered: boolean;
+            },
+            void
+        >({
+            query: () => ({ url: "/me/2fa", cache: "no-store" }),
+            keepUnusedDataFor: 0,
+        }),
+        login: builder.mutation<AuthUser | { status: "MFA_REQUIRED" }, LoginRequest>({
             query: (body) => ({ url: "/auth/login", method: "POST", body }),
             async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
                 try {
                     const { data } = await queryFulfilled;
-                    dispatch(sessionReceived(data));
+                    if (!("status" in data)) dispatch(sessionReceived(data));
                 } catch {
                     /* Form owns request errors. */
                 }
@@ -49,7 +61,7 @@ export const authApi = baseApi.injectEndpoints({
             query: () => ({
                 url: "/users/change-password",
                 method: "POST",
-                responseHandler: "text",
+                responseHandler: "content-type",
             }),
         }),
 

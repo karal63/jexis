@@ -10,6 +10,7 @@ import com.jexis.jexis_backend.auth.application.dto.LoginResult;
 import com.jexis.jexis_backend.auth.application.dto.TokenPair;
 import com.jexis.jexis_backend.auth.domain.exception.WrongEmailOrPasswordException;
 import com.jexis.jexis_backend.auth.application.security.AuthSessionService;
+import com.jexis.jexis_backend.auth.application.security.TwoFactorService;
 import com.jexis.jexis_backend.user.application.dto.UserResponseDto;
 import com.jexis.jexis_backend.user.domain.entities.User;
 import com.jexis.jexis_backend.user.infrastructure.UserRepository;
@@ -27,31 +28,23 @@ import com.jexis.jexis_backend.user.infrastructure.UserRepository;
 @Service
 public class LoginUseCase {
     private final AuthSessionService sessions;
+    private final TwoFactorService mfa;
+    public record Outcome(LoginResult login, String challenge) {}
     private final UserRepository userRepo;
     private final AsyncLogger logger;
     private final Argon2PasswordEncoder argon = new Argon2PasswordEncoder(16, 32, 1, 60000, 10);
 
     public LoginUseCase(
-            AuthSessionService sessions, UserRepository userRepo, AsyncLogger logger) {
+            AuthSessionService sessions, UserRepository userRepo, AsyncLogger logger, TwoFactorService mfa) {
+        this.mfa = mfa;
         this.sessions = sessions;
         this.userRepo = userRepo;
         this.logger = logger;
     }
 
-    /**
-     * Logs user in
-     *
-     * Accepts a {@link LoginDto} payload from controller, looks for
-     * an account, validates credentials, generates tokens, and returns
-     * {@link Account} with tokens.
-     *
-     * @param body the login data transfer object containing email and password
-     * 
-     * @return a {@link LoginResult} containing the authenticated user and token
-     *         pair
-     */
+    /** Returns either a completed login or a pending second-factor challenge. */
     @Transactional
-    public LoginResult execute(LoginDto body, String userAgent) {
+    public Outcome execute(LoginDto body, String userAgent) {
         logger.info("AUTH", "Login attempt for email: " + body.email());
 
         User user = userRepo.findForLogin(body.email()).orElseThrow(() -> new WrongEmailOrPasswordException());
@@ -61,6 +54,9 @@ public class LoginUseCase {
             throw new WrongEmailOrPasswordException();
         }
 
+        if (mfa.enabled(user.getId())) {
+            return new Outcome(null, mfa.issue(user.getId(), null, "LOGIN", null, null));
+        }
         TokenPair tokens = sessions.create(user.getId(), userAgent);
 
         UserResponseDto userResponse = new UserResponseDto(user.getId(), user.getFirstName(),
@@ -70,6 +66,6 @@ public class LoginUseCase {
                 user.getUpdatedAt(), user.getPublicId());
 
         logger.info("AUTH", "Login succeeded for user: " + user.getEmail());
-        return new LoginResult(userResponse, tokens);
+        return new Outcome(new LoginResult(userResponse, tokens), null);
     }
 }

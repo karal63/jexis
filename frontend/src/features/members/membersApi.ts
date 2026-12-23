@@ -18,6 +18,7 @@ export interface Member {
     role: MemberRole;
     displayName: string | null;
     effectiveDisplayName: string;
+    twoFactorEnabled?: boolean;
 }
 
 export interface FinancialRecord {

@@ -20,6 +20,7 @@ import com.jexis.jexis_backend.member.application.dto.CreateMemberDto;
 import com.jexis.jexis_backend.member.application.dto.EditMemberDto;
 import com.jexis.jexis_backend.member.application.dto.EditMemberDisplayNameDto;
 import com.jexis.jexis_backend.member.application.dto.MemberResponseDto;
+import com.jexis.jexis_backend.member.application.security.MemberAuthorization;
 import com.jexis.jexis_backend.member.application.useCases.AddMemberUseCase;
 import com.jexis.jexis_backend.member.application.useCases.EditMemberUseCase;
 import com.jexis.jexis_backend.member.application.useCases.GetAccountMembersUseCase;
@@ -32,6 +33,7 @@ import com.jexis.jexis_backend.account.application.dto.PaginatedAccountsResponse
 import com.jexis.jexis_backend.account.application.dto.AccountResponseDto;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
+import com.jexis.jexis_backend.auth.application.security.TwoFactorService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Max;
@@ -49,6 +51,8 @@ public class MemberController {
     private final DtoHelper dtoHelper;
     private final GetAccountMembersUseCase getAccountMembersUseCase;
     private final GetMemberAccountsUseCase getMemberAccountsUseCase;
+    private final MemberAuthorization memberAuthorization;
+    private final TwoFactorService twoFactorService;
 
     @GetMapping("/admin/members")
     @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
@@ -73,8 +77,10 @@ public class MemberController {
     }
 
     private MemberPageResponseDto mapToPageResponse(Page<Member> membersPage, int page, int pageSize) {
+        var enabledUserIds = twoFactorService.enabledUserIds(
+                membersPage.stream().map(member -> member.getUser().getId()).toList());
         List<MemberResponseDto> items = membersPage.getContent().stream()
-                .map(dtoHelper::toMemberDto)
+                .map(member -> dtoHelper.toMemberDto(member, enabledUserIds.contains(member.getUser().getId())))
                 .toList();
         return new MemberPageResponseDto(items, page, pageSize,
                 membersPage.getTotalElements(), membersPage.getTotalPages());
@@ -125,9 +131,13 @@ public class MemberController {
 
     @GetMapping("/accounts/{id}/members/{memberId}")
     @PreAuthorize("@memberAuthorization.canView(authentication.principal.id(), #id)")
-    public MemberResponseDto get(@PathVariable UUID id, @PathVariable UUID memberId) {
+    public MemberResponseDto get(@PathVariable UUID id, @PathVariable UUID memberId,
+            @AuthenticationPrincipal AuthUser authUser) {
         Member member = getMemberUseCase.execute(id, memberId);
-        return dtoHelper.toMemberDto(member);
+        if (!memberAuthorization.canManage(authUser.id(), id)) {
+            return dtoHelper.toMemberDto(member);
+        }
+        return dtoHelper.toMemberDto(member, twoFactorService.enabled(member.getUser().getId()));
     }
 
     @PatchMapping("/accounts/{id}/members/{memberId}/edit")

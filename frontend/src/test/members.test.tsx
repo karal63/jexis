@@ -97,6 +97,27 @@ describe("account Team", () => {
         },
     );
 
+    it.each([
+        [true, "Enabled"],
+        [false, "Disabled"],
+    ] as const)(
+        "shows 2FA status (%s) in the directory and overview",
+        async (twoFactorEnabled, label) => {
+            const user = userEvent.setup();
+            const target = { ...member, twoFactorEnabled };
+            mount(appPath + "/members", teamGrant, (_request, url) => {
+                if (url.pathname === "/accounts/acme/members") return page([target]);
+                if (url.pathname === memberPath) return json(target);
+                if (url.pathname === memberPath + "/cards") return page([]);
+            });
+            expect(await screen.findByRole("cell", { name: label })).toBeVisible();
+            expect(screen.getByRole("columnheader", { name: "2FA" })).toBeVisible();
+            await user.click(screen.getByRole("link", { name: "Jane at Acme" }));
+            expect(await screen.findByText("Two-factor authentication")).toBeVisible();
+            expect(screen.getByText(label)).toBeVisible();
+        },
+    );
+
     it("paginates filtered directory results and loads the selected record tab", async () => {
         const user = userEvent.setup();
         const queries: URL[] = [];
@@ -121,6 +142,7 @@ describe("account Team", () => {
         });
         await user.click(await screen.findByRole("link", { name: "Team" }));
         await screen.findByRole("link", { name: "Jane at Acme" });
+        expect(screen.queryByText("Disabled")).toBeNull();
         await user.selectOptions(screen.getByRole("combobox", { name: "Role" }), "MEMBER");
         await waitFor(() => expect(queries.at(-1)?.searchParams.get("role")).toBe("MEMBER"));
         const search = screen.getByRole("searchbox");
@@ -137,6 +159,7 @@ describe("account Team", () => {
         await waitFor(() => expect(queries.at(-1)?.searchParams.get("page")).toBe("2"));
         await user.click(await screen.findByRole("link", { name: "Jane at Acme" }));
         await screen.findByText("•••• 4242");
+        expect(screen.queryByText("Two-factor authentication")).toBeNull();
         expect(screen.queryByRole("button", { name: "Change role" })).toBeNull();
         expect(
             fetch.mock.calls.some(([input]) => (input as Request).url.includes("/transactions")),
