@@ -48,7 +48,6 @@ public class UserController {
     private final DeleteUserUseCase deleteUserUseCase;
     private final EditUserUseCase editUserUseCase;
     private final ChangePasswordUseCase changePasswordUseCase;
-    private final GetUserUseCase getUserUseCase;
     private final DtoHelper dtoHelper;
     private final ConfirmPasswordResetUseCase confirmPasswordResetUseCase;
     private final RequestPasswordChangeUseCase requestPasswordChangeUseCase;
@@ -59,26 +58,25 @@ public class UserController {
     private final DeletePaymentMethodUseCase deletePaymentMethodUseCase;
     private @Value("${application.origin}") String applicationOrigin;
 
-    /**
-     * Returns a list of all users.
-     * <p>
-     * This endpoint retrieves all existing users by delegating to the
-     * getUsersUseCase, which interacts with the repository to fetch the data.
-     * <p>
-     * Endpoint: GET /user/list
-     *
-     * @return list of all accounts
-     */
     @GetMapping("/admin/users")
     @PreAuthorize("@adminAuthorization.has('USERS_READ')")
     public UserPageAdminResponseDto getUsers(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,
             @RequestParam(required = false) String search,
+            @RequestHeader(value = "X-Jexis-Search", required = false) String encodedSearch,
             @RequestParam(required = false) com.jexis.jexis_backend.user.domain.enums.UserRole role,
             @RequestParam(required = false) Boolean isActivated,
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDirection) {
+        // The console keeps personal search terms out of URLs and access logs.
+        if (encodedSearch != null) {
+            try {
+                search = java.net.URLDecoder.decode(encodedSearch, java.nio.charset.StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException ex) {
+                throw new GetUsersUseCase.InvalidQuery();
+            }
+        }
         Page<User> pageResult =
                 getUsersUseCase.execute(page, pageSize, search, role, isActivated, sortBy, sortDirection);
         return mapToPageAdminResponse(pageResult, page, pageSize);
@@ -95,7 +93,7 @@ public class UserController {
     @GetMapping("/admin/users/{id}")
     @PreAuthorize("@adminAuthorization.has('USERS_READ')")
     public UserAdminResponseDto getUser(@PathVariable UUID id) {
-        return dtoHelper.toUserAdminDto(getUserUseCase.execute(id));
+        return dtoHelper.toUserAdminDto(getUsersUseCase.detail(id));
     }
 
     /**
@@ -141,8 +139,9 @@ public class UserController {
      */
     @PatchMapping("/users/{id}/edit")
     @PreAuthorize("authentication.principal.id() == #id or @adminAuthorization.has('USERS_EDIT')")
-    public UserResponseDto editUser(@Valid @RequestBody EditDto editDto, @PathVariable UUID id) {
-        return dtoHelper.toUserDto(editUserUseCase.execute(id, editDto));
+    public UserResponseDto editUser(@Valid @RequestBody EditDto editDto, @PathVariable UUID id,
+                                    @AuthenticationPrincipal AuthUser actor) {
+        return dtoHelper.toUserDto(editUserUseCase.execute(id, editDto), !actor.id().equals(id));
     }
 
     /**

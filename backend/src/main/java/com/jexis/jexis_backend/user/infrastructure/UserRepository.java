@@ -48,12 +48,13 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("""
             SELECT u FROM User u
             WHERE (
-                :search IS NULL
-                OR lower(CAST(u.id AS string)) LIKE concat('%', lower(CAST(:search AS text)), '%')
-                OR lower(u.firstName) LIKE concat('%', lower(CAST(:search AS text)), '%')
-                OR lower(u.lastName) LIKE concat('%', lower(CAST(:search AS text)), '%')
-                OR lower(u.email) LIKE concat('%', lower(CAST(:search AS text)), '%')
-                OR lower(u.phoneNumber) LIKE concat('%', lower(CAST(:search AS text)), '%')
+                CAST(:search AS text) IS NULL
+                OR lower(CAST(u.id AS string)) LIKE concat('%', lower(CAST(:search AS text)), '%') ESCAPE '!'
+                OR lower(u.publicId) LIKE concat('%', lower(CAST(:search AS text)), '%') ESCAPE '!'
+                OR lower(concat(u.firstName, ' ', u.lastName)) LIKE concat('%', lower(CAST(:search AS text)), '%') ESCAPE '!'
+                OR lower(u.lastName) LIKE concat('%', lower(CAST(:search AS text)), '%') ESCAPE '!'
+                OR lower(u.email) LIKE concat('%', lower(CAST(:search AS text)), '%') ESCAPE '!'
+                OR lower(u.phoneNumber) LIKE concat('%', lower(CAST(:search AS text)), '%') ESCAPE '!'
             )
             AND (:role IS NULL OR :role MEMBER OF u.roles)
             AND (:isActivated IS NULL OR u.isActivated = :isActivated)

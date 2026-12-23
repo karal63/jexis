@@ -478,6 +478,37 @@ class AuthSessionIntegrationTest {
         }
     }
 
+    @Test void adminDirectoryFiltersSortsAndMasksContacts() throws Exception {
+        var e = enroll();
+        var actor = e.user();
+        actor.setIsActivated(true);
+        actor.setRoles(List.of(UserRole.ADMIN));
+        users.saveAndFlush(actor);
+        String verified = accessCookie(mfa(beginLogin(actor), "/auth/2fa/verify",
+                Map.of("method", "TOTP", "code", otp(e.secret(), 1))));
+        var first = user();
+        var second = user();
+        var term = UUID.randomUUID().toString();
+        first.setFirstName(term);
+        second.setFirstName(term);
+        first.setLastName("Alpha");
+        second.setLastName("Beta");
+        users.saveAllAndFlush(List.of(first, second));
+        String url = "/admin/users?pageSize=1&sortBy=lastName&sortDirection=asc&role=USER&isActivated=false";
+        var page = request("GET", url + "&page=2", verified, null, Map.of("X-Jexis-Search", term));
+        assertThat(page.statusCode()).as(page.body()).isEqualTo(200);
+        assertThat(page.body()).contains(second.getId().toString(), second.getPublicId(), "\"pages\":2")
+                .doesNotContain(first.getId().toString(), second.getEmail(), second.getPhoneNumber(), "password");
+        var byEmail = request("GET", "/admin/users?search=" + first.getEmail(), verified, null);
+        assertThat(byEmail.body()).contains(first.getId().toString()).doesNotContain(first.getEmail());
+        var detail = request("GET", "/admin/users/" + second.getId(), verified, null);
+        assertThat(detail.body()).contains(second.getPublicId()).doesNotContain(second.getEmail(), second.getPhoneNumber(),
+                "password", "activationToken", "stripeCustomerId");
+        for (String invalid : List.of("page=0", "pageSize=101", "sortBy=password", "sortDirection=bad")) {
+            assertThat(request("GET", "/admin/users?" + invalid, verified, null).statusCode()).isEqualTo(400);
+        }
+    }
+
     @Test void deletionRevokesEveryDeviceAndBlocksNewSessions() throws Exception {
         User user = user();
         TokenPair first = sessions.create(user.getId());

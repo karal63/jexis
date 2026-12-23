@@ -54,12 +54,16 @@ public class DtoHelper {
     }
 
     public UserResponseDto toUserDto(User user) {
+        return toUserDto(user, false);
+    }
+
+    public UserResponseDto toUserDto(User user, boolean maskContacts) {
         return new UserResponseDto(
                 user.getId(),
                 user.getFirstName(),
                 user.getLastName(),
-                user.getEmail(),
-                user.getPhoneNumber(),
+                maskContacts ? maskedEmail(user.getEmail()) : user.getEmail(),
+                maskContacts ? maskedPhone(user.getPhoneNumber()) : user.getPhoneNumber(),
                 user.getRoles(),
                 user.getIsActivated(),
                 user.getCreatedAt(),
@@ -216,14 +220,26 @@ public class DtoHelper {
                 externalAccount.getCreatedAt());
     }
 
-    // Admin methods with all properties
+    // Mask contact details on the server, including nested administrative responses.
+    private static String maskedEmail(String email) {
+        if (email == null) return null;
+        int at = email.lastIndexOf('@');
+        return at < 1 ? "***" : email.substring(0, 1) + "***" + email.substring(at);
+    }
+
+    private static String maskedPhone(String phone) {
+        if (phone == null) return null;
+        return phone.length() <= 4 ? "***" : "***" + phone.substring(phone.length() - 4);
+    }
+
     public UserAdminResponseDto toUserAdminDto(User user) {
         return new UserAdminResponseDto(
                 user.getId(),
+                user.getPublicId(),
                 user.getFirstName(),
                 user.getLastName(),
-                user.getEmail(),
-                user.getPhoneNumber(),
+                maskedEmail(user.getEmail()),
+                maskedPhone(user.getPhoneNumber()),
                 user.getRoles(),
                 user.getIsActivated(),
                 user.getIsDeleted(),
@@ -239,12 +255,10 @@ public class DtoHelper {
                 account.getLastName(),
                 account.getCity(),
                 account.getCountry(),
-                account.getLine1(),
-                account.getLine2(),
-                account.getPostalCode(),
+                null, null, null, // Omit street and postal code from global reads.
                 account.getState(),
-                account.getPhone(),
-                account.getEmail(),
+                maskedPhone(account.getPhone()),
+                maskedEmail(account.getEmail()),
                 account.getConnectAccountId(),
                 toUserAdminDto(account.getOwner()),
                 account.getIsDeleted(),
@@ -260,12 +274,11 @@ public class DtoHelper {
                 toAccountAdminDto(cardHolder.getAccount()),
                 toUserAdminDto(cardHolder.getUser()),
                 cardHolder.getName(),
-                cardHolder.getBillingAddressLine1(),
-                cardHolder.getBillingAddressLine2(),
+                null, null,
                 cardHolder.getBillingCity(),
                 cardHolder.getBillingState(),
                 cardHolder.getBillingCountry(),
-                cardHolder.getBillingPostalCode(),
+                null,
                 cardHolder.getSpendingLimits(),
                 cardHolder.getStatus().toString(),
                 cardHolder.getIsDeleted(),
