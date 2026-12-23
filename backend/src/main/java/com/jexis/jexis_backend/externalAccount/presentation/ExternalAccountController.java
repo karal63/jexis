@@ -35,7 +35,7 @@ public class ExternalAccountController {
     private final DtoHelper dtoHelper;
 
     @GetMapping("/admin/external-accounts")
-    @PreAuthorize("@externalAccountAuthorization.canViewAll(authentication.principal.id())")
+    @PreAuthorize("@adminAuthorization.has('EXTERNAL_ACCOUNTS_READ')")
     public ExternalAccountPageAdminResponseDto getAllExternalAccounts(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,

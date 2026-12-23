@@ -70,7 +70,7 @@ public class UserController {
      * @return list of all accounts
      */
     @GetMapping("/admin/users")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('USERS_READ')")
     public UserPageAdminResponseDto getUsers(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,
@@ -93,7 +93,7 @@ public class UserController {
      * @return the matching user entity
      */
     @GetMapping("/admin/users/{id}")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('USERS_READ')")
     public UserAdminResponseDto getUser(@PathVariable UUID id) {
         return dtoHelper.toUserAdminDto(getUserUseCase.execute(id));
     }
@@ -106,8 +106,9 @@ public class UserController {
      * @param body the request payload containing user creation details
      * @return the newly created user entity
      */
+    @RequireStepUp(Purpose.CREATE_USER)
     @PostMapping("/admin/users/create")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.canCreate(#body.roles)")
     public UserAdminResponseDto createUsers(@Valid @RequestBody AdminCreateDto body) {
         CreateDto dto = new CreateDto(body.getFirstName(), body.getLastName(), body.getEmail(), body.getPhoneNumber(),
                 body.getPassword());
@@ -124,7 +125,7 @@ public class UserController {
      */
     @RequireStepUp(Purpose.DELETE_ACCOUNT)
     @PostMapping("/users/{id}/delete")
-    @PreAuthorize("@userAuthorization.canDelete(authentication.principal.id(), #id)")
+    @PreAuthorize("authentication.principal.id() == #id or @adminAuthorization.has('USERS_DELETE')")
     public String deleteUser(@PathVariable UUID id) {
         deleteUserUseCase.execute(id);
         return "User deleted successfully";
@@ -139,7 +140,7 @@ public class UserController {
      * @return an optional updated user entity
      */
     @PatchMapping("/users/{id}/edit")
-    @PreAuthorize("@userAuthorization.canEdit(authentication.principal.id(), #id)")
+    @PreAuthorize("authentication.principal.id() == #id or @adminAuthorization.has('USERS_EDIT')")
     public UserResponseDto editUser(@Valid @RequestBody EditDto editDto, @PathVariable UUID id) {
         return dtoHelper.toUserDto(editUserUseCase.execute(id, editDto));
     }
@@ -155,7 +156,7 @@ public class UserController {
      */
     @RequireStepUp(Purpose.CHANGE_PASSWORD)
     @PatchMapping("/admin/users/{id}/password")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('USERS_PASSWORD')")
     public UserAdminResponseDto changePassword(@Valid @RequestBody ChangePasswordDto passwordDto, @PathVariable UUID id) {
         return dtoHelper.toUserAdminDto(changePasswordUseCase.execute(id, passwordDto.getPassword()));
     }

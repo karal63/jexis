@@ -35,7 +35,7 @@ public class AdminCreateDto {
     private String password;
 
     @NotEmpty(message = "Roles cannot be empty")
-    private List<UserRole> roles;
+    private List<@jakarta.validation.constraints.NotNull UserRole> roles;
 
     public String getFirstName() {
         return firstName;

@@ -58,7 +58,7 @@ public class SubscriptionController {
     private final GetSubscriptionPaymentMethodUseCase getSubscriptionPaymentMethodUseCase;
 
     @GetMapping("/admin/subscriptions")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('SUBSCRIPTIONS_READ')")
     public SubscriptionPageAdminResponseDto list(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
@@ -66,13 +66,13 @@ public class SubscriptionController {
     }
 
     @GetMapping("/admin/subscriptions/{id}/entitlements")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('ENTITLEMENTS_READ')")
     public List<SubscriptionEntitlement> listEntitlements(@PathVariable UUID id) {
         return getSubscriptionEntitlementsUseCase.execute(id);
     }
 
     @PostMapping("/admin/subscriptions/{id}/entitlements")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('ENTITLEMENTS_WRITE')")
     public List<SubscriptionEntitlement> saveEntitlements(@PathVariable UUID id, @Valid @RequestBody List<SaveSubscriptionEntitlementDto> dtos) {
         return saveSubscriptionEntitlementsUseCase.execute(id, dtos);
     }

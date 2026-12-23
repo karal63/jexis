@@ -432,6 +432,7 @@ class AuthSessionIntegrationTest {
         var recovered = accessCookie(mfa(beginLogin(operator), "/auth/2fa/verify",
                 Map.of("method", "RECOVERY_CODE", "code", e.backup())));
         for (var unverified : List.of(e.cookie(), recovered)) {
+            assertThat(request("GET", "/admin/users", unverified, null).statusCode()).isEqualTo(403);
             assertThat(request("GET", "/admin/permissions", unverified, null).body()).contains("ADMIN_2FA_LOGIN_REQUIRED");
         }
         var verified = accessCookie(mfa(beginLogin(operator), "/auth/2fa/verify",
@@ -439,9 +440,11 @@ class AuthSessionIntegrationTest {
         var permissions = request("GET", "/admin/permissions", verified, null);
         assertThat(permissions.statusCode()).as(permissions.body()).isEqualTo(200);
         assertThat(permissions.body()).contains("admin.console.access", "admin.users.read");
+        assertThat(request("GET", "/admin/users", verified, null).statusCode()).isEqualTo(200);
         operator.setRoles(List.of(UserRole.MODERATOR));
         users.saveAndFlush(operator);
         assertThat(request("GET", "/admin/permissions", verified, null).statusCode()).isEqualTo(403);
+        assertThat(request("GET", "/admin/users", verified, null).statusCode()).isEqualTo(403);
     }
 
     @Test void deletionRevokesEveryDeviceAndBlocksNewSessions() throws Exception {

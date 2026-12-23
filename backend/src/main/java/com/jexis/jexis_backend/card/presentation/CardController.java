@@ -54,7 +54,7 @@ public class CardController {
     private final TestCardPaymentUseCase testCardPaymentUseCase;
     private final GetEphemeralKeyUseCase getEphemeralKeyUseCase;
 
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('CARDS_READ')")
     @GetMapping("/admin/cards")
     public CardPageAdminResponseDto list(
             @RequestParam(defaultValue = "1") int page,
@@ -86,7 +86,7 @@ public class CardController {
     }
 
     @GetMapping("/wallets/{id}/cards")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles()) or @cardAuthorization.canViewAll(authentication.principal.id(), #id)")
+    @PreAuthorize("@cardAuthorization.canViewAll(authentication.principal.id(), #id) or @adminAuthorization.has('CARDS_READ')")
     public CardPageResponseDto getCardsByAccount(
             @PathVariable UUID id,
             @RequestParam(defaultValue = "1") int page,
@@ -111,7 +111,7 @@ public class CardController {
 
     // Now work on below endpoints, change authorization
     @GetMapping("/cards/{cardId}")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles()) or @cardAuthorization.canView(authentication.principal.id(), #cardId)")
+    @PreAuthorize("@cardAuthorization.canView(authentication.principal.id(), #cardId) or @adminAuthorization.has('CARDS_READ')")
     public CardResponseDto find(@PathVariable UUID cardId) {
         Card card = getCardUseCase.execute(cardId);
         return dtoHelper.toCardDto(card);

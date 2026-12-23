@@ -62,7 +62,7 @@ public class AccountController {
      * Endpoint: GET /admin/accounts
      */
     @GetMapping("/admin/accounts")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('COMPANIES_READ')")
     public PaginatedAccountsAdminResponseDto getAll(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,

@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class StepUpService {
     public enum Purpose {
-        CHANGE_PASSWORD(true), DELETE_ACCOUNT(true), REVEAL_CARD(false), CHANGE_LIMITS(false),
+        CREATE_USER(true), CHANGE_PASSWORD(true), DELETE_ACCOUNT(true), REVEAL_CARD(false), CHANGE_LIMITS(false),
         MANAGE_BANK(false), CHANGE_PAYOUT_BANK(false), WITHDRAW(false);
 
         public final boolean passwordRequired;

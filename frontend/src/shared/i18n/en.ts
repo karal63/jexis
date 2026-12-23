@@ -46,6 +46,7 @@ export const en = {
     "mfa.download": "Download .txt",
     "mfa.saved": "I’ve saved my recovery codes",
     "mfa.verifyIdentity": "Verify it’s you",
+    "mfa.CREATE_USER": "Confirm creation of this user and their assigned roles.",
     "mfa.CHANGE_PASSWORD": "Confirm your password change request.",
     "mfa.DELETE_ACCOUNT": "Confirm account deletion. This action is permanent.",
     "mfa.REVEAL_CARD": "Confirm you want to reveal the card details.",

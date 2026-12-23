@@ -51,6 +51,7 @@ export const pl: Record<
     "mfa.download": "Pobierz .txt",
     "mfa.saved": "Kody odzyskiwania zostały zapisane",
     "mfa.verifyIdentity": "Potwierdź tożsamość",
+    "mfa.CREATE_USER": "Potwierdź utworzenie użytkownika i przypisanie ról.",
     "mfa.CHANGE_PASSWORD": "Potwierdź żądanie zmiany hasła.",
     "mfa.DELETE_ACCOUNT": "Potwierdź usunięcie konta. Tej czynności nie można cofnąć.",
     "mfa.REVEAL_CARD": "Potwierdź wyświetlenie danych karty.",

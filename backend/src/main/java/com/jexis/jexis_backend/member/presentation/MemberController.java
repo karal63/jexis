@@ -52,7 +52,7 @@ public class MemberController {
     private final TwoFactorService twoFactorService;
 
     @GetMapping("/admin/members")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('MEMBERS_READ')")
     public MemberPageAdminResponseDto listAccountMembers(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,
