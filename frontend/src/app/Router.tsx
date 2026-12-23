@@ -4,7 +4,8 @@ import {
     AccountMembershipBoundary,
     RequireAccountPermission,
 } from "@/features/accounts/ui/AccountPermissionGuard";
-import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+const AdminRoutes = lazy(() => import("@/pages/admin/AdminRoutes"));
 const LandingPage = lazy(() => import("@/pages/landing/LandingPage"));
 const LoginPage = lazy(() => import("@/pages/auth/LoginPage"));
 const SignupPage = lazy(() => import("@/pages/auth/SignupPage"));
@@ -43,7 +44,9 @@ import { useI18n } from "@/shared/i18n/useI18n";
 
 function RequireSession() {
     const status = useAppSelector((state) => state.session.status);
-    return status === "authenticated" ? <Outlet /> : <Navigate to="/login" replace />;
+    const { pathname } = useLocation();
+    const state = pathname.startsWith("/admin") ? { adminPath: pathname } : null;
+    return status === "authenticated" ? <Outlet /> : <Navigate to="/login" state={state} replace />;
 }
 
 function AccountLayout() {
@@ -84,6 +87,7 @@ export default function Router() {
                     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                 </Route>
                 <Route element={<RequireSession />}>
+                    <Route path="/admin/*" element={<AdminRoutes />} />
                     <Route element={<AccountLayout />}>
                         <Route path="/app" element={<AccountHome />} />
                         <Route path="/app/accounts" element={<AllAccountsPage />} />

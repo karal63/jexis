@@ -44,8 +44,13 @@ export function useServerList<Row>({
     filters = [],
     defaultSort,
     paramPrefix = "",
-}: ListOptions<Row> & { paramPrefix?: string }) {
-    const [params, setParams] = useSearchParams();
+    privateState,
+}: ListOptions<Row> & {
+    paramPrefix?: string;
+    privateState?: [URLSearchParams, (params: URLSearchParams) => void];
+}) {
+    const [routeParams, setParams] = useSearchParams();
+    const params = privateState?.[0] ?? routeParams;
     const location = useLocation();
     const readParam = (name: string) => params.get(paramPrefix + name);
     const [draft, setDraft] = useState<{ locationKey: string; values: Record<string, string> }>();
@@ -99,7 +104,10 @@ export function useServerList<Row>({
             setDraft(undefined);
             return;
         }
-        setParams(next, { replace, state: location.state });
+        if (privateState) {
+            setDraft(undefined);
+            privateState[1](next);
+        } else setParams(next, { replace, state: location.state });
     }
 
     const applyText = useEffectEvent(() => {
