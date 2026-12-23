@@ -98,6 +98,7 @@ public class ManageTwoFactorUseCase {
 
     private void invalidate(AuthSession session) {
         UUID id = session.getUser().getId();
+        session.setTotpVerified(false);
         session.setRecoveryUntil(null);
         codes.deleteByUserId(id);
         challenges.deleteByUserId(id);

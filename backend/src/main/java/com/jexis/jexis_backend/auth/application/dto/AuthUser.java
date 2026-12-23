@@ -20,7 +20,13 @@ public record AuthUser(
         String email,
         Boolean isActivated,
         List<UserRole> roles,
-        UUID sessionId) {
+        UUID sessionId,
+        boolean totpVerified,
+        boolean enrolled) {
+    public AuthUser(UUID id, String name, String email, Boolean isActivated, List<UserRole> roles, UUID sessionId) {
+        this(id, name, email, isActivated, roles, sessionId, false, false);
+    }
+
     public AuthUser(UUID id, String name, String email, Boolean isActivated, List<UserRole> roles) {
         this(id, name, email, isActivated, roles, null);
     }

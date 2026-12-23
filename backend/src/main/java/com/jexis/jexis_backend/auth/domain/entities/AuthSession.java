@@ -35,6 +35,9 @@ public class AuthSession {
     private Instant revokedAt;
     private Instant recoveryUntil;
 
+    @Column(nullable = false)
+    private boolean totpVerified;
+
     @Column(length = 64)
     private String browser;
 

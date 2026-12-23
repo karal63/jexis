@@ -1,0 +1,57 @@
+package com.jexis.jexis_backend.admin;
+
+import static com.jexis.jexis_backend.admin.AdminPermission.*;
+
+import com.jexis.jexis_backend.auth.application.dto.AuthUser;
+import com.jexis.jexis_backend.user.domain.enums.UserRole;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Component;
+
+@Component
+@RequiredArgsConstructor
+public class AdminAuthorization {
+    private static final Map<UserRole, Set<AdminPermission>> GRANTS = Map.of(
+            UserRole.ADMIN, Set.of(
+                    CONSOLE_ACCESS, USERS_READ, USERS_CREATE, USERS_EDIT, USERS_DELETE, USERS_PASSWORD,
+                    STAFF_MANAGE, COMPANIES_READ, MEMBERS_READ, CARDS_READ, CARDHOLDERS_READ,
+                    WALLETS_READ, EXTERNAL_ACCOUNTS_READ, TRANSACTIONS_READ, AUTHORIZATIONS_READ,
+                    DISPUTES_READ, DISPUTES_SUBMIT, INVOICES_READ, SUBSCRIPTIONS_READ, PLANS_READ,
+                    PLANS_WRITE, ENTITLEMENTS_READ, ENTITLEMENTS_WRITE));
+
+    public record Decision(UUID actor, AdminPermission permission, String denial) {}
+    private final HttpServletRequest request;
+
+    private Set<AdminPermission> grants(AuthUser user) {
+        var grants = EnumSet.noneOf(AdminPermission.class);
+        for (var role : user.roles()) grants.addAll(GRANTS.getOrDefault(role, Set.of()));
+        return grants;
+    }
+
+    private String denial(AuthUser user, AdminPermission permission) {
+        if (!grants(user).contains(permission) || !Boolean.TRUE.equals(user.isActivated()))
+            return "USER_NOT_AUTHORIZED";
+        if (!user.enrolled()) return "ADMIN_2FA_SETUP_REQUIRED";
+        if (user.sessionId() == null || !user.totpVerified()) return "ADMIN_2FA_LOGIN_REQUIRED";
+        return null;
+    }
+
+    public Set<AdminPermission> resolve(AuthUser user) {
+        return denial(user, CONSOLE_ACCESS) == null ? grants(user) : Set.of();
+    }
+
+    // Shared endpoints check the customer policy first. Only the global fallback reaches here.
+    public boolean has(AdminPermission permission) {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !(auth.getPrincipal() instanceof AuthUser user)) return false;
+        String denial = denial(user, permission);
+        request.setAttribute(Decision.class.getName(), new Decision(user.id(), permission, denial));
+        return denial == null;
+    }
+
+    public boolean canCreate(List<UserRole> roles) {
+        return has(USERS_CREATE) && (roles.stream().allMatch(role -> role == UserRole.USER) || has(STAFF_MANAGE));
+    }
+}

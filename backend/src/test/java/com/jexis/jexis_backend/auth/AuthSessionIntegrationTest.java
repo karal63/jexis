@@ -404,15 +404,44 @@ class AuthSessionIntegrationTest {
         assertThat(request("GET", "/accounts/me", cookie(pair), null).statusCode()).isEqualTo(401);
     }
 
-    @Test void authenticationUsesCurrentRolesInsteadOfTheJwtSnapshot() throws Exception {
+    private String accessCookie(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return response.headers().allValues("Set-Cookie").stream()
+                .filter(c -> c.startsWith("access_token=")).findFirst().orElseThrow().split(";")[0];
+    }
+
+    @Test void adminAccessRequiresActivationEnrollmentAndAuthenticatorLogin() throws Exception {
         User user = user();
+        var passwordOnly = cookie(sessions.create(user.getId()));
+        for (var role : UserRole.values()) {
+            user.setRoles(List.of(role));
+            users.saveAndFlush(user);
+            assertThat(request("GET", "/admin/permissions", passwordOnly, null).statusCode()).isEqualTo(403);
+        }
         user.setRoles(List.of(UserRole.ADMIN));
+        user.setIsActivated(true);
         users.saveAndFlush(user);
-        TokenPair pair = sessions.create(user.getId());
-        assertThat(request("GET", "/admin/users", cookie(pair), null).statusCode()).isEqualTo(200);
-        user.setRoles(List.of(UserRole.USER));
-        users.saveAndFlush(user);
-        assertThat(request("GET", "/admin/users", cookie(pair), null).statusCode()).isEqualTo(403);
+        assertThat(request("GET", "/admin/permissions", passwordOnly, null).body()).contains("ADMIN_2FA_SETUP_REQUIRED");
+        assertThat(request("GET", "/me/2fa", passwordOnly, null).statusCode()).isEqualTo(200);
+
+        var e = enroll();
+        var operator = e.user();
+        operator.setRoles(List.of(UserRole.ADMIN, UserRole.USER));
+        operator.setIsActivated(true);
+        users.saveAndFlush(operator);
+        var recovered = accessCookie(mfa(beginLogin(operator), "/auth/2fa/verify",
+                Map.of("method", "RECOVERY_CODE", "code", e.backup())));
+        for (var unverified : List.of(e.cookie(), recovered)) {
+            assertThat(request("GET", "/admin/permissions", unverified, null).body()).contains("ADMIN_2FA_LOGIN_REQUIRED");
+        }
+        var verified = accessCookie(mfa(beginLogin(operator), "/auth/2fa/verify",
+                Map.of("method", "TOTP", "code", otp(e.secret(), 1))));
+        var permissions = request("GET", "/admin/permissions", verified, null);
+        assertThat(permissions.statusCode()).as(permissions.body()).isEqualTo(200);
+        assertThat(permissions.body()).contains("admin.console.access", "admin.users.read");
+        operator.setRoles(List.of(UserRole.MODERATOR));
+        users.saveAndFlush(operator);
+        assertThat(request("GET", "/admin/permissions", verified, null).statusCode()).isEqualTo(403);
     }
 
     @Test void deletionRevokesEveryDeviceAndBlocksNewSessions() throws Exception {

@@ -20,13 +20,17 @@ public interface AuthSessionRepository extends JpaRepository<AuthSession, UUID> 
         Boolean getActivated();
         UserRole getRole();
         Instant getLastActiveAt();
+        boolean getTotpVerified();
+        boolean getEnrolled();
     }
 
     // Scalars avoid caching session/user entities in the request's OpenEntityManagerInView
     // before a later refresh transaction acquires its lock.
     @Query("""
             select u.id as userId, u.firstName as name, u.email as email,
-                   u.isActivated as activated, role as role, s.lastActiveAt as lastActiveAt
+                   u.isActivated as activated, role as role, s.lastActiveAt as lastActiveAt,
+                   s.totpVerified as totpVerified,
+                   exists (select 1 from UserTwoFactor f where f.userId = u.id) as enrolled
             from AuthSession s join s.user u left join u.roles role
             where s.id = :sessionId and u.id = :userId and u.isDeleted = false
               and s.revokedAt is null and s.expiresAt > :now
