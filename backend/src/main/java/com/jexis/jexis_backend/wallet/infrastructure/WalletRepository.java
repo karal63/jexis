@@ -53,13 +53,17 @@ public interface WalletRepository extends JpaRepository<Wallet, UUID> {
 
     @Query("""
             SELECT w FROM Wallet w
-            WHERE (
-                :search IS NULL
-                OR lower(CAST(w.id AS string)) LIKE concat('%', lower(CAST(:search AS text)), '%')
-                OR lower(w.name) LIKE concat('%', lower(CAST(:search AS text)), '%')
-            )
+            WHERE (:accountId IS NULL OR w.account.id = :accountId)
+              AND (:recordId IS NULL OR w.id = :recordId)
+              AND (:search IS NULL
+                  OR lower(cast(w.id as string)) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(w.name) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(w.stripeFinancialAccountId) LIKE concat('%', cast(:search as string), '%') escape '!')
             """)
-    Page<Wallet> findWalletsWithFilters(Pageable pageable, @Param("search") String search);
+    Page<Wallet> findWalletsWithFilters(Pageable pageable,
+            @Param("accountId") UUID accountId,
+            @Param("recordId") UUID recordId,
+            @Param("search") String search);
 
     @Query("""
             SELECT w FROM Wallet w

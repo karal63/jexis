@@ -28,6 +28,9 @@ public record TransactionAdminResponseDto(
         String merchantCategory,
         String merchantCity,
         String merchantCountry,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        UUID authorizationId,
+        LocalDateTime expectedArrivalDate,
+        LocalDateTime stripeCreatedAt) {
 
 }

@@ -91,10 +91,11 @@ class InvoiceHistoryTest {
         when(input.getCurrency()).thenReturn("usd");
         when(input.getStatus()).thenReturn("open", "paid", "open");
         var handler = new SyncInvoiceUseCase(invoices, sync, fetch);
-        handler.execute(input);
+        handler.execute(input, java.time.Instant.EPOCH);
         var stored = ArgumentCaptor.forClass(Invoice.class);
         verify(invoices).save(stored.capture());
         var row = stored.getValue();
+        assertThat(row.getPaymentFailedAt()).isEqualTo(java.time.Instant.EPOCH);
         assertThat(row.getCreatedAt()).isEqualTo(LocalDateTime.of(1970, 1, 2, 0, 0));
         assertThat(row.getInvoiceNumber()).isEqualTo("TEST-123");
         assertThat(row.getAmountPaid()).isEqualTo(100L);
@@ -105,6 +106,7 @@ class InvoiceHistoryTest {
         handler.execute(input);
         assertThat(row.getStatus()).isEqualTo(InvoiceStatus.PAID);
         assertThat(row.getAmountRemaining()).isZero();
+        assertThat(row.getPaymentFailedAt()).isNull();
         verify(invoices, times(2)).save(row);
     }
 

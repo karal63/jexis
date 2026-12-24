@@ -19,6 +19,9 @@ public record AuthorizationAdminResponseDto(
         String merchantCategory,
         String merchantCity,
         String merchantCountry,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        String declineReason,
+        LocalDateTime stripeCreatedAt,
+        LocalDateTime updatedAt) {
 
 }

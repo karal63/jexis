@@ -1,9 +1,10 @@
 package com.jexis.jexis_backend.card.application.useCases;
 
+import com.jexis.jexis_backend.admin.AdminQuery;
+import java.util.UUID;
 import java.util.List;
 
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -40,16 +41,18 @@ public class GetAllCardsUseCase {
         return repo.findAll();
     }
 
-    public Page<Card> execute(int page, int pageSize, String search, CardStatus status, String brand, String type,
+    public Page<Card> execute(int page, int pageSize,
+            UUID accountId, UUID recordId, UUID walletId, UUID cardHolderId,
+            String search, CardStatus status, String brand, String type,
             String sortBy, String sortDirection) {
-        Pageable pageable = PageRequest.of(Math.max(0, page - 1), pageSize, buildSort(sortBy, sortDirection));
-        return repo.findCardsWithFilters(pageable, normalize(search), status, normalize(brand), normalize(type));
+        Pageable pageable = AdminQuery.page(page, pageSize,
+                buildSort(sortBy, sortDirection).and(Sort.by("id")));
+        return repo.findCardsWithFilters(pageable, accountId, recordId, walletId, cardHolderId,
+                AdminQuery.literal(search), status, normalize(brand), normalize(type));
     }
 
     private Sort buildSort(String sortBy, String sortDirection) {
-        Sort.Direction direction = sortDirection == null || sortDirection.isBlank()
-                ? Sort.Direction.DESC
-                : Sort.Direction.fromString(sortDirection);
+        Sort.Direction direction = AdminQuery.direction(sortDirection);
 
         String property = switch (sortBy == null ? "" : sortBy.trim().toLowerCase()) {
             case "last4" -> "last4";

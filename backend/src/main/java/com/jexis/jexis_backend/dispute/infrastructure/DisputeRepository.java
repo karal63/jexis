@@ -18,15 +18,23 @@ public interface DisputeRepository extends JpaRepository<Dispute, UUID> {
 
     @Query("""
             SELECT d FROM Dispute d
-            WHERE (
-                  :search IS NULL
-                  OR lower(cast(d.id as text)) LIKE concat('%', lower(cast(:search as text)), '%')
-              )
+            WHERE (:accountId IS NULL OR d.wallet.account.id = :accountId)
+              AND (:recordId IS NULL OR d.id = :recordId)
+              AND (:walletId IS NULL OR d.wallet.id = :walletId)
+              AND (:transactionId IS NULL OR d.transaction.id = :transactionId)
+              AND (:search IS NULL
+                  OR lower(cast(d.id as string)) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(d.stripeDisputeId) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(d.transaction.merchantName) LIKE concat('%', cast(:search as string), '%') escape '!')
               AND (:reason IS NULL OR d.reason = :reason)
               AND (:status IS NULL OR d.status = :status)
             """)
     Page<Dispute> findDisputesWithFilters(
             Pageable pageable,
+            @Param("accountId") UUID accountId,
+            @Param("recordId") UUID recordId,
+            @Param("walletId") UUID walletId,
+            @Param("transactionId") UUID transactionId,
             @Param("search") String search,
             @Param("reason") DisputeReason reason,
             @Param("status") DisputeStatus status);

@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.wallet.presentation;
 
+import com.jexis.jexis_backend.admin.AdminQuery;
 import com.jexis.jexis_backend.auth.infrastructure.security.RequireStepUp;
 import com.jexis.jexis_backend.auth.application.security.StepUpService.Purpose;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -76,10 +77,14 @@ public class WalletController {
     public WalletPageAdminResponseDto list(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(required = false) UUID accountId,
+            @RequestParam(required = false) UUID recordId,
+            @RequestHeader(value = "X-Jexis-Search", required = false) String encoded,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDirection) {
-        Page<Wallet> pageResult = getAllWalletsUseCase.execute(page, pageSize, search, sortBy, sortDirection);
+        Page<Wallet> pageResult = getAllWalletsUseCase.execute(page, pageSize,
+                accountId, recordId, AdminQuery.search(encoded, search), sortBy, sortDirection);
         return mapToPageAdminResponse(pageResult, page, pageSize);
     }
 

@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.transaction.application.useCases;
 
+import com.jexis.jexis_backend.admin.AdminQuery;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -31,11 +32,15 @@ public class GetTransactionsUseCase {
         return repo.findAll();
     }
 
-    public Page<Transaction> execute(int page, int pageSize, String search, TransactionType type, TransactionStatus status,
+    public Page<Transaction> execute(int page, int pageSize,
+            UUID accountId, UUID recordId, UUID walletId, UUID cardId, UUID authorizationId,
+            String search, TransactionType type, TransactionStatus status,
                                      TransactionDirection direction, String sortBy, String sortDirection) {
-        Pageable pageable = PageRequest.of(Math.max(0, page - 1), pageSize, buildSort(sortBy, sortDirection));
+        Pageable pageable = AdminQuery.page(page, pageSize,
+                buildSort(sortBy, sortDirection).and(Sort.by("id")));
 
-        return repo.findTransactionsWithFilters(pageable, normalize(search), type, status, direction);
+        return repo.findTransactionsWithFilters(pageable, accountId, recordId, walletId, cardId, authorizationId,
+                AdminQuery.literal(search), type, status, direction);
     }
 
     public Page<Transaction> executeForAccount(UUID accountId, UUID walletId, int page, int pageSize, String search,

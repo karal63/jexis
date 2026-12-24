@@ -1,6 +1,7 @@
 import { ArrowLeft, Building2, Leaf, LogOut, ShieldCheck, Users } from "lucide-react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
+import { catalog, sections } from "@/features/admin/finance/catalog";
 import GlobalSearch from "@/features/admin/GlobalSearch";
 import { useAdminAccess } from "@/features/admin/access";
 import { useLogoutMutation } from "@/features/auth";
@@ -23,7 +24,7 @@ function AdminSidebar() {
     const user = useAppSelector((state) => state.session.user);
     const [logout, { isLoading, error }] = useLogoutMutation();
     return (
-        <aside className="flex flex-col gap-5 border-b border-border bg-card px-5 py-5 lg:sticky lg:top-0 lg:h-dvh lg:gap-9 lg:border-r lg:border-b-0 lg:py-7">
+        <aside className="flex flex-col gap-5 border-b border-border bg-card px-5 py-5 lg:sticky lg:top-0 lg:h-dvh lg:gap-5 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:py-7">
             <div className="flex items-center justify-between gap-3">
                 <Link
                     to="/admin"
@@ -37,7 +38,7 @@ function AdminSidebar() {
             </div>
             <nav
                 aria-label={t("admin.title")}
-                className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold lg:flex-col lg:items-stretch"
+                className="flex flex-wrap items-center gap-1 text-sm font-semibold lg:flex-col lg:items-stretch"
             >
                 {can("admin.users.read") && (
                     <NavLink to="/admin/users" className={navigationStyle}>
@@ -48,6 +49,27 @@ function AdminSidebar() {
                     <NavLink to="/admin/companies" className={navigationStyle}>
                         <Building2 aria-hidden="true" size={17} /> {t("admin.companies")}
                     </NavLink>
+                )}
+                {sections.some((section) => can(catalog[section].permission)) && (
+                    <div className="flex w-full gap-1 overflow-x-auto border-y border-border py-2 lg:flex-col lg:overflow-visible">
+                        {sections.map((section) => {
+                            const { permission, icon: Icon, label } = catalog[section];
+                            return (
+                                can(permission) && (
+                                    <NavLink
+                                        key={section}
+                                        to={"/admin/" + section}
+                                        className={(state) =>
+                                            navigationStyle(state) + " shrink-0 py-2"
+                                        }
+                                    >
+                                        <Icon size={17} aria-hidden="true" />
+                                        {t(label)}
+                                    </NavLink>
+                                )
+                            );
+                        })}
+                    </div>
                 )}
                 <Link
                     to="/app"

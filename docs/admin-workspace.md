@@ -1,6 +1,6 @@
 # Admin workspace
 
-An activated user with the global `ADMIN` role can open **Settings → Administration** or visit `/admin`. Company selection and membership are independent of this workspace. The console supports read-only investigations across users and companies.
+An activated user with the global `ADMIN` role can open **Settings → Administration** or visit `/admin`. Company selection and membership are independent of this workspace. The console supports read-only investigations across users, companies and financial records.
 
 ## Deployment and sign-in
 
@@ -22,6 +22,25 @@ The [limit checker](account-resource-limits.md) evaluates adding one unit of eac
 
 Use **Global search** (⌘K or Ctrl+K) to search by user or company details, exact invitation email, internal UUID, or Stripe account, customer, subscription or invoice ID. Text searches return up to five matches per type. An exact relationship or billing result opens that record within its company. Choose **Show all records** to return to the whole tab.
 
+## Investigate financial activity
+
+Apply Flyway V29 before deploying the financial console. The migration adds three PostgreSQL views and a nullable invoice payment failure timestamp. Use **Companies → Finance** to start with one company, or choose a directory in the sidebar for a platform-wide investigation. Check the company ID before following a record. **Show all records** clears the scope. Refresh the page data after a provider update.
+
+- **Wallets** shows the stored available balance and links to the wallet’s cards, transactions, authorizations, transfers and disputes. **Bank accounts** links to withdrawals with a saved destination. Archived resources retain their local history.
+- **Cards** and **Cardholders** show the user, spending limits and card relationships. Follow a card to its replacement or financial history. Card and bank numbers are limited to the last four digits.
+- **Authorizations** supports separate decision and lifecycle filters. For a decline, choose **Declined**, open the record and check the reason, card and wallet. The reason can be absent on older records.
+- **Transactions** shows the signed amount and original merchant amount when known. Open a purchase and follow **Financial activity** to see captures, refunds, reversals and disputes sharing its authorization. A refund may belong to a group of captures. Never attribute it to a specific purchase by amount or merchant alone. Unlinked refunds remain searchable on the card. New signed Issuing refund events use their Treasury received credit. This deployment does not import historical Stripe data.
+- **Disputes** shows the purchase, reason, decision, funds status and resolution time. The timeline includes draft and submission events recorded against the purchase. Evidence remains private.
+- **Transfers** covers incoming and outgoing bank movements and saved withdrawal requests. Open a returned withdrawal to compare the positive requested amount with the signed transaction, provider references, destination and recorded events. A command joins a transaction only by wallet and Stripe transfer ID. The console omits request keys, free-text descriptions and bank routing details.
+
+**Financial activity** combines current source records at their event time with recorded audit transitions. For older data, some transitions may be unavailable. A missing event does not establish that money did or did not move.
+
+### Review queues
+
+**Action required** lists outstanding withdrawals, disputes needing attention, pending replacements and unpaid invoices with failure evidence. For older invoices, an open invoice on a past-due or unpaid subscription also qualifies. The owner is the company contact. The queue is single-operator and read-only. Entries leave when the underlying condition clears.
+
+**Reconciliation** narrows the queue to uncertain withdrawals at least 23 hours old, mismatched amounts or currencies and dispute requests marked for provider review. Check the saved command ID, connected account, financial account, destination and events against Stripe. Do not start a new withdrawal to retry an uncertain request. See [outbound transfer retries](outbound-transfer-retries.md) and [dispute review](card-disputes.md). Neither queue sends a payment, changes a case or acknowledges a provider outcome.
+
 ## Policy inventory
 
 All API paths below are relative to `/api`. The current session, activation, enrolled factor and roles come from the database for each request. Token refresh preserves the original session verification. Setup, factor replacement, disabling 2FA and regenerating recovery codes clear that verification. `USER` and `MODERATOR` have no global grants. [AdminAuthorization](../backend/src/main/java/com/jexis/jexis_backend/admin/AdminAuthorization.java) combines explicit grants. New enum values require an explicit assignment.
@@ -40,6 +59,9 @@ All API paths below are relative to `/api`. The current session, activation, enr
 | Wallets, external accounts and cardholders | `admin.wallets.read`, `admin.external-accounts.read`, `admin.cardholders.read` |
 | Cards, transactions and authorizations, including shared and member resources | `admin.cards.read`, `admin.transactions.read`, `admin.authorizations.read` respectively |
 | Disputes, including status, quote, card and member history | `admin.disputes.read` |
+| Transfers and saved requests | `admin.transfers.read` |
+| Combined financial activity | `admin.financial-activity.read` |
+| Action required and reconciliation | `admin.action-required.read` and `admin.reconciliation.read` respectively |
 | Dispute draft or submission | `admin.disputes.submit` |
 | Invoice and subscription directories | `admin.invoices.read` and `admin.subscriptions.read` respectively |
 | Plans and prices | `admin.plans.read` for reads and `admin.plans.write` for changes |
@@ -66,5 +88,18 @@ The following read endpoints use the same private search header and pagination c
 | `/admin/accounts/{accountId}/subscriptions`, `/admin/accounts/{accountId}/invoices` | Company history or exact `recordId` |
 | `/admin/accounts/{accountId}/activity` | Company events, newest first |
 | `/admin/search` | Requires 2–320 characters in `X-Jexis-Search`. Returns a bounded array of masked summaries. |
+
+All financial directories accept exact `accountId` and `recordId` filters. Details use the same masked response with `recordId` set. A mismatched scope returns an empty page. Search uses the private header and matches literal text. Admin authorizations and subscriptions now use one-based request and response pages. Clients that sent page zero must send page one. Customer endpoints keep their existing pagination.
+
+| GET path | Additional filters |
+| --- | --- |
+| `/admin/wallets`, `/admin/external-accounts`, `/admin/card-holders` | Bank `isDefault` or cardholder `status` where applicable |
+| `/admin/cards` | `walletId`, `cardHolderId`, `status`, `brand`, `type` |
+| `/admin/transactions` | `walletId`, `cardId`, `authorizationId`, `status`, `direction`, `type` |
+| `/admin/authorizations` | `walletId`, `cardId`, `approved`, `status` |
+| `/admin/disputes` | `walletId`, `transactionId`, `status`, `reason` |
+| `/admin/transfers` | `walletId`, `transactionId`, `externalAccountId`, `status`, `type` |
+| `/admin/financial-activity` | `accountId`, `recordId`, `walletId`, `cardId`, `authorizationId`, `transactionId`, `commandId` |
+| `/admin/action-required`, `/admin/reconciliation` | `accountId` and `issue`, oldest first by default |
 
 The global policy records an event in `admin_audit_events` for each evaluated administrative request. The response's `X-Request-Id` identifies the event. It records actor, permission, controller operation, available target and company IDs, UTC instant, outcome and a reason code. The writer runs in a separate transaction after the protected operation returns or throws. An accepted asynchronous operation is recorded as accepted. A challenge, denial or failed change is distinguishable from success. PostgreSQL rejects updates, deletes and truncation. Requests rejected before method security, such as missing credentials or malformed bodies, do not reach this audit. Company activity remains in the [company audit log](audit-logs.md).

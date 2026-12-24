@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.authorization.presentation;
 
+import com.jexis.jexis_backend.admin.AdminQuery;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import com.jexis.jexis_backend.authorization.application.dto.AuthorizationDetailsResponseDto;
 import com.jexis.jexis_backend.authorization.application.dto.AuthorizationPageResponseDto;
@@ -49,7 +50,7 @@ public class AuthorizationController {
      * Retrieves all authorizations with pagination and filtering.
      * Endpoint: GET /admin/authorizations
      *
-     * @param page the page number (0-indexed)
+     * @param page the page number (1-indexed)
      * @param pageSize the number of items per page
      * @param search optional search term for merchant name or other searchable fields
      * @param approved optional filter by approval status
@@ -59,14 +60,20 @@ public class AuthorizationController {
     @GetMapping("/admin/authorizations")
     @PreAuthorize("@adminAuthorization.has('AUTHORIZATIONS_READ')")
     public AuthorizationPageAdminResponseDto getAllAuthorizations(
-            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(required = false) UUID accountId,
+            @RequestParam(required = false) UUID recordId,
+            @RequestParam(required = false) UUID walletId,
+            @RequestParam(required = false) UUID cardId,
+            @RequestHeader(value = "X-Jexis-Search", required = false) String encoded,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) Boolean approved,
             @RequestParam(required = false) AuthorizationStatus status,
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDirection) {
-        Page<Authorization> authorizationPage = getAuthorizationsUseCase.execute(page, pageSize, search, approved, status, sortBy, sortDirection);
+        Page<Authorization> authorizationPage = getAuthorizationsUseCase.execute(page, pageSize,
+                accountId, recordId, walletId, cardId, AdminQuery.search(encoded, search), approved, status, sortBy, sortDirection);
         return mapToPageAdminResponse(authorizationPage);
     }
 
@@ -130,7 +137,7 @@ public class AuthorizationController {
                 .toList();
         return new AuthorizationPageAdminResponseDto(
                 items,
-                authorizationPage.getNumber(),
+                authorizationPage.getNumber() + 1,
                 authorizationPage.getSize(),
                 authorizationPage.getTotalElements(),
                 authorizationPage.getTotalPages()

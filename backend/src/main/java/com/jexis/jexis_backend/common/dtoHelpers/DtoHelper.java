@@ -303,6 +303,10 @@ public class DtoHelper {
                 wallet.getUpdatedAt());
     }
 
+    private static String lastFour(String digits) {
+        return digits != null && digits.matches("[0-9]{4}") ? digits : null;
+    }
+
     public CardAdminResponseDto toCardAdminDto(Card card) {
         return new CardAdminResponseDto(
                 card.getId(),
@@ -310,7 +314,7 @@ public class DtoHelper {
                 toCardHolderAdminDto(card.getCardHolder()),
                 toWalletAdminDto(card.getTreasuryAccount()),
                 toUserAdminDto(card.getUser()),
-                card.getLast4(),
+                lastFour(card.getLast4()),
                 card.getStatus().toString(),
                 card.getSpendingLimits(),
                 card.getBrand(),
@@ -320,7 +324,10 @@ public class DtoHelper {
                 card.getIsDeleted(),
                 card.getDeletedAt(),
                 card.getCreatedAt(),
-                card.getUpdatedAt());
+                card.getUpdatedAt(),
+                card.isReplacementPending(),
+                card.getReplacementReason() == null ? null : card.getReplacementReason().name(),
+                card.getReplacementCard() == null ? null : card.getReplacementCard().getId());
     }
 
     public MemberAdminResponseDto toMemberAdminDto(Member member) {
@@ -345,7 +352,7 @@ public class DtoHelper {
                 transaction.getStatus().toString(),
                 transaction.getDirection().toString(),
                 transaction.getBankName(),
-                transaction.getBankAccountLast4(),
+                lastFour(transaction.getBankAccountLast4()),
                 null, // No bank routing details in the admin directory.
                 transaction.getPaymentMethod(),
                 transaction.getCard() != null ? toCardAdminDto(transaction.getCard()) : null,
@@ -353,7 +360,10 @@ public class DtoHelper {
                 transaction.getMerchantCategory(),
                 transaction.getMerchantCity(),
                 transaction.getMerchantCountry(),
-                transaction.getCreatedAt());
+                transaction.getCreatedAt(),
+                transaction.getAuthorization() == null ? null : transaction.getAuthorization().getId(),
+                transaction.getExpectedArrivalDate(),
+                transaction.getStripeCreatedAt());
     }
 
     public AuthorizationAdminResponseDto toAuthorizationAdminDto(Authorization authorization) {
@@ -370,7 +380,10 @@ public class DtoHelper {
                 authorization.getMerchantCategory(),
                 authorization.getMerchantCity(),
                 authorization.getMerchantCountry(),
-                authorization.getCreatedAt());
+                authorization.getCreatedAt(),
+                authorization.getDeclineReason(),
+                authorization.getStripeCreatedAt(),
+                authorization.getUpdatedAt());
     }
 
     public DisputeAdminResponseDto toDisputeAdminDto(Dispute dispute) {
@@ -382,9 +395,10 @@ public class DtoHelper {
                 dispute.getAmount(),
                 dispute.getCurrency(),
                 dispute.getStatus().toString(),
-                dispute.getReason().toString(),
+                dispute.getReason() == null ? null : dispute.getReason().toString(),
                 dispute.getCreatedAt(),
-                dispute.getResolvedAt());
+                dispute.getResolvedAt(),
+                dispute.getFundsStatus());
     }
 
     public ExternalAccountAdminResponseDto toExternalAccountAdminDto(ExternalAccount externalAccount) {
@@ -393,7 +407,7 @@ public class DtoHelper {
                 toAccountAdminDto(externalAccount.getAccount()),
                 externalAccount.getStripeExternalAccountId(),
                 externalAccount.getBankName(),
-                externalAccount.getLast4(),
+                lastFour(externalAccount.getLast4()),
                 externalAccount.getCountry(),
                 externalAccount.getCurrency(),
                 externalAccount.isDefault(),

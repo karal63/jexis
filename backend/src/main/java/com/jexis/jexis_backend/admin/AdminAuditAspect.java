@@ -70,6 +70,8 @@ public class AdminAuditAspect {
             if (names != null && args[i] instanceof UUID id) {
                 if ("accountId".equals(names[i])) account = id;
                 if ("recordId".equals(names[i]) || "userId".equals(names[i])) target = id;
+                if (target == null && java.util.Set.of("walletId", "cardHolderId", "cardId", "externalAccountId",
+                        "authorizationId", "transactionId", "commandId").contains(names[i])) target = id;
             }
             if (args[i] instanceof CreateDisputeDto draft) {
                 account = draft.accountId();

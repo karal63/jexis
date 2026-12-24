@@ -53,19 +53,28 @@ public interface AuthorizationRepository extends JpaRepository<Authorization, UU
             @Param("now") LocalDateTime now);
 
     @Query("""
-            SELECT a FROM Authorization a 
-                WHERE (
-                    :search IS NULL 
-                    OR lower(a.merchantCategory) LIKE concat('%', CAST(:search AS text), '%') 
-                    OR lower(a.merchantName) LIKE concat('%', CAST(:search AS text), '%')
-                    OR lower(a.merchantCity) LIKE concat('%', CAST(:search AS text), '%')
-                    OR lower(a.merchantCountry) LIKE concat('%', CAST(:search AS text), '%')
-                )
-                AND (:approved IS NULL OR a.approved = :approved)
-                AND (:status IS NULL OR a.status = :status)
+            SELECT a FROM Authorization a
+            WHERE (:accountId IS NULL OR a.wallet.account.id = :accountId)
+              AND (:recordId IS NULL OR a.id = :recordId)
+              AND (:walletId IS NULL OR a.wallet.id = :walletId)
+              AND (:cardId IS NULL OR a.card.id = :cardId)
+              AND (:search IS NULL
+                  OR lower(cast(a.id as string)) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(a.stripeAuthorizationId) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(a.merchantName) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(a.merchantCategory) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(a.merchantCity) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(a.merchantCountry) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(a.card.last4) LIKE concat('%', cast(:search as string), '%') escape '!')
+              AND (:approved IS NULL OR a.approved = :approved)
+              AND (:status IS NULL OR a.status = :status)
             """)
     Page<Authorization> findAuthorizationsWithFilters(
             Pageable pageable,
+            @Param("accountId") UUID accountId,
+            @Param("recordId") UUID recordId,
+            @Param("walletId") UUID walletId,
+            @Param("cardId") UUID cardId,
             @Param("search") String search,
             @Param("approved") Boolean approved,
             @Param("status") AuthorizationStatus status

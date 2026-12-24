@@ -22,6 +22,11 @@ public class SyncInvoiceUseCase {
 
     @Transactional
     public void execute(com.stripe.model.Invoice stripeInvoice) {
+        execute(stripeInvoice, null);
+    }
+
+    @Transactional
+    public void execute(com.stripe.model.Invoice stripeInvoice, java.time.Instant failureTime) {
         var parent = stripeInvoice.getParent();
         var details = parent == null ? null : parent.getSubscriptionDetails();
         String subscriptionId = details == null ? null : details.getSubscription();
@@ -56,6 +61,9 @@ public class SyncInvoiceUseCase {
         invoice.setAmountPaid(stripeInvoice.getAmountPaid());
         invoice.setCurrency(stripeInvoice.getCurrency());
         invoice.setStatus(status);
+        if (status == InvoiceStatus.PAID) invoice.setPaymentFailedAt(null);
+        else if (failureTime != null && (invoice.getPaymentFailedAt() == null
+                || failureTime.isBefore(invoice.getPaymentFailedAt()))) invoice.setPaymentFailedAt(failureTime);
         invoice.setInvoicePdf(stripeInvoice.getInvoicePdf());
         invoice.setHostedInvoiceUrl(stripeInvoice.getHostedInvoiceUrl());
 

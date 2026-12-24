@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 
 public record CreateCardTransactionDto(
         String accountId,
-        String debitTransactionId,
+        String treasuryFlowId,
         String stripeObjectId,
         TransactionType type,
         Long amount,

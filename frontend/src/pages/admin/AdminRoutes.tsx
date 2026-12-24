@@ -1,6 +1,8 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
 import AdminGuard, { RequireAdminPermission } from "@/features/admin/AdminGuard";
+import { catalog, sections } from "@/features/admin/finance/catalog";
+import Finance from "./Finance";
 import AdminLayout from "./AdminLayout";
 import CompaniesDirectory from "./CompaniesDirectory";
 import CompanyDetails from "./CompanyDetails";
@@ -36,6 +38,27 @@ export default function AdminRoutes() {
                             />
                         </Route>
                     </Route>
+                    {sections.map((section) => (
+                        <Route
+                            key={section}
+                            path={section}
+                            element={
+                                <RequireAdminPermission permission={catalog[section].permission} />
+                            }
+                        >
+                            <Route element={<AdminTableState key={section} />}>
+                                <Route index element={<Finance section={section} />} />
+                                {section !== "financial-activity" &&
+                                    section !== "action-required" &&
+                                    section !== "reconciliation" && (
+                                        <Route
+                                            path=":financialId"
+                                            element={<Finance section={section} />}
+                                        />
+                                    )}
+                            </Route>
+                        </Route>
+                    ))}
                     <Route path="*" element={<Navigate to="/admin" replace />} />
                 </Route>
             </Route>

@@ -1,7 +1,8 @@
 package com.jexis.jexis_backend.wallet.application.useCases;
 
+import com.jexis.jexis_backend.admin.AdminQuery;
+import java.util.UUID;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -26,15 +27,17 @@ public class GetAllWalletsUseCase {
         return repo.findAll();
     }
 
-    public Page<Wallet> execute(int page, int pageSize, String search, String sortBy, String sortDirection) {
-        Pageable pageable = PageRequest.of(Math.max(0, page - 1), pageSize, buildSort(sortBy, sortDirection));
-        return repo.findWalletsWithFilters(pageable, normalize(search));
+    public Page<Wallet> execute(int page, int pageSize,
+            UUID accountId, UUID recordId,
+            String search, String sortBy, String sortDirection) {
+        Pageable pageable = AdminQuery.page(page, pageSize,
+                buildSort(sortBy, sortDirection).and(Sort.by("id")));
+        return repo.findWalletsWithFilters(pageable, accountId, recordId,
+                AdminQuery.literal(search));
     }
 
     private Sort buildSort(String sortBy, String sortDirection) {
-        Sort.Direction direction = sortDirection == null || sortDirection.isBlank()
-                ? Sort.Direction.DESC
-                : Sort.Direction.fromString(sortDirection);
+        Sort.Direction direction = AdminQuery.direction(sortDirection);
 
         String property = switch (sortBy == null ? "" : sortBy.trim().toLowerCase()) {
             case "name" -> "name";
@@ -45,7 +48,4 @@ public class GetAllWalletsUseCase {
         return Sort.by(direction, property);
     }
 
-    private String normalize(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
-    }
 }
