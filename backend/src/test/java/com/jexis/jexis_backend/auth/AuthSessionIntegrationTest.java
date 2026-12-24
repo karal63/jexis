@@ -38,6 +38,7 @@ import com.jexis.jexis_backend.invitation.infrastructure.InvitationRepository;
 import com.jexis.jexis_backend.member.domain.entities.Member;
 import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
+import com.jexis.jexis_backend.stripe.application.useCases.UpdateStripeCardUseCase;
 import com.jexis.jexis_backend.user.application.useCases.ChangePasswordUseCase;
 import com.jexis.jexis_backend.user.application.useCases.DeleteUserUseCase;
 import com.jexis.jexis_backend.user.domain.entities.User;
@@ -648,6 +649,49 @@ class AuthSessionIntegrationTest {
         assertThat(stored(first).getRevokedAt()).isNotNull();
         assertThat(stored(second).getRevokedAt()).isNotNull();
         assertThat(sessions.create(target.getId())).isNotNull();
+    }
+
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    UpdateStripeCardUseCase stripeCards;
+
+    @Test void emergencyFreezeChecksCompanyAndRecordsUncertainAndConfirmedResults(
+            @Autowired WalletRepository wallets, @Autowired CardHolderRepository holders,
+            @Autowired CardRepository cards) throws Exception {
+        var owner = user();
+        var company = accounts.save(new Account(owner.getEmail(), "acct_" + UUID.randomUUID(), owner));
+        var wallet = wallets.save(new Wallet("Travel", "fa_freeze", company));
+        var holder = holders.save(new CardHolder("ich_freeze", company, owner, "Test", "Private street",
+                "City", "State", "US", "12345", CardHolderStatus.active));
+        var card = cards.save(new Card("ic_freeze", holder, wallet, owner, "4242", CardStatus.active,
+                "visa", "virtual", "usd", 2030L));
+        String path = "/admin/accounts/" + company.getId() + "/cards/" + card.getId() + "/freeze";
+        String wrong = path.replace(company.getId().toString(), UUID.randomUUID().toString());
+        var first = enroll();
+        var admin = actionAdmin(first);
+        assertThat(request("POST", wrong, admin, REASON, actionProof(wrong, admin, first))
+                .statusCode()).isEqualTo(403);
+        org.mockito.Mockito.verifyNoInteractions(stripeCards);
+
+        org.mockito.Mockito.doThrow(new UpdateStripeCardUseCase.FreezeException(false)).doNothing().when(stripeCards)
+                .execute(company.getConnectAccountId(), "ic_freeze", CardStatus.inactive, null);
+        var second = enroll();
+        var next = actionAdmin(second);
+        var timeout = request("POST", path, next, REASON, actionProof(path, next, second));
+        assertThat(timeout.statusCode()).as(timeout.body()).isEqualTo(502);
+        assertThat(cards.findById(card.getId()).orElseThrow().getStatus()).isEqualTo(CardStatus.active);
+        var third = enroll();
+        var reviewer = actionAdmin(third);
+        var result = request("POST", path, reviewer, REASON, actionProof(path, reviewer, third));
+        assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
+        assertThat(cards.findById(card.getId()).orElseThrow().getStatus()).isEqualTo(CardStatus.inactive);
+        var stale = enroll();
+        var last = actionAdmin(stale);
+        assertThat(request("POST", path, last, REASON, actionProof(path, last, stale)).statusCode()).isEqualTo(409);
+        verify(stripeCards, org.mockito.Mockito.times(2))
+                .execute(company.getConnectAccountId(), "ic_freeze", CardStatus.inactive, null);
+        assertThat(request("GET", "/admin/actions/" + card.getId(), reviewer, null).body())
+                .contains("UNCERTAIN", "SUCCESS", "DENIED", "FAILED", "admin.cards.freeze")
+                .doesNotContain("Private street", "ic_freeze");
     }
 
     private String verifiedAdmin() throws Exception {

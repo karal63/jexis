@@ -7,7 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.Repository;
 
 interface AdminActionHistory extends Repository<AdminAuditEvent, UUID> {
-    record Entry(UUID requestId, UUID actorId, UUID targetId, String action, String operatorReason,
+    record Entry(UUID id, UUID requestId, UUID actorId, UUID targetId, String action, String operatorReason,
                  String outcome, String reason, Instant createdAt) {}
 
     Page<Entry> findByTargetIdAndOperatorReasonIsNotNullAndOutcomeNot(

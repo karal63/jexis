@@ -3,6 +3,7 @@ package com.jexis.jexis_backend.admin;
 import com.jexis.jexis_backend.auth.application.security.AuthSessionService;
 import com.jexis.jexis_backend.auth.application.security.StepUpService.Purpose;
 import com.jexis.jexis_backend.auth.infrastructure.security.RequireStepUp;
+import com.jexis.jexis_backend.card.application.useCases.EditCardUseCase;
 import com.jexis.jexis_backend.common.web.error.DomainException;
 import com.jexis.jexis_backend.user.domain.entities.User;
 import com.jexis.jexis_backend.user.domain.enums.UserRole;
@@ -25,6 +26,7 @@ public class AdminActionController {
     private final UserRepository users;
     private final AuthSessionService sessions;
     private final AdminActionHistory history;
+    private final EditCardUseCase cards;
 
     // Keep credentials, payment details and free-form customer data out of the audit trail.
     public enum Reason { SECURITY_INCIDENT, CUSTOMER_REQUEST, RISK_REVIEW, REVIEW_COMPLETED }
@@ -33,8 +35,9 @@ public class AdminActionController {
     @GetMapping("/actions/{targetId}")
     @PreAuthorize("@adminAuthorization.has('ACTIONS_READ')")
     public AdminPage<AdminActionHistory.Entry> history(@PathVariable UUID targetId,
-            @RequestParam(defaultValue = "1") int page) {
-        var paging = AdminQuery.page(page, 10, Sort.by("createdAt", "id").descending());
+            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(defaultValue = "desc") String sortDirection) {
+        var paging = AdminQuery.page(page, pageSize, Sort.by(AdminQuery.direction(sortDirection), "createdAt", "id"));
         return AdminPage.of(history.findByTargetIdAndOperatorReasonIsNotNullAndOutcomeNot(
                 targetId, "CHALLENGED", paging));
     }
@@ -67,6 +70,14 @@ public class AdminActionController {
         var target = customer(userId);
         if (!target.isSuspended()) throw new AccessChanged();
         target.setSuspended(false);
+    }
+
+    @PostMapping("/accounts/{accountId}/cards/{cardId}/freeze")
+    @PreAuthorize("@adminAuthorization.has('CARDS_FREEZE')")
+    @RequireStepUp(Purpose.ADMIN_ACTION)
+    public void freeze(@PathVariable UUID accountId, @PathVariable UUID cardId,
+            @Valid @RequestBody Confirmation confirmation) {
+        cards.freezeForAdmin(cardId, accountId);
     }
 
     private User customer(UUID id) {

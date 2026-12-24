@@ -17,6 +17,7 @@ public enum AdminPermission {
     COMPANIES_READ("admin.companies.read"),
     COMPANY_HISTORY_READ("admin.companies.history.read"),
     MEMBERS_READ("admin.members.read"),
+    CARDS_FREEZE("admin.cards.freeze"),
     CARDS_READ("admin.cards.read"),
     CARDHOLDERS_READ("admin.cardholders.read"),
     WALLETS_READ("admin.wallets.read"),

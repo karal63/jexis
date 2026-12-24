@@ -62,6 +62,19 @@ public class EditCardUseCase {
         return editLockedCard(card, new EditCardDto(CardStatus.inactive, null));
     }
 
+    @Transactional
+    public void freezeForAdmin(UUID cardId, UUID accountId) {
+        Card card = getLockedCard.execute(cardId);
+        if (!accountId.equals(card.getCardHolder().getAccount().getId())
+                || !accountId.equals(card.getTreasuryAccount().getAccount().getId())) {
+            throw new AccessDeniedException("Card does not belong to this company");
+        }
+        if (card.getStatus() != CardStatus.active) {
+            throw new ResourceLimitException(409, "CARD_NOT_EDITABLE", "Only active cards can be frozen");
+        }
+        editLockedCard(card, new EditCardDto(CardStatus.inactive, null));
+    }
+
     private Card editLockedCard(Card card, EditCardDto dto) {
         if (card.getIsDeleted() || card.isReplacementPending()
                 || (card.getStatus() == CardStatus.canceled

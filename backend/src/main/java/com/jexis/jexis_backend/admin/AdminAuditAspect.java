@@ -95,8 +95,11 @@ public class AdminAuditAspect {
             outcome = "CHALLENGED";
             reason = "STEP_UP_REQUIRED";
         } else if (failure != null) {
-            outcome = "FAILED";
             reason = failure instanceof DomainException domain ? domain.getCode() : "REQUEST_FAILED";
+            // A timeout or local commit error can follow a successful provider update.
+            boolean uncertain = decision.permission() == AdminPermission.CARDS_FREEZE
+                    && ("CARD_FREEZE_UNCERTAIN".equals(reason) || "REQUEST_FAILED".equals(reason));
+            outcome = uncertain ? "UNCERTAIN" : "FAILED";
         } else if (result instanceof ResponseEntity<?> entity) {
             int status = entity.getStatusCode().value();
             if (status == 202) outcome = "ACCEPTED";
