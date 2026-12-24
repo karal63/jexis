@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
+import org.aspectj.lang.reflect.MethodSignature;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -62,8 +63,15 @@ public class AdminAuditAspect {
                 else target = UUID.fromString(entry.getValue().toString());
             }
         }
-        for (Object arg : call.getArgs()) {
-            if (arg instanceof CreateDisputeDto draft) {
+        // Directory filters are bound UUIDs too. Never inspect the raw search header.
+        var names = ((MethodSignature) call.getSignature()).getParameterNames();
+        var args = call.getArgs();
+        for (int i = 0; i < args.length; i++) {
+            if (names != null && args[i] instanceof UUID id) {
+                if ("accountId".equals(names[i])) account = id;
+                if ("recordId".equals(names[i]) || "userId".equals(names[i])) target = id;
+            }
+            if (args[i] instanceof CreateDisputeDto draft) {
                 account = draft.accountId();
                 target = draft.transactionId();
             }

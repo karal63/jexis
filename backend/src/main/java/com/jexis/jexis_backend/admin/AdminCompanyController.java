@@ -41,8 +41,9 @@ public class AdminCompanyController {
     @GetMapping("/subscriptions")
     @PreAuthorize("@adminAuthorization.has('SUBSCRIPTIONS_READ')")
     public AdminPage<Subscription> subscriptions(@PathVariable UUID accountId,
+            @RequestParam(required = false) UUID recordId,
             @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int pageSize) {
-        var rows = subscriptions.findByAccountId(accountId,
+        var rows = subscriptions.findForAdmin(accountId, recordId,
                 AdminQuery.page(page, pageSize, Sort.by(Sort.Direction.DESC, "currentPeriodStart", "id")));
         return AdminPage.of(rows.map(s -> new Subscription(s.getId(), s.getStripeSubscriptionId(),
                 s.getUser().getId(), s.getPlan().getName(), s.getStatus(), s.getCurrentPeriodStart(),
@@ -57,8 +58,8 @@ public class AdminCompanyController {
     @GetMapping("/invoices")
     @PreAuthorize("@adminAuthorization.has('INVOICES_READ')")
     public AdminPage<Invoice> invoices(@PathVariable UUID accountId, @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int pageSize) {
-        var rows = invoices.findForAccount(accountId, null, null, null, AdminQuery.page(page, pageSize, NEWEST));
+            @RequestParam(defaultValue = "20") int pageSize, @RequestParam(required = false) UUID recordId) {
+        var rows = invoices.findForAdmin(accountId, recordId, AdminQuery.page(page, pageSize, NEWEST));
         return AdminPage.of(rows.map(i -> new Invoice(i.id(), i.subscriptionId(), i.invoiceNumber(),
                 i.createdAt(), i.amountDue(), i.amountPaid(), i.amountRemaining(), i.currency(), i.status())));
     }

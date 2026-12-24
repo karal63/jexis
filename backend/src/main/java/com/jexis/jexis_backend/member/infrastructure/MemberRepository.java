@@ -66,6 +66,7 @@ public interface MemberRepository extends JpaRepository<Member, UUID> {
     @Query("""
             SELECT m FROM Member m
             WHERE (:accountId IS NULL OR m.account.id = :accountId)
+              AND (:recordId IS NULL OR m.id = :recordId)
               AND (:userId IS NULL OR m.user.id = :userId)
               AND (:role IS NULL OR m.role = :role)
               AND (cast(:search as text) IS NULL
@@ -76,7 +77,7 @@ public interface MemberRepository extends JpaRepository<Member, UUID> {
                   OR lower(m.user.email) LIKE concat('%', CAST(:search AS text), '%') ESCAPE '!'
                   OR lower(m.user.publicId) LIKE concat('%', CAST(:search AS text), '%') ESCAPE '!')
             """)
-    Page<Member> findMembersWithFilters(Pageable pageable, String search, Role role, UUID accountId, UUID userId);
+    Page<Member> findMembersWithFilters(Pageable pageable, String search, Role role, UUID accountId, UUID userId, UUID recordId);
 
     @Query("""
             SELECT m FROM Member m

@@ -57,6 +57,14 @@ export const pl: Record<
     "admin.activity": "Aktywność",
     "subscriptions.status.INCOMPLETE_EXPIRED": "Wygasła przed aktywacją",
     "subscriptions.status.CANCELED": "Anulowana",
+    "admin.globalSearch": "Wyszukiwanie globalne",
+    "admin.globalHint":
+        "Wpisz co najmniej dwa znaki. Szukaj użytkowników i firm po nazwie lub danych kontaktowych, zaproszeń po adresie e-mail, a rekordów po ID Jexis lub Stripe.",
+    "admin.searchInput": "Nazwa, e-mail, telefon lub ID",
+    "admin.nothingFound": "Brak pasujących wyników.",
+    "admin.showAll": "Pokaż wszystkie rekordy",
+    "admin.closeSearch": "Zamknij wyszukiwanie",
+    "admin.invoice": "Faktura",
     "admin.users": "Użytkownicy",
     "admin.return": "Wróć do aplikacji",
     "admin.setup":

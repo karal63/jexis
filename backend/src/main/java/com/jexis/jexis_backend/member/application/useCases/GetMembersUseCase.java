@@ -28,9 +28,9 @@ public class GetMembersUseCase {
     }
 
     public Page<Member> execute(int page, int pageSize, String search, Role role, String sortBy,
-                                String sortDirection, UUID accountId, UUID userId) {
+                                String sortDirection, UUID accountId, UUID userId, UUID recordId) {
         Pageable pageable = AdminQuery.page(page, pageSize, buildSort(sortBy, sortDirection));
-        return repo.findMembersWithFilters(pageable, AdminQuery.literal(search), role, accountId, userId);
+        return repo.findMembersWithFilters(pageable, AdminQuery.literal(search), role, accountId, userId, recordId);
     }
 
     private Sort buildSort(String sortBy, String sortDirection) {

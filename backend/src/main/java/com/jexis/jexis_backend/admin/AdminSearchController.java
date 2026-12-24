@@ -6,6 +6,7 @@ import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.account.infrastructure.AccountRepository;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
+import com.jexis.jexis_backend.invitation.domain.MemberInvitation;
 import com.jexis.jexis_backend.invitation.infrastructure.InvitationRepository;
 import com.jexis.jexis_backend.invoice.infrastructure.InvoiceRepository;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
@@ -14,6 +15,7 @@ import com.jexis.jexis_backend.user.domain.entities.User;
 import com.jexis.jexis_backend.user.infrastructure.UserRepository;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -48,6 +50,11 @@ public class AdminSearchController {
                 name.isEmpty() ? account.getConnectAccountId() : name, DtoHelper.maskedEmail(account.getEmail()));
     }
 
+    private Hit invitation(MemberInvitation invitation) {
+        return new Hit(Type.INVITATION, invitation.getId(), invitation.getAccount().getId(),
+                null, DtoHelper.maskedEmail(invitation.getEmail()));
+    }
+
     @GetMapping("/admin/search")
     @PreAuthorize("@adminAuthorization.has('CONSOLE_ACCESS')")
     public List<Hit> search(@AuthenticationPrincipal AuthUser actor,
@@ -65,8 +72,7 @@ public class AdminSearchController {
             if (companies && grants.contains(MEMBERS_READ)) {
                 members.findById(id).ifPresent(m -> hits.add(new Hit(Type.MEMBER, id, m.getAccount().getId(),
                         m.getEffectiveDisplayName(), DtoHelper.maskedEmail(m.getUser().getEmail()))));
-                invitations.findById(id).ifPresent(i -> hits.add(new Hit(Type.INVITATION, id, i.getAccount().getId(),
-                        null, DtoHelper.maskedEmail(i.getEmail()))));
+                invitations.findById(id).map(this::invitation).ifPresent(hits::add);
             }
         } else if (term.startsWith("acct_")) {
             if (companies) accounts.findByConnectAccountId(term).map(this::account).ifPresent(hits::add);
@@ -77,6 +83,10 @@ public class AdminSearchController {
             String literal = AdminQuery.literal(term);
             if (people) users.findUsersWithFilters(page, literal, null, null).map(this::user).forEach(hits::add);
             if (companies) accounts.searchAll(literal, null, page).map(this::account).forEach(hits::add);
+        }
+        if (companies && grants.contains(MEMBERS_READ) && term.contains("@")) {
+            invitations.findTop5ByEmailOrderByCreatedAtDescIdDesc(term.toLowerCase(Locale.ROOT)).stream()
+                    .map(this::invitation).forEach(hits::add);
         }
         if (companies && grants.contains(SUBSCRIPTIONS_READ) && (id != null || term.startsWith("sub_"))) {
             var match = id == null ? subscriptions.findByStripeSubscriptionId(term) : subscriptions.findById(id);

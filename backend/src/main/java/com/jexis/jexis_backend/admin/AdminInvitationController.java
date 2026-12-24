@@ -24,11 +24,15 @@ public class AdminInvitationController {
     @PreAuthorize("@adminAuthorization.has('MEMBERS_READ')")
     public AdminPage<Invitation> invitations(@PathVariable UUID accountId,
             @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(required = false) UUID recordId,
             @RequestHeader(value = "X-Jexis-Search", required = false) String encodedSearch) {
         var term = AdminQuery.search(encodedSearch, "");
         var now = Instant.now();
-        var rows = invitations.findByAccountIdAndEmailContainingOrderByCreatedAtDescIdDesc(accountId,
-                term == null ? "" : term.toLowerCase(Locale.ROOT), AdminQuery.page(page, pageSize, Sort.unsorted()));
+        var pageable = AdminQuery.page(page, pageSize, Sort.unsorted());
+        var rows = recordId == null
+                ? invitations.findByAccountIdAndEmailContainingOrderByCreatedAtDescIdDesc(accountId,
+                        term == null ? "" : term.toLowerCase(Locale.ROOT), pageable)
+                : invitations.findByAccountIdAndId(accountId, recordId, pageable);
         return AdminPage.of(rows.map(i -> new Invitation(i.getId(), DtoHelper.maskedEmail(i.getEmail()),
                 i.getRole(), i.statusAt(now), i.getCreatedAt(), i.getExpiresAt(), i.getCapacityNotifiedAt(),
                 i.getInvitedBy(), i.getAcceptedBy())));

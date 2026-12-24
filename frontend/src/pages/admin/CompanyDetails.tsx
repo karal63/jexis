@@ -12,7 +12,7 @@ import { RecordTabs } from "@/shared/ui/record-tabs";
 function CompanySections({ company }: { company: Company }) {
     const { t } = useI18n();
     const { can } = useAdminAccess();
-    const { section = "overview" } = useParams();
+    const { section = "overview", recordId } = useParams();
     const id = company.id;
     const base = "/admin/companies/" + id;
     const tabs = [
@@ -74,6 +74,7 @@ function CompanySections({ company }: { company: Company }) {
               ]
             : []),
     ];
+    const active = tabs.find((tab) => tab.id === section);
     return (
         <>
             <header>
@@ -88,16 +89,19 @@ function CompanySections({ company }: { company: Company }) {
                 </p>
             </header>
             <RecordTabs label={t("audit.resource.ACCOUNT")} tabs={tabs} active={section} />
-            {tabs.find((tab) => tab.id === section)?.content ?? (
-                <p role="alert">{t("admin.denied")}</p>
+            {active && recordId && (
+                <Link to={active.to} className={linkStyle + " inline-flex text-sm"}>
+                    {t("admin.showAll")}
+                </Link>
             )}
+            {active?.content ?? <p role="alert">{t("admin.denied")}</p>}
         </>
     );
 }
 
 export default function CompanyDetails() {
     const { t } = useI18n();
-    const { companyId } = useParams();
+    const { companyId, recordId } = useParams();
     const result = useAdminRead<Company>("/admin/accounts/" + encodeURIComponent(companyId!));
     const company = result.currentData;
     return (
@@ -110,7 +114,7 @@ export default function CompanyDetails() {
                 {t("admin.backCompanies")}
             </Link>
             {company ? (
-                <CompanySections company={company} key={company.id} />
+                <CompanySections company={company} key={company.id + (recordId ?? "")} />
             ) : (
                 <ReadState {...result} missing={t("admin.missingCompany")} />
             )}

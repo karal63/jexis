@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Outlet, useOutletContext } from "react-router-dom";
+import { Outlet, useOutletContext, useParams } from "react-router-dom";
 import { type ListOptions, useServerList } from "@/shared/lib/useServerList";
 import { ServerList } from "@/shared/ui/server-list";
 import { useAdminRead } from "./access";
@@ -35,6 +35,8 @@ export function AdminTable<Row extends { id: string }>(
     const state = useServerList({ ...options, privateState: local ? tableState : privateState });
     const { search, ...query } = state.query;
     const params = new URLSearchParams(scope);
+    const { recordId } = useParams();
+    if (recordId) params.set("recordId", recordId);
     for (const [key, value] of Object.entries(query)) {
         if (value !== undefined) params.set(key, String(value));
     }
@@ -44,7 +46,7 @@ export function AdminTable<Row extends { id: string }>(
     return (
         <ServerList
             {...options}
-            toolbar={options.searchPlaceholder ? undefined : false}
+            toolbar={!recordId && options.searchPlaceholder ? undefined : false}
             state={state}
             result={{ ...result, currentData }}
         />

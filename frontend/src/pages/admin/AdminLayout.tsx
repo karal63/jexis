@@ -1,6 +1,7 @@
 import { ArrowLeft, Building2, Leaf, LogOut, ShieldCheck, Users } from "lucide-react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
+import GlobalSearch from "@/features/admin/GlobalSearch";
 import { useAdminAccess } from "@/features/admin/access";
 import { useLogoutMutation } from "@/features/auth";
 import { getApiError } from "@/shared/api/apiError";
@@ -82,6 +83,7 @@ function AdminSidebar() {
 }
 
 export default function AdminLayout() {
+    const { can } = useAdminAccess();
     const { t } = useI18n();
     return (
         <div className="min-h-dvh bg-background text-foreground lg:grid lg:grid-cols-[244px_minmax(0,1fr)]">
@@ -92,7 +94,12 @@ export default function AdminLayout() {
                         <ShieldCheck aria-hidden="true" size={17} className="text-brand-leaf" />
                         {t("admin.title")}
                     </div>
-                    <LanguageSelect hideLabel />
+                    <div className="flex items-center gap-2 sm:gap-4">
+                        {(can("admin.users.read") || can("admin.companies.read")) && (
+                            <GlobalSearch />
+                        )}
+                        <LanguageSelect hideLabel />
+                    </div>
                 </header>
                 <main className="mx-auto max-w-[1360px] px-5 py-8 sm:px-8 lg:py-10">
                     <Outlet />

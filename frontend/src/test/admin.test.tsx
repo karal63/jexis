@@ -371,3 +371,55 @@ describe("admin company investigations", () => {
         expect(requests).toHaveLength(0);
     });
 });
+
+describe("global admin search", () => {
+    it("keeps the query private and opens the exact company record", async () => {
+        const { requests, store } = mount(
+            companyDetail,
+            () => json(companyGrants),
+            (request) =>
+                new URL(request.url).pathname.endsWith("/search")
+                    ? json([
+                          {
+                              type: "INVITATION",
+                              id: "invite-123",
+                              accountId: company.id,
+                              email: "i***@example.org",
+                          },
+                      ])
+                    : companyResponse(request),
+        );
+        await screen.findByText("Action required");
+        await userEvent.keyboard("{Control>}k{/Control}");
+        const field = await screen.findByRole("searchbox", { name: "Global search" });
+        expect(field).toHaveFocus();
+        await userEvent.type(field, "invite+test@example.org");
+        await userEvent.click(await screen.findByRole("link", { name: /i\*\*\*@example.org/ }));
+        expect(await screen.findByText(/Join attempt blocked/)).toBeVisible();
+        const lookup = requests.find((r) => r.url.endsWith("/admin/search"));
+        expect(lookup?.headers.get("X-Jexis-Search")).toBe("invite%2Btest%40example.org");
+        expect(JSON.stringify(store.getState())).not.toContain("invite+test");
+        expect(requests.every((r) => !r.url.includes("invite%2Btest"))).toBe(true);
+        const exact = new URL(requests.find((r) => r.url.includes("/invitations?"))!.url);
+        expect(exact.pathname).toBe("/api/admin/accounts/" + company.id + "/invitations");
+        expect(exact.searchParams.get("recordId")).toBe("invite-123");
+        await userEvent.click(screen.getByRole("link", { name: "Show all records" }));
+        expect(await screen.findByRole("searchbox")).toBeVisible();
+        expect(screen.getByTestId("path").textContent).toBe(companyDetail + "/invitations");
+    });
+});
+
+it("restores a company deep link after signing back in", async () => {
+    const path = companyDetail + "/activity";
+    const { store } = mount(path, () => json(companyGrants), companyResponse);
+    await screen.findByText("Created company");
+    act(() => {
+        store.dispatch(sessionEnded());
+    });
+    await screen.findByRole("heading", { name: "Welcome back" });
+    act(() => {
+        store.dispatch(sessionReceived(actor));
+    });
+    expect(await screen.findByText("Created company")).toBeVisible();
+    expect(screen.getByTestId("path").textContent).toBe(path);
+});

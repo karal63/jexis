@@ -60,6 +60,8 @@ class AuthSessionIntegrationTest {
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean UserRepository users;
     @Autowired MemberRepository members;
     @Autowired InvitationRepository invitations;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.jexis.jexis_backend.stripe.application.useCases.RetrieveAccountByIdUseCase stripeAccount;
     @Autowired com.jexis.jexis_backend.account.infrastructure.AccountRepository accounts;
     @Autowired RefreshTokensUseCase refresh;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
@@ -582,6 +584,11 @@ class AuthSessionIntegrationTest {
         invitations.save(invitation);
         var unrelated = invitations.save(new MemberInvitation(other, second, "outside@example.com", Role.ADMIN, Instant.now()));
         String path = "/admin/accounts/" + company.getId();
+        var stripe = new com.stripe.model.Account();
+        stripe.setDetailsSubmitted(false);
+        org.mockito.Mockito.when(stripeAccount.execute(company.getConnectAccountId())).thenReturn(stripe);
+        assertThat(request("GET", path + "/onboarding", verified, null).body())
+                .contains("NOT_STARTED", "\"canOnboard\":false", "\"canDelete\":false");
         var result = request("GET", "/admin/accounts", verified, null,
                 Map.of("X-Jexis-Search", company.getConnectAccountId()));
         assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
@@ -597,6 +604,15 @@ class AuthSessionIntegrationTest {
         assertThat(request("GET", path + "/invitations", verified, null).body())
                 .contains("p***@example.com", invitation.getCapacityNotifiedAt().toString().substring(0, 10), "PENDING")
                 .doesNotContain(invitation.getEmail(), unrelated.getId().toString());
+        assertThat(request("GET", path + "/invitations?recordId=" + unrelated.getId(), verified, null).body())
+                .contains("\"total\":0");
+        assertThat(request("GET", byUser + "&accountId=" + company.getId() + "&recordId=" + second.getId(),
+                verified, null).body()).contains("\"total\":0");
+        for (String term : List.of(invitation.getEmail(), invitation.getId().toString(), employee.getId().toString())) {
+            var hit = request("GET", "/admin/search", verified, null, Map.of("X-Jexis-Search", term));
+            assertThat(hit.body()).contains(company.getId().toString())
+                    .doesNotContain(invitation.getEmail(), shared.getEmail(), other.getId().toString());
+        }
     }
 
     @Autowired AuditLogRepository activity;
@@ -624,6 +640,12 @@ class AuthSessionIntegrationTest {
                     "private_pdf", "private_url");
             invoice.setInvoiceNumber("no_" + account.getId());
             invoices.save(invoice);
+            if (account == unrelated) {
+                assertThat(request("GET", path + "/invoices?recordId=" + invoice.getId(), verified, null).body())
+                        .contains("\"total\":0");
+                assertThat(request("GET", path + "/subscriptions?recordId=" + subscription.getId(), verified, null).body())
+                        .contains("\"total\":0");
+            }
             activity.save(new AuditLog(account.getId(), owner.getId(), owner.getEmail(), AuditLog.ActorType.USER,
                     AuditAction.ACCOUNT_CREATED, AuditLog.ResourceType.ACCOUNT, account.getId(),
                     "private_label", Map.of(), Map.of("name", "private_value")));

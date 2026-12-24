@@ -30,7 +30,10 @@ export default function AdminRoutes() {
                     >
                         <Route element={<AdminTableState key="companies" />}>
                             <Route index element={<CompaniesDirectory />} />
-                            <Route path=":companyId/:section?" element={<CompanyDetails />} />
+                            <Route
+                                path=":companyId/:section?/:recordId?"
+                                element={<CompanyDetails />}
+                            />
                         </Route>
                     </Route>
                     <Route path="*" element={<Navigate to="/admin" replace />} />

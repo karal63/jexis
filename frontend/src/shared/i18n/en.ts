@@ -50,6 +50,14 @@ export const en = {
     "admin.activity": "Activity",
     "subscriptions.status.INCOMPLETE_EXPIRED": "Expired before activation",
     "subscriptions.status.CANCELED": "Canceled",
+    "admin.globalSearch": "Global search",
+    "admin.globalHint":
+        "Enter at least two characters. Find users and companies by name or contact details, invitations by email, or a record by its Jexis or Stripe ID.",
+    "admin.searchInput": "Name, email, phone or ID",
+    "admin.nothingFound": "No matching records.",
+    "admin.showAll": "Show all records",
+    "admin.closeSearch": "Close search",
+    "admin.invoice": "Invoice",
     "admin.users": "Users",
     "admin.return": "Return to app",
     "admin.setup":

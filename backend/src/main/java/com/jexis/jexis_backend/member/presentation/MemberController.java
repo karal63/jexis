@@ -63,9 +63,10 @@ public class MemberController {
             @RequestParam(required = false) String sortDirection,
             @RequestHeader(value = "X-Jexis-Search", required = false) String encodedSearch,
             @RequestParam(required = false) UUID accountId,
-            @RequestParam(required = false) UUID userId) {
+            @RequestParam(required = false) UUID userId,
+            @RequestParam(required = false) UUID recordId) {
         Page<Member> membersPage = getMembersUseCase.execute(page, pageSize,
-                AdminQuery.search(encodedSearch, search), role, sortBy, sortDirection, accountId, userId);
+                AdminQuery.search(encodedSearch, search), role, sortBy, sortDirection, accountId, userId, recordId);
 
         return mapToPageAdminResponse(membersPage, page, pageSize);
     }
