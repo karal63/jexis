@@ -1,5 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
+import { AdminActions } from "@/features/admin/AdminActions";
 import { Memberships } from "@/features/admin/Memberships";
 import { useAdminAccess, useAdminRead } from "@/features/admin/access";
 import type { AdminUser } from "@/features/admin/user.types";
@@ -85,6 +86,20 @@ export default function UserDetails() {
                             ))}
                         </dl>
                     </div>
+                    <AdminActions
+                        key={user.id}
+                        id={user.id}
+                        target={user.firstName + " " + user.lastName + " · " + user.publicId}
+                        endpoint={"/admin/users/" + user.id}
+                        actions={
+                            user.isDeleted || user.roles.some((role) => role !== "USER")
+                                ? []
+                                : user.suspended
+                                  ? ["admin.users.reactivate"]
+                                  : ["admin.sessions.revoke", "admin.users.suspend"]
+                        }
+                        refresh={refetch}
+                    />
                     {can("admin.members.read") && can("admin.companies.read") && (
                         <section className="space-y-4">
                             <h2 className="font-semibold">{t("admin.memberships")}</h2>

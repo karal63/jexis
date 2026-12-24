@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { MemoryRouter, useLocation } from "react-router-dom";
@@ -83,6 +83,74 @@ describe("admin workspace", () => {
                 "/app/settings?tab=password",
             );
     });
+    it("requires a reason and fresh verification before refreshing access and action history", async () => {
+        let suspended = false;
+        const browser = userEvent.setup();
+        const { requests, store } = mount(
+            detail,
+            () =>
+                json([
+                    ...grants,
+                    "admin.users.suspend",
+                    "admin.users.reactivate",
+                    "admin.actions.read",
+                ]),
+            (req) => {
+                if (req.url.endsWith("/me/2fa/step-up")) return json({ proof: "private-proof" });
+                if (req.url.endsWith("/suspend")) {
+                    if (req.headers.get("X-Jexis-Proof") !== "private-proof")
+                        return json(
+                            {
+                                code: "STEP_UP_REQUIRED",
+                                challengeId: "challenge",
+                                purpose: "ADMIN_ACTION",
+                                passwordRequired: true,
+                            },
+                            403,
+                        );
+                    suspended = true;
+                    return new Response(null);
+                }
+                if (req.url.includes("/admin/actions/"))
+                    return pageOf(
+                        suspended
+                            ? [
+                                  {
+                                      id: "event",
+                                      action: "admin.users.suspend",
+                                      actorId: actor.id,
+                                      createdAt: person.createdAt,
+                                      operatorReason: "SECURITY_INCIDENT",
+                                      outcome: "SUCCESS",
+                                  },
+                              ]
+                            : [],
+                    );
+                return json({ ...person, suspended });
+            },
+        );
+        expect(await screen.findByText("No activity recorded yet.")).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Revoke all sessions" })).toBeNull();
+        await browser.click(screen.getByRole("button", { name: "Suspend user" }));
+        const dialog = within(screen.getByRole("alertdialog"));
+        expect(dialog.getByText(/Sam Lee/)).toHaveTextContent(person.publicId);
+        await browser.click(dialog.getByRole("button", { name: "Suspend user" }));
+        expect(requests.filter((r) => r.method === "POST")).toHaveLength(0);
+        await browser.selectOptions(dialog.getByRole("combobox"), "SECURITY_INCIDENT");
+        await browser.click(dialog.getByRole("button", { name: "Suspend user" }));
+        await screen.findByRole("dialog");
+        expect(suspended).toBe(false);
+        await browser.type(screen.getByLabelText("Current password"), "example-password");
+        await browser.type(screen.getByLabelText("6-digit code from your app"), "654321");
+        expect(await screen.findByRole("button", { name: "Reactivate user" })).toBeVisible();
+        expect(await screen.findByText("Suspended")).toBeVisible();
+        expect((await screen.findAllByText("Security incident")).length).toBeGreaterThan(0);
+        const writes = requests.filter((r) => r.url.endsWith("/suspend"));
+        expect(writes).toHaveLength(2);
+        for (const req of writes) expect(await req.json()).toEqual({ reason: "SECURITY_INCIDENT" });
+        expect(JSON.stringify(store.getState())).not.toContain("private-proof");
+    });
+
     it("retries a permissions failure before requesting any customer data", async () => {
         let available = false;
         const { requests } = mount(detail, () => (available ? json(grants) : json({}, 503)));
@@ -450,6 +518,33 @@ describe("financial investigation", () => {
         availableBalance: 700,
         createdAt: person.createdAt,
     };
+    it("shows a masked freeze confirmation and reports uncertain provider outcomes", async () => {
+        const card = {
+            id: "card-id",
+            status: "active",
+            treasuryAccount: wallet,
+            brand: "Visa",
+            last4: "4242",
+        };
+        const { requests } = mount(
+            "/admin/cards/" + card.id,
+            () => json([...grants, "admin.cards.read", "admin.cards.freeze"]),
+            (req) =>
+                req.method === "POST"
+                    ? json({ code: "CARD_FREEZE_UNCERTAIN" }, 502)
+                    : pageOf([card]),
+        );
+        await userEvent.click(await screen.findByRole("button", { name: "Freeze card" }));
+        const dialog = within(screen.getByRole("alertdialog"));
+        expect(dialog.getByText(/•• 4242/)).toHaveTextContent(company.id);
+        await userEvent.selectOptions(dialog.getByRole("combobox"), "CUSTOMER_REQUEST");
+        await userEvent.click(dialog.getByRole("button", { name: "Freeze card" }));
+        expect(await screen.findByText(/Freeze unconfirmed/)).toBeInTheDocument();
+        expect(requests.find((r) => r.method === "POST")?.url).toContain(
+            "/admin/accounts/" + company.id + "/cards/card-id/freeze",
+        );
+    });
+
     const auth = {
         id: "auth-id",
         wallet,

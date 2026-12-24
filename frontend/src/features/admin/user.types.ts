@@ -8,6 +8,7 @@ export type AdminUser = {
     phoneNumber: string | null;
     roles: (typeof roles)[number][];
     isActivated: boolean;
+    suspended: boolean;
     isDeleted: boolean;
     createdAt: string;
     updatedAt: string | null;

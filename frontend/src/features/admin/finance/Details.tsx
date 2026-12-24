@@ -3,6 +3,7 @@ import { useRecordFormat } from "@/features/records/recordFormat";
 import { RecordFields } from "@/shared/ui/record-fields";
 import type { TranslationKey } from "@/shared/i18n/en";
 import { useAdminAccess, useAdminRead } from "../access";
+import { AdminActions } from "../AdminActions";
 import { ReadState, UserLink } from "../company";
 import { companyName, linkStyle } from "../companyInfo";
 import { FinancialActivity } from "./Activity";
@@ -255,6 +256,27 @@ export function FinanceDetails({
                     [t("finance.cutoff")]: pending ? timestamp(row.cutoffAt) : null,
                 }}
             />
+            {section === "cards" && (
+                <AdminActions
+                    key={row.id}
+                    id={row.id}
+                    target={[
+                        row.brand,
+                        digits && "•• " + digits,
+                        company && companyName(company),
+                        accountId,
+                    ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    endpoint={"/admin/accounts/" + accountId + "/cards/" + row.id}
+                    actions={
+                        row.status === "active" && !row.isDeleted && !row.replacementPending
+                            ? ["admin.cards.freeze"]
+                            : []
+                    }
+                    refresh={result.refetch}
+                />
+            )}
             <RelatedLists section={section} row={row} accountId={accountId} />
             {can("admin.financial-activity.read") && (
                 <FinancialActivity
