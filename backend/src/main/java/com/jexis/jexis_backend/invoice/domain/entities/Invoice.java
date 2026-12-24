@@ -30,6 +30,7 @@ public class Invoice {
     @Column(nullable = false)
     private Long amountPaid;
 
+    private java.time.Instant paymentFailedAt;
     private String invoiceNumber;
     private Long amountDue;
     private Long amountRemaining;

@@ -37,7 +37,8 @@ public class InvoiceWebhookController {
                 Invoice invoice = (Invoice) event.getDataObjectDeserializer()
                         .getObject().orElseThrow(() -> new IllegalStateException("Unable to deserialize object"));
                 logger.info("STRIPE_WEBHOOK", "Received " + event.getType() + " for invoice ID: " + invoice.getId());
-                syncInvoiceUseCase.execute(invoice);
+                syncInvoiceUseCase.execute(invoice, "invoice.payment_failed".equals(event.getType())
+                        ? java.time.Instant.ofEpochSecond(event.getCreated()) : null);
             }
         }
         return ResponseEntity.ok("success");

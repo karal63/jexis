@@ -303,6 +303,10 @@ public class DtoHelper {
                 wallet.getUpdatedAt());
     }
 
+    private static String lastFour(String digits) {
+        return digits != null && digits.matches("[0-9]{4}") ? digits : null;
+    }
+
     public CardAdminResponseDto toCardAdminDto(Card card) {
         return new CardAdminResponseDto(
                 card.getId(),
@@ -310,7 +314,7 @@ public class DtoHelper {
                 toCardHolderAdminDto(card.getCardHolder()),
                 toWalletAdminDto(card.getTreasuryAccount()),
                 toUserAdminDto(card.getUser()),
-                card.getLast4(),
+                lastFour(card.getLast4()),
                 card.getStatus().toString(),
                 card.getSpendingLimits(),
                 card.getBrand(),
@@ -348,7 +352,7 @@ public class DtoHelper {
                 transaction.getStatus().toString(),
                 transaction.getDirection().toString(),
                 transaction.getBankName(),
-                transaction.getBankAccountLast4(),
+                lastFour(transaction.getBankAccountLast4()),
                 null, // No bank routing details in the admin directory.
                 transaction.getPaymentMethod(),
                 transaction.getCard() != null ? toCardAdminDto(transaction.getCard()) : null,
@@ -403,7 +407,7 @@ public class DtoHelper {
                 toAccountAdminDto(externalAccount.getAccount()),
                 externalAccount.getStripeExternalAccountId(),
                 externalAccount.getBankName(),
-                externalAccount.getLast4(),
+                lastFour(externalAccount.getLast4()),
                 externalAccount.getCountry(),
                 externalAccount.getCurrency(),
                 externalAccount.isDefault(),

@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.config;
 
+import com.jexis.jexis_backend.admin.FinancialInvestigation;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -15,7 +17,7 @@ import static org.assertj.core.api.Assertions.*;
 /** Every test owns a random schema; no existing tables or schemas are modified. */
 @Tag("postgres")
 class MigrationIntegrationTest {
-    private static final int LATEST = 28;
+    private static final int LATEST = 29;
     private DriverManagerDataSource dataSource;
     private JdbcTemplate jdbc;
     private String schema;
@@ -66,6 +68,117 @@ class MigrationIntegrationTest {
                 : "INSERT INTO accounts (id, owner_id, connect_account_id, is_deleted, created_at) VALUES (?, ?, 'acct_test', false, now())";
         jdbc.update(insertAccount, UUID.randomUUID(), userId);
         return userId;
+    }
+
+    @Test
+    void tracesCardActivityAndPagesOnlyUnresolvedReviews() {
+        flyway.migrate();
+        UUID owner = insertUserAndAccount(false);
+        UUID account = jdbc.queryForObject("SELECT id FROM accounts", UUID.class);
+        UUID wallet = UUID.randomUUID(), card = UUID.randomUUID(), auth = UUID.randomUUID();
+        UUID purchase = UUID.randomUUID(), dispute = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO wallets (id,account_id,name,stripe_financial_account_id,currency,available_balance,is_deleted,created_at)
+                VALUES (?,?,'Main','fa_test','USD',0,false,now())
+                """, wallet, account);
+        jdbc.update("""
+                INSERT INTO card_holders (id,account_id,user_id,name,stripe_card_holder_id,status,is_deleted,created_at,
+                    billing_address_line1,billing_city,billing_country,billing_state,billing_postal_code)
+                VALUES (gen_random_uuid(),?,?,'Test','ich_test','active',false,now(),'Street','City','US','NY','12345')
+                """, account, owner);
+        jdbc.update("""
+                INSERT INTO cards (id,card_holder_id,stripe_financial_account_id,user_id,stripe_card_id,brand,type,last4,
+                    currency,exp_year,status,created_at,is_deleted,replacement_pending)
+                SELECT ?,id,?,user_id,'ic_test','visa','virtual','4242','usd',2030,'canceled',now(),false,true FROM card_holders
+                """, card, wallet);
+        jdbc.update("""
+                INSERT INTO authorizations (id,wallet_id,card_id,amount,currency,status,stripe_authorization_id,approved,created_at)
+                VALUES (?,?,?,500,'usd','CLOSED','ia_test',true,now())
+                """, auth, wallet, card);
+        jdbc.update("""
+                INSERT INTO transactions (id,wallet_id,card_id,authorization_id,amount,currency,direction,status,type,created_at)
+                VALUES (?,?,?,?,-500,'usd','DEBIT','COMPLETED','CARD_TRANSACTION',now()),
+                       (gen_random_uuid(),?,?,?,100,'usd','CREDIT','COMPLETED','CARD_REFUND',now())
+                """, purchase, wallet, card, auth, wallet, card, auth);
+        jdbc.update("""
+                INSERT INTO disputes (id,wallet_id,transaction_id,amount,currency,status,stripe_dispute_id,created_at)
+                VALUES (?,?,?,400,'usd','NEEDS_RESPONSE','idp_test',now())
+                """, dispute, wallet, purchase);
+        jdbc.update("""
+                INSERT INTO subscriptions (id,user_id,account_id,plan_id,price_id,status,cancel_at_period_end,
+                    current_period_start,created_at,stripe_subscription_id)
+                SELECT gen_random_uuid(),?,?,id,default_price_id,'ACTIVE',false,now(),now(),'sub_test' FROM plans WHERE code='free'
+                """, owner, account);
+        jdbc.update("""
+                INSERT INTO invoices (id,subscription_id,amount_paid,currency,status,stripe_invoice_id,created_at)
+                SELECT gen_random_uuid(),id,0,'usd','OPEN','in_test',now() FROM subscriptions
+                """);
+        var reads = new FinancialInvestigation(JdbcClient.create(dataSource));
+        assertThat(reads.reviews(false, null, null, 1, 10, "asc").total()).isEqualTo(2);
+        jdbc.update("UPDATE invoices SET payment_failed_at=now()");
+        assertThat(reads.reviews(false, account, null, 1, 10, "asc").items()).extracting(r -> r.issue())
+                .containsExactlyInAnyOrder("CHECK_BILLING", "CHECK_REPLACEMENT", "CHECK_DISPUTE");
+        assertThat(reads.reviews(false, account, null, 2, 2, "asc").items()).hasSize(1);
+        assertThat(reads.activity(account,null,null,null,auth,null,null,1,10,"asc").items())
+                .extracting(e -> e.event()).containsExactlyInAnyOrder("CARD_AUTHORIZATION","CARD_TRANSACTION","CARD_REFUND","DISPUTE");
+        assertThat(reads.activity(UUID.randomUUID(),null,null,null,auth,null,null,1,10,"asc").total()).isZero();
+        jdbc.update("UPDATE invoices SET status='PAID'");
+        jdbc.update("UPDATE cards SET replacement_pending=false");
+        jdbc.update("UPDATE disputes SET status='WON'");
+        assertThat(reads.reviews(false, null, null, 1, 10, "asc").total()).isZero();
+    }
+
+    @Test
+    void unknownWithdrawalAppearsOnceThenLinksToTheReturnedMovement() {
+        flyway.migrate();
+        UUID owner = insertUserAndAccount(false);
+        UUID account = jdbc.queryForObject("SELECT id FROM accounts", UUID.class);
+        UUID wallet = UUID.randomUUID(), command = UUID.randomUUID(), transaction = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO wallets (id,account_id,name,stripe_financial_account_id,currency,available_balance,is_deleted,created_at)
+                VALUES (?,?,'Main','fa_test','USD',0,false,now())
+                """, wallet, account);
+        jdbc.update("""
+                INSERT INTO outbound_transfer_commands (id,wallet_id,external_account_id,request_key,amount,currency,
+                    stripe_account_id,financial_account_id,destination_id,created_at)
+                VALUES (?,?,gen_random_uuid(),gen_random_uuid(),500,'usd','acct_test','fa_test','ba_test',now())
+                """, command, wallet);
+        var reads = new FinancialInvestigation(JdbcClient.create(dataSource));
+        assertThat(reads.reviews(false, null, null, 1, 10, "asc").items()).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo(command);
+            assertThat(item.ownerId()).isEqualTo(owner);
+            assertThat(item.issue()).isEqualTo("CHECK_TRANSFER");
+        });
+        assertThat(reads.reviews(true, account, null, 1, 10, "asc").total()).isZero();
+        jdbc.update("UPDATE outbound_transfer_commands SET created_at=now()-interval '23 hours'");
+        assertThat(reads.reviews(true, account, null, 1, 10, "asc").total()).isOne();
+        assertThat(reads.reviews(false, UUID.randomUUID(), null, 1, 10, "desc").items()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbound_transfer_commands", Long.class)).isOne();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM transactions", Long.class)).isZero();
+        jdbc.update("UPDATE outbound_transfer_commands SET stripe_transfer_id='obt_test'");
+        jdbc.update("""
+                INSERT INTO transactions (id,wallet_id,stripe_object_id,amount,currency,direction,status,type,created_at)
+                VALUES (?,?,'obt_test',-500,'usd','DEBIT','RETURNED','OUTBOUND_TRANSFER',now())
+                """, transaction, wallet);
+        for (UUID id : java.util.List.of(command, transaction)) {
+            jdbc.update("""
+                    INSERT INTO audit_logs (id,account_id,actor_name,actor_type,action,resource_type,resource_id,
+                                            resource_name,changes,created_at)
+                    VALUES (gen_random_uuid(),?,'Stripe','STRIPE',?,'TRANSFER',?,'Main','{}',now())
+                    """, account, id.equals(command) ? "TRANSFER_REQUESTED" : "TRANSFER_RETURNED", id);
+        }
+        assertThat(reads.reviews(false, account, null, 1, 10, "asc").items()).isEmpty();
+        assertThat(reads.transfers(account,null,null,wallet,null,null,null,"obt_test",1,10,"desc").items())
+                .singleElement().satisfies(t -> {
+                    assertThat(t.id()).isEqualTo(command);
+                    assertThat(t.transactionId()).isEqualTo(transaction);
+                    assertThat(t.status()).isEqualTo("RETURNED");
+                    assertThat(t.reconcile()).isFalse();
+                });
+        assertThat(reads.activity(account,null,null,null,null,null,command,1,10,"asc").items())
+                .extracting(e -> e.event()).containsExactlyInAnyOrder("TRANSFER_REQUESTED","OUTBOUND_TRANSFER","TRANSFER_RETURNED");
+        jdbc.update("UPDATE transactions SET amount=-300");
+        assertThat(reads.reviews(true, account, "AMOUNT_MISMATCH", 1, 10, "asc").total()).isOne();
     }
 
     @Test
