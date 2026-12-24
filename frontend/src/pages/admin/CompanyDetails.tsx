@@ -7,6 +7,8 @@ import { CompanyOverview, ResourceLimits } from "@/features/admin/CompanyOvervie
 import { Invitations, Memberships } from "@/features/admin/Memberships";
 import { Activity, Invoices, Subscriptions } from "@/features/admin/CompanyRecords";
 import { useI18n } from "@/shared/i18n/useI18n";
+import { catalog, sections } from "@/features/admin/finance/catalog";
+import { CompanyFinance } from "@/features/admin/finance/Activity";
 import { RecordTabs } from "@/shared/ui/record-tabs";
 
 function CompanySections({ company }: { company: Company }) {
@@ -40,6 +42,16 @@ function CompanySections({ company }: { company: Company }) {
                               <Invitations accountId={id} />
                           </>
                       ),
+                  },
+              ]
+            : []),
+        ...(sections.some((section) => can(catalog[section].permission))
+            ? [
+                  {
+                      id: "finance",
+                      label: t("finance.title"),
+                      to: base + "/finance",
+                      content: <CompanyFinance accountId={id} />,
                   },
               ]
             : []),

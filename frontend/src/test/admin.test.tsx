@@ -426,3 +426,210 @@ it("restores a company deep link after signing back in", async () => {
     expect(await screen.findByText("Created company")).toBeVisible();
     expect(screen.getByTestId("path").textContent).toBe(path);
 });
+
+describe("financial investigation", () => {
+    const financeGrants = [
+        ...companyGrants,
+        "admin.wallets.read",
+        "admin.cards.read",
+        "admin.cardholders.read",
+        "admin.external-accounts.read",
+        "admin.transactions.read",
+        "admin.authorizations.read",
+        "admin.disputes.read",
+        "admin.transfers.read",
+        "admin.financial-activity.read",
+        "admin.action-required.read",
+        "admin.reconciliation.read",
+    ];
+    const wallet = {
+        id: "f4f860c3-af6b-47b4-9afb-5558c5a0bcf4",
+        account: company,
+        name: "Expenses",
+        currency: "usd",
+        availableBalance: 700,
+        createdAt: person.createdAt,
+    };
+    const auth = {
+        id: "auth-id",
+        wallet,
+        approved: false,
+        amount: 900,
+        currency: "usd",
+        status: "CLOSED",
+        merchantName: "Cafe Coast",
+        declineReason: "insufficient_funds",
+        createdAt: person.createdAt,
+    };
+    const purchase = {
+        id: "purchase",
+        wallet,
+        authorizationId: "approved-id",
+        merchantName: "Market Square",
+        amount: -900,
+        currency: "usd",
+        merchantAmount: -850,
+        merchantCurrency: "eur",
+        status: "COMPLETED",
+        type: "CARD_TRANSACTION",
+        createdAt: person.createdAt,
+    };
+    const command = {
+        id: "command",
+        accountId: company.id,
+        commandId: "command",
+        status: "UNCONFIRMED",
+        reconcile: true,
+        amount: 200,
+        currency: "usd",
+        type: "OUTBOUND_TRANSFER",
+        createdAt: person.createdAt,
+        cutoffAt: "2026-03-21T13:00:00Z",
+    };
+    function respond(req: Request) {
+        const url = new URL(req.url);
+        switch (url.pathname.split("/").at(-1)) {
+            case "wallets":
+                return pageOf([wallet]);
+            case "authorizations":
+                return pageOf([auth]);
+            case "transactions":
+                return pageOf([purchase]);
+            case "transfers":
+                return pageOf([command]);
+            case "action-required":
+            case "reconciliation":
+                return pageOf([
+                    {
+                        ...command,
+                        issue: "RECONCILE_TRANSFER",
+                        ownerId: person.id,
+                        source: "transfers",
+                    },
+                ]);
+            case "financial-activity":
+                return pageOf(
+                    url.searchParams.get("authorizationId") === "approved-id"
+                        ? [
+                              {
+                                  id: "event",
+                                  accountId: company.id,
+                                  recordId: "refund",
+                                  source: "transactions",
+                                  event: "CARD_REFUND",
+                                  createdAt: person.createdAt,
+                                  amount: 100,
+                                  currency: "usd",
+                              },
+                          ]
+                        : [],
+                );
+            default:
+                return companyResponse(req);
+        }
+    }
+
+    it.each([
+        "wallets",
+        "cards",
+        "card-holders",
+        "external-accounts",
+        "transactions",
+        "authorizations",
+        "disputes",
+        "transfers",
+        "action-required",
+        "financial-activity",
+        "reconciliation",
+    ])("denies direct %s reads without the matching permission", async (section) => {
+        const { requests } = mount("/admin/" + section, () => json(grants));
+        expect(await screen.findByRole("alert")).toHaveTextContent("access");
+        expect(requests).toHaveLength(0);
+    });
+
+    it("follows a company wallet into scoped authorizations and a decline", async () => {
+        const { requests, store } = mount(
+            companyDetail + "/finance",
+            () => json(financeGrants),
+            respond,
+        );
+        await screen.findByRole("navigation", { name: "Finance" });
+        await userEvent.click(
+            (await screen.findAllByRole("link", { name: "Wallets" })).find((link) =>
+                link.getAttribute("href")?.includes("accountId"),
+            )!,
+        );
+        await userEvent.click(await screen.findByRole("link", { name: "Expenses" }));
+        expect(await screen.findByText(/USD\s*7.00/)).toBeVisible();
+        const link = screen
+            .getAllByRole("link", { name: "Authorizations" })
+            .find((link) => link.getAttribute("href")?.includes("walletId"))!;
+        await userEvent.click(link);
+        await screen.findByText("Cafe Coast");
+        await userEvent.selectOptions(screen.getByRole("combobox", { name: "Approval" }), "false");
+        await userEvent.type(screen.getByRole("searchbox"), "private merchant");
+        await waitFor(() =>
+            expect(requests.at(-1)?.headers.get("X-Jexis-Search")).toBe("private%20merchant"),
+        );
+        const list = new URL(requests.at(-1)!.url);
+        expect(list.searchParams.get("page")).toBe("1");
+        expect(list.searchParams.get("approved")).toBe("false");
+        expect(list.searchParams.get("walletId")).toBe(wallet.id);
+        expect(list.searchParams.get("accountId")).toBe(company.id);
+        expect(JSON.stringify(store.getState())).not.toContain("private merchant");
+        await userEvent.click(await screen.findByRole("link", { name: "Cafe Coast" }));
+        expect(await screen.findByText("Decline reason")).toBeVisible();
+        expect(screen.getByText("Insufficient funds")).toBeVisible();
+        expect(requests.every((req) => req.method === "GET" && !req.url.includes("private"))).toBe(
+            true,
+        );
+    });
+
+    it("links refunds through the purchase authorization and shows both currencies", async () => {
+        const { requests } = mount(
+            "/admin/transactions/purchase",
+            () => json(financeGrants),
+            respond,
+        );
+        expect(await screen.findByRole("link", { name: "Card refund" })).toHaveAttribute(
+            "href",
+            "/admin/transactions/refund?accountId=" + company.id,
+        );
+        expect(screen.getByText(/EUR\s*8.50/)).toBeVisible();
+        expect(screen.getByText(/USD\s*9.00/)).toBeVisible();
+        expect(new URL(requests.at(-1)!.url).searchParams.get("authorizationId")).toBe(
+            "approved-id",
+        );
+    });
+
+    it("opens a stale withdrawal from the queue without a retry operation", async () => {
+        const { requests } = mount("/admin/action-required", () => json(financeGrants), respond);
+        await userEvent.click(await screen.findByRole("link", { name: "Unresolved withdrawal" }));
+        expect(await screen.findByText(/23-hour window/)).toBeVisible();
+        expect(screen.getByText("Reconciliation required from")).toBeVisible();
+        expect(screen.queryByRole("button", { name: /retry|withdraw|submit/i })).toBeNull();
+        await waitFor(() =>
+            expect(
+                requests.some(
+                    (req) => new URL(req.url).searchParams.get("commandId") === "command",
+                ),
+            ).toBe(true),
+        );
+        expect(requests.every((req) => req.method === "GET")).toBe(true);
+    });
+
+    it("restores only known financial scope after reauthentication", async () => {
+        const path = "/admin/wallets/" + wallet.id + "?accountId=" + company.id;
+        const { store } = mount(path + "&search=private", () => json(financeGrants), respond);
+        await screen.findByText("Expenses");
+        act(() => {
+            store.dispatch(sessionEnded());
+        });
+        await screen.findByRole("heading", { name: "Welcome back" });
+        act(() => {
+            store.dispatch(sessionReceived(actor));
+        });
+        await screen.findByText("Expenses");
+        expect(screen.getByTestId("path").textContent).toBe(path);
+    });
+});

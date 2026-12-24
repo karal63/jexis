@@ -1,3 +1,4 @@
+import { financeReturn } from "@/features/admin/finance/scope";
 import { useInvitationReturn } from "@/features/invitations/useInvitationReturn";
 import { lazy, Suspense } from "react";
 import {
@@ -44,8 +45,10 @@ import { useI18n } from "@/shared/i18n/useI18n";
 
 function RequireSession() {
     const status = useAppSelector((state) => state.session.status);
-    const { pathname } = useLocation();
-    const state = pathname.startsWith("/admin") ? { adminPath: pathname } : null;
+    const { pathname, search } = useLocation();
+    const state = pathname.startsWith("/admin")
+        ? { adminPath: financeReturn(pathname, search) }
+        : null;
     return status === "authenticated" ? <Outlet /> : <Navigate to="/login" state={state} replace />;
 }
 

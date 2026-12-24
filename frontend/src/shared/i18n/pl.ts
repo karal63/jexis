@@ -4,6 +4,47 @@ export const pl: Record<
     TranslationKey | "overview.walletCount_few" | "overview.walletCount_many",
     string
 > = {
+    "finance.title": "Finanse",
+    "finance.activity": "Aktywność finansowa",
+    "finance.transfers": "Przelewy",
+    "finance.reconciliation": "Uzgadnianie",
+    "finance.search": "Szukaj po nazwie lub identyfikatorze",
+    "finance.bankSearch": "Bank, ostatnie cztery cyfry lub ID",
+    "finance.transferSearch": "Portfel, bank lub ID przelewu",
+    "finance.otherBank": "Pozostałe konta",
+    "finance.replacement": "Oczekuje na wymianę",
+    "finance.stripeReference": "Identyfikator Stripe",
+    "finance.stripeTransaction": "ID transakcji Stripe",
+    "finance.destination": "ID odbiorcy w Stripe",
+    "finance.stripeTime": "Utworzono w Stripe",
+    "finance.cutoff": "Uzgodnienie wymagane od",
+    "finance.issue": "Powód weryfikacji",
+    "finance.contact": "Firma i właściciel",
+    "finance.age": "Oczekuje od",
+    "finance.next": "Następny krok",
+    "finance.clear": "Brak spraw do weryfikacji.",
+    "finance.issue.RECONCILE_TRANSFER": "Niewyjaśniona wypłata",
+    "finance.issue.AMOUNT_MISMATCH": "Niezgodna kwota lub waluta przelewu",
+    "finance.issue.RECONCILE_DISPUTE": "Nieznany wynik sporu",
+    "finance.issue.CHECK_TRANSFER": "Oczekiwanie na potwierdzenie wypłaty",
+    "finance.issue.CHECK_DISPUTE": "Spór wymaga weryfikacji",
+    "finance.issue.CHECK_REPLACEMENT": "Oczekująca wymiana karty",
+    "finance.issue.CHECK_BILLING": "Nieudana płatność za subskrypcję",
+    "finance.step.RECONCILE_TRANSFER":
+        "Minęły 23 godziny. Porównaj zapisane zlecenie ze zdarzeniami Stripe. Nie ponawiaj przelewu.",
+    "finance.step.AMOUNT_MISMATCH":
+        "Porównaj zleconą kwotę i walutę z transakcją Stripe. Nie ponawiaj przelewu.",
+    "finance.step.RECONCILE_DISPUTE":
+        "Sprawdź zakup i status sporu w Stripe przed podjęciem dalszych działań.",
+    "finance.step.CHECK_TRANSFER":
+        "Sprawdź zapisane zlecenie i zdarzenia Stripe. Nie twórz nowej wypłaty.",
+    "finance.step.CHECK_DISPUTE": "Sprawdź zakup, zwroty i termin odpowiedzi w Stripe.",
+    "finance.step.CHECK_REPLACEMENT": "Sprawdź pierwotną kartę i ustal, czy Stripe wydał nową.",
+    "finance.step.CHECK_BILLING":
+        "Sprawdź zaległą kwotę i status subskrypcji z właścicielem firmy.",
+    "team.value.unconfirmed": "Brak potwierdzenia",
+    "team.value.awaiting_event": "Oczekiwanie na zdarzenie Stripe",
+    "team.value.rejected": "Odrzucono",
     "admin.title": "Administracja",
     "admin.companies": "Firmy",
     "admin.companyIntro":
