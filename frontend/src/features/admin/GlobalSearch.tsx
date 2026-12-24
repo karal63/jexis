@@ -131,12 +131,12 @@ export default function GlobalSearch() {
                 type="button"
                 aria-label={t("admin.globalSearch")}
                 aria-keyshortcuts="Control+k Meta+k"
-                className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground hover:bg-accent"
+                className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-card text-sm text-muted-foreground hover:bg-accent max-sm:size-9 sm:px-3 sm:py-2"
                 onClick={() => setOpen(true)}
             >
                 <Search size={16} aria-hidden="true" />
                 <span className="hidden sm:inline">{t("admin.globalSearch")}</span>
-                <kbd className="ml-3 hidden rounded border border-border px-1 text-xs md:inline">
+                <kbd className="ml-3 hidden rounded border border-border px-1 text-xs lg:inline">
                     ⌘/Ctrl K
                 </kbd>
             </button>
