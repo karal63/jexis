@@ -34,7 +34,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/admin/accounts/{accountId}")
 @RequiredArgsConstructor
-@Transactional
+@Transactional(rollbackFor = StripeException.class)
 public class AdminBillingActions {
     private final LockAccountUseCase accounts;
     private final SubscriptionRepository subscriptions;
@@ -66,7 +66,7 @@ public class AdminBillingActions {
         var sub = subscriptions.findById(id).orElseThrow(BillingConflict::new);
         if (!accountId.equals(sub.getAccount().getId())) throw new BillingConflict();
         if (sub.getStripeSubscriptionId() == null || !limits.eligibleSubscriptionIds(accountId).equals(List.of(id)))
-            return List.of();
+            throw new BillingConflict();
         return options(sub).stream().map(p -> new Option(p.getPlan().getId(), p.getPlan().getName(), p.getId(),
                 p.getUnitAmount(), p.getCurrency(), p.getInterval(), p.getIntervalCount())).toList();
     }
@@ -144,6 +144,9 @@ public class AdminBillingActions {
         if (!id.equals(invoice.getId()) || !Objects.equals(invoice.getAmountRemaining(), retry.remaining())
                 || !invoice.getCurrency().equalsIgnoreCase(retry.currency())) throw new BillingConflict();
 
+        var billing = remote.execute(paid.get(0).getStripeSubscriptionId());
+        if (!invoice.getStripeInvoiceId().equals(billing.getLatestInvoice())
+                || !paid.get(0).getStatus().name().equalsIgnoreCase(billing.getStatus())) throw new BillingConflict();
         var service = stripe.v1().invoices();
         var live = service.retrieve(invoice.getStripeInvoiceId());
         if (!"open".equals(live.getStatus()) || !Objects.equals(live.getAmountRemaining(), retry.remaining())

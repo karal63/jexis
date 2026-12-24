@@ -14,6 +14,8 @@ public class GetAllInvoicesUseCase {
 
     @Transactional(readOnly = true)
     public Page<InvoiceResponseDto> execute(int page, int pageSize) {
-        return invoiceRepository.listAll(InvoicePages.newestFirst(page, pageSize));
+        return invoiceRepository.listAll(InvoicePages.newestFirst(page, pageSize))
+                .map(i -> new InvoiceResponseDto(i.id(), i.subscriptionId(), i.invoiceNumber(), i.createdAt(),
+                        i.amountDue(), i.amountPaid(), i.amountRemaining(), i.currency(), i.status(), null, null));
     }
 }

@@ -2,7 +2,6 @@ package com.jexis.jexis_backend.plan.application.useCases;
 
 import com.jexis.jexis_backend.admin.BillingConflict;
 import com.jexis.jexis_backend.plan.domain.exceptions.ProtectedFreePlanException;
-import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;

@@ -7,4 +7,5 @@ import com.jexis.jexis_backend.entitlement.domain.entities.Entitlement;
 
 @Repository
 public interface EntitlementRepository extends JpaRepository<Entitlement, UUID> {
+    boolean existsByKey(String key);
 }

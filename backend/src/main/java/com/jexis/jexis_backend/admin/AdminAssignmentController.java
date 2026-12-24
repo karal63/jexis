@@ -9,6 +9,7 @@ import com.jexis.jexis_backend.plan.infrastructure.PlanEntitlementRepository;
 import com.jexis.jexis_backend.subscription.application.dto.SaveSubscriptionEntitlementDto;
 import com.jexis.jexis_backend.subscription.application.useCases.SaveSubscriptionEntitlementsUseCase;
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
+import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
 import com.jexis.jexis_backend.subscription.infrastructure.SubscriptionEntitlementRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -71,6 +72,7 @@ public class AdminAssignmentController {
         accounts.execute(accountId);
         var sub = em.find(Subscription.class, id, LockModeType.PESSIMISTIC_WRITE);
         if (sub == null || !sub.getAccount().getId().equals(accountId)
+                || sub.getStatus() == SubscriptionStatus.CANCELED || sub.getStatus() == SubscriptionStatus.INCOMPLETE_EXPIRED
                 || !sub.getPlan().getId().equals(edit.planId())
                 || !lockedPlan(edit.planId()).equals(edit.inherited())) throw new BillingConflict();
         var values = new HashMap<UUID, String>();

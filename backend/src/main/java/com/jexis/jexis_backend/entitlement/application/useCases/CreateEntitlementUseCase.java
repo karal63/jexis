@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.entitlement.application.useCases;
 
+import com.jexis.jexis_backend.admin.BillingConflict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,6 +17,7 @@ public class CreateEntitlementUseCase {
 
     @Transactional
     public Entitlement execute(CreateEntitlementDto dto) {
+        if (entitlementRepository.existsByKey(dto.getKey())) throw new BillingConflict();
         Entitlement entitlement = new Entitlement(
                 dto.getKey(),
                 dto.getType(),

@@ -15,6 +15,8 @@ import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
 import com.jexis.jexis_backend.subscription.infrastructure.SubscriptionRepository;
 import com.stripe.StripeClient;
 import com.stripe.param.SubscriptionUpdateParams;
+import com.stripe.net.RequestOptions;
+import com.stripe.param.InvoicePayParams;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -50,7 +52,7 @@ class AdminBillingActionsTest {
         when(subscriptions.findById(id)).thenReturn(Optional.of(sub));
         var request = new AdminBillingActions.Request(AdminBillingActions.Operation.CANCEL,
                 sub.getCurrentPeriodEnd(), sub.getPrice().getId(), null, null, null);
-        when(limits.eligibleSubscriptionIds(account)).thenReturn(List.of(), List.of(id, UUID.randomUUID()), List.of(id));
+        when(limits.eligibleSubscriptionIds(account)).thenReturn(List.of()).thenReturn(List.of(id, UUID.randomUUID())).thenReturn(List.of(id));
         for (int i = 0; i < 2; i++)
             assertThrows(BillingConflict.class, () -> api.schedule(account, id, request, CUSTOMER_REQUEST));
         sub.setUpdatedAt(LocalDateTime.now());
@@ -69,6 +71,39 @@ class AdminBillingActionsTest {
                 .thenThrow(new IllegalStateException("timeout"));
         assertThrows(IllegalStateException.class, () -> api.schedule(account, id, request, CUSTOMER_REQUEST));
         assertFalse(sub.isCancelAtPeriodEnd());
+    }
+
+    @Test
+    void checksLiveInvoiceAndSubmitsOnlyTheConfirmedBalanceWithAnIdempotencyKey() throws Exception {
+        sub.setId(id);
+        sub.setStripeSubscriptionId("sub_1");
+        sub.setStatus(SubscriptionStatus.PAST_DUE);
+        when(subscriptions.findNonTerminalPaidSubscriptions(account)).thenReturn(List.of(sub));
+        var invoice = new Invoice(sub, "in_1", 0L, "usd", InvoiceStatus.OPEN, null, null);
+        invoice.setId(UUID.randomUUID());
+        invoice.setAmountRemaining(500L);
+        when(invoices.findFirstBySubscriptionIdAndStatusOrderByCreatedAtDescIdDesc(id, InvoiceStatus.OPEN))
+                .thenReturn(Optional.of(invoice));
+        var liveSub = mock(com.stripe.model.Subscription.class);
+        when(remote.execute("sub_1")).thenReturn(liveSub);
+        when(liveSub.getStatus()).thenReturn("past_due");
+        when(liveSub.getLatestInvoice()).thenReturn("in_1");
+        var service = stripe.v1().invoices();
+        var live = mock(com.stripe.model.Invoice.class, RETURNS_DEEP_STUBS);
+        when(service.retrieve("in_1")).thenReturn(live);
+        when(live.getStatus()).thenReturn("open");
+        when(live.getCurrency()).thenReturn("usd");
+        when(live.getAmountRemaining()).thenReturn(300L, 500L);
+        when(live.getParent().getSubscriptionDetails().getSubscription()).thenReturn("sub_1");
+        when(live.getAttemptCount()).thenReturn(2L);
+        var retry = new AdminBillingActions.Retry(id, 500L, "usd");
+        assertThrows(BillingConflict.class, () -> api.retry(account, invoice.getId(), retry, CUSTOMER_REQUEST));
+        var response = api.retry(account, invoice.getId(), retry, CUSTOMER_REQUEST);
+        assertEquals(202, response.getStatusCode().value());
+        var key = "admin-retry-" + invoice.getId() + "-2";
+        verify(service).pay(eq("in_1"), any(InvoicePayParams.class),
+                argThat((RequestOptions options) -> key.equals(options.getIdempotencyKey())));
+        assertEquals(InvoiceStatus.OPEN, invoice.getStatus());
     }
 
     @Test

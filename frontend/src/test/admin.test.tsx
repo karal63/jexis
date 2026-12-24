@@ -796,6 +796,70 @@ describe("financial investigation", () => {
 });
 
 describe("product management", () => {
+    it("confirms a draft before creation and keeps the code stable when editing", async () => {
+        const browser = userEvent.setup();
+        const plan = {
+            id: "new-id",
+            name: "Growth",
+            code: "growth",
+            description: "Team plan",
+            status: "DRAFT",
+        };
+        let created = false;
+        const { requests } = mount(
+            "/admin/plans",
+            () => json([...grants, "admin.plans.read", "admin.plans.write"]),
+            (req) => {
+                if (req.method === "POST") {
+                    created = true;
+                    return json(plan);
+                }
+                if (req.url.endsWith("/prices")) return json([]);
+                return json(created ? [plan] : []);
+            },
+        );
+        await browser.type(await screen.findByLabelText("Plan name"), plan.name);
+        await browser.type(screen.getByLabelText("Plan code"), plan.code);
+        await browser.type(screen.getByLabelText("Description"), plan.description);
+        await browser.click(screen.getByRole("button", { name: "Create plan" }));
+        const dialog = within(screen.getByRole("alertdialog"));
+        expect(dialog.getByText(/Create a draft plan/)).toBeVisible();
+        await browser.selectOptions(dialog.getByRole("combobox"), "CATALOG_UPDATE");
+        await browser.click(dialog.getByRole("button", { name: "Create plan" }));
+        await browser.click(await screen.findByRole("link", { name: /Growth/ }));
+        expect(await screen.findByLabelText("Plan code")).toHaveAttribute("readonly");
+        expect(requests.filter((r) => r.method === "POST")).toHaveLength(1);
+        expect(await requests.find((r) => r.method === "POST")!.json()).toEqual({
+            name: "Growth",
+            code: "growth",
+            description: "Team plan",
+        });
+    });
+    it("formats a recurring price for review in Polish", async () => {
+        const browser = userEvent.setup();
+        mount(
+            "/admin/plans/basic",
+            () => json([...grants, "admin.plans.read", "admin.plans.write"]),
+            (req) =>
+                json(
+                    req.url.endsWith("/prices")
+                        ? []
+                        : [{ id: "basic", name: "Basic", code: "basic", status: "DRAFT" }],
+                ),
+        );
+        const language = await screen.findByRole("combobox", { name: "Language" });
+        await browser.selectOptions(language, "pl");
+        try {
+            const amount = await screen.findByLabelText(/Kwota w/);
+            await browser.type(amount, "1381");
+            await browser.click(screen.getByRole("button", { name: "Dodaj cenę" }));
+            const dialog = within(screen.getByRole("alertdialog"));
+            expect(dialog.getByText(/13,81.*USD.*miesiąc/)).toBeVisible();
+            await browser.keyboard("{Escape}");
+        } finally {
+            await browser.selectOptions(language, "en");
+        }
+    });
     it("previews explicit removals, preserves unrelated assignments and gates writes", async () => {
         const browser = userEvent.setup();
         const cards = { id: "cards", key: "max_cards", type: "limit" };
@@ -982,7 +1046,7 @@ describe("billing investigation", () => {
             changes: { cards: "3" },
         });
     });
-    it("hides retry for paid invoices and rejects ungranted deep links", async () => {
+    it("hides retry for paid invoices", async () => {
         mount(
             "/admin/invoices/inv-1",
             () => json([...grants, "admin.invoices.read", "admin.invoices.retry"]),
