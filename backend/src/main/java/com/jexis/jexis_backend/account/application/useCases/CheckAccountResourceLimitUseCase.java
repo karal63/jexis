@@ -13,9 +13,9 @@ import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
 import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
 import com.jexis.jexis_backend.subscription.infrastructure.SubscriptionRepository;
 
+import com.jexis.jexis_backend.subscription.application.dto.EffectiveSubscriptionEntitlementDto;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import com.jexis.jexis_backend.subscription.application.dto.EffectiveSubscriptionEntitlementDto;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -109,6 +109,10 @@ public class CheckAccountResourceLimitUseCase {
             throw new ResourceLimitException(403, subscriptions.isEmpty()
                     ? "NO_ELIGIBLE_SUBSCRIPTION" : "AMBIGUOUS_SUBSCRIPTION", "An eligible subscription is required");
         }
+    }
+
+    public List<UUID> eligibleSubscriptionIds(UUID accountId) {
+        return eligibleSubscriptions(accountId).stream().map(Subscription::getId).toList();
     }
 
     private List<Subscription> eligibleSubscriptions(UUID accountId) {

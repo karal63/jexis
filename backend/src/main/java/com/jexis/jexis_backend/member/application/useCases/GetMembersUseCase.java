@@ -1,11 +1,10 @@
 package com.jexis.jexis_backend.member.application.useCases;
 
-import java.util.List;
-
-import org.springframework.data.domain.Page;
 import com.jexis.jexis_backend.admin.AdminQuery;
-import java.util.UUID;
+import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -23,8 +22,7 @@ public class GetMembersUseCase {
     }
 
     public List<Member> execute() {
-        List<Member> members = repo.findAll();
-        return members;
+        return repo.findAll();
     }
 
     public Page<Member> execute(int page, int pageSize, String search, Role role, String sortBy,

@@ -37,7 +37,7 @@ public class GetUsersUseCase {
             default -> throw new InvalidQuery();
         };
         var pageable = AdminQuery.page(page, pageSize, Sort.by(direction, property, "id"));
-        String term = AdminQuery.literal(AdminQuery.search(null, search));
+        String term = AdminQuery.literal(search);
         return repo.findUsersWithFilters(pageable, term, role, isActivated);
     }
 }

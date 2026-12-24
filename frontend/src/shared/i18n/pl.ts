@@ -65,6 +65,8 @@ export const pl: Record<
     "admin.showAll": "Pokaż wszystkie rekordy",
     "admin.closeSearch": "Zamknij wyszukiwanie",
     "admin.invoice": "Faktura",
+    "admin.eligible": "Spełnia warunki naliczania limitów",
+    "admin.ineligible": "Nie spełnia warunków naliczania limitów",
     "admin.users": "Użytkownicy",
     "admin.return": "Wróć do aplikacji",
     "admin.setup":

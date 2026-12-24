@@ -654,6 +654,7 @@ class AuthSessionIntegrationTest {
         for (var section : List.of("activity", "subscriptions", "invoices")) {
             var result = request("GET", path + "/" + section, verified, null);
             assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
+            if (section.equals("subscriptions")) assertThat(result.body()).contains("\"eligible\":true");
             assertThat(result.body()).contains(company.getId().toString(), "\"total\":1")
                     .doesNotContain(unrelated.getId().toString(), owner.getEmail(), "private");
         }

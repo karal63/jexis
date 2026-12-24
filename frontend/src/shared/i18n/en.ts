@@ -58,6 +58,8 @@ export const en = {
     "admin.showAll": "Show all records",
     "admin.closeSearch": "Close search",
     "admin.invoice": "Invoice",
+    "admin.eligible": "Eligible for limits",
+    "admin.ineligible": "Ineligible for limits",
     "admin.users": "Users",
     "admin.return": "Return to app",
     "admin.setup":

@@ -80,6 +80,20 @@ class CheckAccountResourceLimitUseCaseTest {
     }
 
     @Test
+    void ambiguousPeriodsDoNotChooseAnArbitraryLimitSource() {
+        var second = new Subscription();
+        second.setId(UUID.randomUUID());
+        when(subscriptions.findEligibleForResourceLimits(eq(accountId), any(), any()))
+                .thenReturn(List.of(subscription, second));
+        assertThat(checker.eligibleSubscriptionIds(accountId)).containsExactly(subscription.getId(), second.getId());
+        assertThat(checker.overview(accountId)).allSatisfy(row -> {
+            assertThat(row.source()).isNull();
+            assertThat(row.decision().reason()).isEqualTo("AMBIGUOUS_SUBSCRIPTION");
+        });
+        verifyNoInteractions(entitlements);
+    }
+
+    @Test
     void eligibilityUsesUtcRegardlessOfServerTimezone() {
         var originalZone = java.util.TimeZone.getDefault();
         try {

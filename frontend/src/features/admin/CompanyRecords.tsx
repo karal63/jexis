@@ -18,6 +18,7 @@ type Subscription = {
         | "CANCELED"
         | "UNPAID"
         | "PAUSED";
+    eligible: boolean;
     periodStart: string;
     periodEnd: string | null;
     cancelAtPeriodEnd: boolean;
@@ -83,6 +84,9 @@ export function Subscriptions({ id }: { id: string }) {
                     render: (s) => (
                         <>
                             {t(`subscriptions.status.${s.status}`)}
+                            <span className={secondaryStyle}>
+                                {t(s.eligible ? "admin.eligible" : "admin.ineligible")}
+                            </span>
                             {s.cancelAtPeriodEnd && (
                                 <span className={secondaryStyle}>
                                     {t("subscriptions.cancellationScheduled")}

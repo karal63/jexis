@@ -34,7 +34,7 @@ public class AdminCompanyController {
     }
 
     public record Subscription(UUID id, String stripeSubscriptionId, UUID billingUserId, String plan,
-            SubscriptionStatus status, LocalDateTime periodStart, LocalDateTime periodEnd,
+            SubscriptionStatus status, boolean eligible, LocalDateTime periodStart, LocalDateTime periodEnd,
             boolean cancelAtPeriodEnd, LocalDateTime canceledAt, String scheduledPlan,
             Long amount, String currency, String interval, Integer intervalCount) {}
 
@@ -45,8 +45,11 @@ public class AdminCompanyController {
             @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int pageSize) {
         var rows = subscriptions.findForAdmin(accountId, recordId,
                 AdminQuery.page(page, pageSize, Sort.by(Sort.Direction.DESC, "currentPeriodStart", "id")));
+        // Resolve against all subscriptions, even when viewing a single result or an older page.
+        var eligible = limits.eligibleSubscriptionIds(accountId);
         return AdminPage.of(rows.map(s -> new Subscription(s.getId(), s.getStripeSubscriptionId(),
-                s.getUser().getId(), s.getPlan().getName(), s.getStatus(), s.getCurrentPeriodStart(),
+                s.getUser().getId(), s.getPlan().getName(), s.getStatus(), eligible.contains(s.getId()),
+                s.getCurrentPeriodStart(),
                 s.getCurrentPeriodEnd(), s.isCancelAtPeriodEnd(), s.getCanceledAt(),
                 s.getScheduledPlan() == null ? null : s.getScheduledPlan().getName(), s.getPrice().getUnitAmount(),
                 s.getPrice().getCurrency(), s.getPrice().getInterval(), s.getPrice().getIntervalCount())));

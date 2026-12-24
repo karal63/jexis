@@ -280,6 +280,7 @@ function companyResponse(request: Request) {
                     id: "sub-1",
                     billingUserId: person.id,
                     plan: "Basic",
+                    eligible: true,
                     status: "ACTIVE",
                     periodStart: person.createdAt,
                     scheduledPlan: "Pro",
@@ -346,6 +347,8 @@ describe("admin company investigations", () => {
         ]) {
             await userEvent.click(screen.getByRole("link", { name: tab }));
             expect(await screen.findByText(value)).toBeVisible();
+            if (tab === "Subscriptions")
+                expect(screen.getByText("Eligible for limits")).toBeVisible();
             expect(new URL(requests.at(-1)!.url).pathname).toBe(
                 "/api/admin/accounts/" + company.id + "/" + tab.toLowerCase(),
             );
