@@ -12,6 +12,10 @@ import com.jexis.jexis_backend.plan.domain.entities.Plan;
 
 @Repository
 public interface PlanRepository extends JpaRepository<Plan, UUID> {
+    @Override
+    @EntityGraph(attributePaths = "defaultPrice")
+    List<Plan> findAll();
+
     Optional<Plan> findByCode(String code);
 
     @EntityGraph(attributePaths = {"defaultPrice", "prices"})

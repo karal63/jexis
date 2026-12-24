@@ -5,10 +5,14 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.Query;
 import com.jexis.jexis_backend.plan.domain.entities.PlanEntitlement;
 
 @Repository
 public interface PlanEntitlementRepository extends JpaRepository<PlanEntitlement, UUID> {
+    @Query(value = "select id from plans where id = :id for update", nativeQuery = true)
+    UUID lockParent(UUID id);
+
     List<PlanEntitlement> findByPlanId(UUID planId);
     Optional<PlanEntitlement> findByPlanIdAndEntitlementId(UUID planId, UUID entitlementId);
 }

@@ -14,6 +14,7 @@ import lombok.Setter;
 @AllArgsConstructor
 public class CreatePriceDto {
     @NotBlank
+    @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z]{3}")
     private String currency;
 
     @NotNull
@@ -21,8 +22,11 @@ public class CreatePriceDto {
     private Long unitAmount;
 
     @NotBlank
+    @jakarta.validation.constraints.Pattern(regexp = "(?i)(month|year)(ly)?")
     private String interval;
 
+    @NotNull
+    @Positive
     private Integer intervalCount = 1;
 
     private boolean active = true;

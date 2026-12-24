@@ -52,7 +52,7 @@ public class CreatePriceUseCase {
 
         Price savedPrice = priceRepository.save(price);
 
-        if (plan.getDefaultPrice() == null) {
+        if (plan.getDefaultPrice() == null && savedPrice.isActive()) {
             plan.setDefaultPrice(savedPrice);
             planRepository.save(plan);
             setStripeDefaultPriceUseCase.execute(plan.getStripePlanId(), savedPrice.getStripePriceId());

@@ -29,7 +29,7 @@ public class AdminActionController {
     private final EditCardUseCase cards;
 
     // Keep credentials, payment details and free-form customer data out of the audit trail.
-    public enum Reason { SECURITY_INCIDENT, CUSTOMER_REQUEST, RISK_REVIEW, REVIEW_COMPLETED }
+    public enum Reason { SECURITY_INCIDENT, CUSTOMER_REQUEST, RISK_REVIEW, REVIEW_COMPLETED, CATALOG_UPDATE, BILLING_CORRECTION }
     public record Confirmation(@NotNull Reason reason) {}
 
     @GetMapping("/actions/{targetId}")

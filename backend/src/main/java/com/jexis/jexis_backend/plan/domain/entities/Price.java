@@ -20,6 +20,7 @@ import lombok.Setter;
 
 @Entity
 @Table(name = "prices")
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 @Getter
 @Setter
 @NoArgsConstructor

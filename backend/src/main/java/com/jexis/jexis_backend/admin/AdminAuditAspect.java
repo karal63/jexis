@@ -74,6 +74,7 @@ public class AdminAuditAspect {
                 if (target == null && java.util.Set.of("walletId", "cardHolderId", "cardId", "externalAccountId",
                         "authorizationId", "transactionId", "commandId").contains(names[i])) target = id;
             }
+            if (args[i] instanceof AdminActionController.Reason selected) operatorReason = selected.name();
             if (args[i] instanceof AdminActionController.Confirmation confirmation)
                 operatorReason = confirmation.reason().name();
             if (args[i] instanceof CreateDisputeDto draft) {

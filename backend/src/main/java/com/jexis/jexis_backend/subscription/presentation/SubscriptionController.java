@@ -1,5 +1,8 @@
 package com.jexis.jexis_backend.subscription.presentation;
 
+import com.jexis.jexis_backend.admin.AdminActionController.Reason;
+import com.jexis.jexis_backend.auth.application.security.StepUpService.Purpose;
+import com.jexis.jexis_backend.auth.infrastructure.security.RequireStepUp;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
@@ -74,7 +77,9 @@ public class SubscriptionController {
 
     @PostMapping("/admin/subscriptions/{id}/entitlements")
     @PreAuthorize("@adminAuthorization.has('ENTITLEMENTS_WRITE')")
-    public List<SubscriptionEntitlement> saveEntitlements(@PathVariable UUID id, @Valid @RequestBody List<SaveSubscriptionEntitlementDto> dtos) {
+    @RequireStepUp(Purpose.ADMIN_ACTION)
+    public List<SubscriptionEntitlement> saveEntitlements(@PathVariable UUID id, @Valid @RequestBody List<SaveSubscriptionEntitlementDto> dtos,
+            @RequestParam(required = false) Reason reason) {
         return saveSubscriptionEntitlementsUseCase.execute(id, dtos);
     }
 

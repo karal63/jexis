@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.plan.application.useCases;
 
+import com.jexis.jexis_backend.admin.BillingConflict;
 import com.jexis.jexis_backend.plan.domain.exceptions.ProtectedFreePlanException;
 import com.jexis.jexis_backend.subscription.domain.exceptions.LocalSubscriptionOperationException;
 import com.jexis.jexis_backend.plan.application.dto.SetDefaultPriceDto;
@@ -31,6 +32,8 @@ public class SetDefaultPriceUseCase {
             throw new LocalSubscriptionOperationException();
         }
         Price price = getPlanPriceUseCase.execute(dto.priceId());
+        if (!price.isActive() || price.getStripePriceId() == null || price.getPlan() == null
+                || !planId.equals(price.getPlan().getId())) throw new BillingConflict();
         plan.setDefaultPrice(price);
         planRepository.save(plan);
 
