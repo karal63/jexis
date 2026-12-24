@@ -79,11 +79,11 @@ Deliver these changes as small, reviewable pull requests. The first page is the 
 
 **Priority: High**
 
-- [ ] Revoke all sessions for a customer.
-- [ ] Suspend and reactivate customer access independently of email activation.
-- [ ] Freeze a card in an emergency and report the provider outcome.
-- [ ] Confirm the target, impact and reason with fresh verification for each action.
-- [ ] Show administrative action history with actor, target, time, reason and outcome.
+- [x] Revoke all sessions for a customer.
+- [x] Suspend and reactivate customer access independently of email activation.
+- [x] Freeze a card in an emergency and report the provider outcome.
+- [x] Confirm the target, impact and reason with fresh verification for each action.
+- [x] Show administrative action history with actor, target, time, reason and outcome.
 
 ### Implementation plan
 
@@ -91,6 +91,8 @@ Deliver these changes as small, reviewable pull requests. The first page is the 
 2. Connect emergency freezing to the existing card update and synchronization path.
 3. Add actions, confirmation and history to the admin console in English and Polish.
 4. Verify denied requests, stale state, session invalidation, provider failures and the migration.
+
+See the [operator guide](admin-workspace.md#administrative-actions) for V30 rollout, permissions and recovery steps.
 
 Defer internal notes, activation resends, company restrictions, dispute operations, transfer reconciliation and general approval workflows.
 
