@@ -38,7 +38,10 @@ import com.jexis.jexis_backend.invitation.infrastructure.InvitationRepository;
 import com.jexis.jexis_backend.member.domain.entities.Member;
 import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
-import com.jexis.jexis_backend.stripe.application.useCases.UpdateStripeCardUseCase;
+import com.stripe.net.RequestOptions;
+import com.stripe.param.issuing.CardUpdateParams;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import com.jexis.jexis_backend.user.application.useCases.ChangePasswordUseCase;
 import com.jexis.jexis_backend.user.application.useCases.DeleteUserUseCase;
 import com.jexis.jexis_backend.user.domain.entities.User;
@@ -651,8 +654,8 @@ class AuthSessionIntegrationTest {
         assertThat(sessions.create(target.getId())).isNotNull();
     }
 
-    @org.springframework.test.context.bean.override.mockito.MockitoBean
-    UpdateStripeCardUseCase stripeCards;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean(answers = org.mockito.Answers.RETURNS_DEEP_STUBS)
+    com.stripe.StripeClient stripe;
 
     @Test void emergencyFreezeChecksCompanyAndRecordsUncertainAndConfirmedResults(
             @Autowired WalletRepository wallets, @Autowired CardHolderRepository holders,
@@ -670,10 +673,15 @@ class AuthSessionIntegrationTest {
         var admin = actionAdmin(first);
         assertThat(request("POST", wrong, admin, REASON, actionProof(wrong, admin, first))
                 .statusCode()).isEqualTo(403);
+        var stripeCards = stripe.v1().issuing().cards();
         org.mockito.Mockito.verifyNoInteractions(stripeCards);
 
-        org.mockito.Mockito.doThrow(new UpdateStripeCardUseCase.FreezeException(false)).doNothing().when(stripeCards)
-                .execute(company.getConnectAccountId(), "ic_freeze", CardStatus.inactive, null);
+        var frozen = new com.stripe.model.issuing.Card();
+        frozen.setId("ic_freeze");
+        frozen.setStatus("inactive");
+        org.mockito.Mockito.when(stripeCards.update(eq("ic_freeze"), any(CardUpdateParams.class), any(RequestOptions.class)))
+                .thenThrow(new com.stripe.exception.ApiConnectionException("Timed out"))
+                .thenReturn(frozen);
         var second = enroll();
         var next = actionAdmin(second);
         var timeout = request("POST", path, next, REASON, actionProof(path, next, second));
@@ -687,8 +695,10 @@ class AuthSessionIntegrationTest {
         var stale = enroll();
         var last = actionAdmin(stale);
         assertThat(request("POST", path, last, REASON, actionProof(path, last, stale)).statusCode()).isEqualTo(409);
-        verify(stripeCards, org.mockito.Mockito.times(2))
-                .execute(company.getConnectAccountId(), "ic_freeze", CardStatus.inactive, null);
+        verify(stripeCards, org.mockito.Mockito.times(2)).update(eq("ic_freeze"),
+                argThat((CardUpdateParams params) -> params.getStatus() == CardUpdateParams.Status.INACTIVE
+                        && params.getSpendingControls() == null),
+                argThat((RequestOptions options) -> company.getConnectAccountId().equals(options.getStripeAccount())));
         assertThat(request("GET", "/admin/actions/" + card.getId(), reviewer, null).body())
                 .contains("UNCERTAIN", "SUCCESS", "DENIED", "FAILED", "admin.cards.freeze")
                 .doesNotContain("Private street", "ic_freeze");
