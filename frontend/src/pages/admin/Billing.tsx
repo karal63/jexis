@@ -1,17 +1,17 @@
 import { useState } from "react";
 import { ArrowLeft, RefreshCw } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { linkStyle } from "@/features/admin/companyInfo";
+import { Records } from "@/features/admin/billing/Records";
 import { Definitions, Plans } from "@/features/admin/billing/Catalog";
 
-export const billingSections = {
-    plans: { permission: "admin.plans.read", label: "billing.plans" },
-    entitlements: { permission: "admin.entitlements.read", label: "billing.definitions" },
-} as const;
+import { billingSections } from "@/features/admin/billing/sections";
 
 export default function Billing({ section }: { section: keyof typeof billingSections }) {
     const { t } = useI18n();
+    const [params] = useSearchParams();
+    const planId = section === "subscriptions" && params.get("planId");
     const { billingId } = useParams();
     const [version, setVersion] = useState(0);
     const refresh = () => setVersion((n) => n + 1);
@@ -21,7 +21,11 @@ export default function Billing({ section }: { section: keyof typeof billingSect
             {billingId && (
                 <Link
                     className={linkStyle + " inline-flex items-center gap-2 text-sm"}
-                    to={"/admin/" + section}
+                    to={
+                        "/admin/" +
+                        section +
+                        (planId ? "?planId=" + encodeURIComponent(planId) : "")
+                    }
                 >
                     <ArrowLeft size={16} />
                     {title}
@@ -41,6 +45,8 @@ export default function Billing({ section }: { section: keyof typeof billingSect
             <div className="space-y-5" key={section + version + ":" + (billingId ?? "")}>
                 {section === "plans" ? (
                     <Plans id={billingId} refresh={refresh} />
+                ) : section === "invoices" || section === "subscriptions" ? (
+                    <Records section={section} id={billingId} refresh={refresh} />
                 ) : (
                     <Definitions refresh={refresh} />
                 )}

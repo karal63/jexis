@@ -19,13 +19,11 @@ export function SourceLink({
 }) {
     const { can } = useAdminAccess();
     const invoice = source === "invoices";
-    const allowed = invoice
-        ? accountId && can("admin.companies.read") && can("admin.invoices.read")
-        : can(catalog[source].permission);
+    const allowed = invoice ? can("admin.invoices.read") : can(catalog[source].permission);
     const params = new URLSearchParams(scope);
     if (accountId) params.set("accountId", accountId);
     const to = invoice
-        ? "/admin/companies/" + accountId + "/invoices/" + id
+        ? "/admin/invoices/" + id
         : "/admin/" + source + "/" + id + (params.size ? "?" + params : "");
     return allowed ? (
         <Link to={to} className={linkStyle}>

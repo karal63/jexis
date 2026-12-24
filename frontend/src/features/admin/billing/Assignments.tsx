@@ -5,6 +5,7 @@ import { listFieldClass } from "@/shared/ui/server-list";
 import { useAdminAccess, useAdminRead } from "../access";
 import { ReadState } from "../company";
 import { secondaryStyle } from "../companyInfo";
+import { LimitPreview } from "./LimitPreview";
 import { panel, useBillingAction } from "./BillingAction";
 
 export type Definition = { id: string; key: string; type: string; description: string | null };
@@ -140,6 +141,18 @@ function Editor({
                     </div>
                 </div>
             ))}
+            {subscription &&
+                subscription.editable &&
+                can("admin.companies.read") &&
+                changed.length > 0 &&
+                !invalid && (
+                    <LimitPreview
+                        accountId={subscription.accountId}
+                        values={Object.fromEntries(
+                            definitions.map((d) => [d.key, effective(d.id)]),
+                        )}
+                    />
+                )}
             {invalid && (
                 <p role="alert" className="text-danger">
                     {t("api.INVALID_ASSIGNMENT")}

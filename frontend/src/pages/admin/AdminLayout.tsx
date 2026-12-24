@@ -1,6 +1,8 @@
 import {
     ArrowLeft,
     Building2,
+    CalendarClock,
+    ReceiptText,
     Package,
     SlidersHorizontal,
     Leaf,
@@ -83,6 +85,14 @@ function AdminSidebar({ collapsed }: { collapsed: boolean }) {
                 {can("admin.users.read") && navigationLink("/admin/users", t("admin.users"), Users)}
                 {can("admin.companies.read") &&
                     navigationLink("/admin/companies", t("admin.companies"), Building2)}
+                {can("admin.subscriptions.read") &&
+                    navigationLink(
+                        "/admin/subscriptions",
+                        t("billing.allSubscriptions"),
+                        CalendarClock,
+                    )}
+                {can("admin.invoices.read") &&
+                    navigationLink("/admin/invoices", t("billing.allInvoices"), ReceiptText)}
                 {can("admin.plans.read") &&
                     navigationLink("/admin/plans", t("billing.plans"), Package)}
                 {can("admin.entitlements.read") &&

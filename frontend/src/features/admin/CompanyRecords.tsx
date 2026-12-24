@@ -1,7 +1,8 @@
+import { Link } from "react-router-dom";
 import { useRecordFormat } from "@/features/records/recordFormat";
 import type { TranslationKey } from "@/shared/i18n/en";
 import { AdminTable } from "./AdminTable";
-import { secondaryStyle } from "./companyInfo";
+import { linkStyle, secondaryStyle } from "./companyInfo";
 import { UserLink } from "./company";
 
 type Subscription = {
@@ -70,7 +71,9 @@ export function Subscriptions({ id }: { id: string }) {
                     label: t("audit.plan"),
                     render: (s) => (
                         <>
-                            <strong>{s.plan}</strong>
+                            <Link className={linkStyle} to={"/admin/subscriptions/" + s.id}>
+                                {s.plan}
+                            </Link>
                             <span className={secondaryStyle}>{s.id}</span>
                             {s.stripeSubscriptionId && (
                                 <span className={secondaryStyle}>{s.stripeSubscriptionId}</span>
@@ -153,7 +156,9 @@ export function Invoices({ id }: { id: string }) {
                     label: t("invoices.number"),
                     render: (i) => (
                         <>
-                            {i.number || "—"}
+                            <Link className={linkStyle} to={"/admin/invoices/" + i.id}>
+                                {i.number || i.id}
+                            </Link>
                             <span className={secondaryStyle}>{i.id}</span>
                         </>
                     ),
