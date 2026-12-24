@@ -69,7 +69,7 @@ public class CardHolderController {
     }
 
     @GetMapping("/admin/card-holders")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('CARDHOLDERS_READ')")
     public CardHolderPageAdminResponseDto list(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,

@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.*;
 /** Every test owns a random schema; no existing tables or schemas are modified. */
 @Tag("postgres")
 class MigrationIntegrationTest {
-    private static final int LATEST = 26;
+    private static final int LATEST = 28;
     private DriverManagerDataSource dataSource;
     private JdbcTemplate jdbc;
     private String schema;
@@ -66,6 +66,26 @@ class MigrationIntegrationTest {
                 : "INSERT INTO accounts (id, owner_id, connect_account_id, is_deleted, created_at) VALUES (?, ?, 'acct_test', false, now())";
         jdbc.update(insertAccount, UUID.randomUUID(), userId);
         return userId;
+    }
+
+    @Test
+    void existingSessionsAreUnverifiedAndAdminEventsAreAppendOnly() {
+        Flyway.configure().dataSource(dataSource).schemas(schema).target("26").load().migrate();
+        UUID owner = insertUserAndAccount(false);
+        jdbc.update("""
+                INSERT INTO auth_sessions (id, user_id, refresh_token_hash, expires_at, created_at)
+                VALUES (?, ?, 'hash', now(), now())
+                """, UUID.randomUUID(), owner);
+        flyway.migrate();
+        assertThat(jdbc.queryForObject("SELECT totp_verified FROM auth_sessions", Boolean.class)).isFalse();
+        jdbc.update("""
+                INSERT INTO admin_audit_events (id, request_id, actor_id, action, operation, outcome, reason, created_at)
+                VALUES (?, ?, ?, 'admin.users.read', 'UserController.getUsers', 'SUCCESS', 'AUTHORIZED', now())
+                """, UUID.randomUUID(), UUID.randomUUID(), owner);
+        for (String sql : new String[]{"UPDATE admin_audit_events SET outcome = 'FAILED'",
+                "DELETE FROM admin_audit_events", "TRUNCATE admin_audit_events"}) {
+            assertThatThrownBy(() -> jdbc.execute(sql)).hasMessageContaining("append-only");
+        }
     }
 
     @Test

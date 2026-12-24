@@ -11,7 +11,7 @@ These authenticated GET endpoints return a member's records within one company (
 
 All four support `page` (starts at 1, default 1), `pageSize` (1–100, default 20), `search`, `sortBy`, and `sortDirection` (`asc` or `desc`). Responses use the existing public DTOs and contain `items`, `page`, `pageSize`, `totalItems`, and `totalPages`. Filters and pagination run in the database after applying member and company scope.
 
-Access is granted to the member's own user, a global user with `UserRole.ADMIN`, or a member of the same company with `Role.ADMIN` or `Role.OWNER`. Ordinary users cannot read another member's financial records. An administrator of another company receives 403. Missing members and membership/company mismatches return 404, including for global administrators. Invalid pagination, enum filters, or sort direction returns 400.
+Access is granted to the member's own user, an [MFA-verified global administrator](admin-workspace.md) with the matching resource read permission, or a member of the same company with `Role.ADMIN` or `Role.OWNER`. Ordinary users cannot read another member's financial records. An administrator of another company receives 403. Missing members and membership/company mismatches return 404, including for global administrators. Invalid pagination, enum filters, or sort direction returns 400.
 
 Lists include records across the member's company wallets and exclude the same user's records in other companies. Cards exclude soft-deleted cards. Transactions, authorizations, and disputes retain history for deleted cards. Member transactions are identified through the card owner; company bank transfers without a card are excluded.
 

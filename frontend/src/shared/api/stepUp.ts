@@ -5,6 +5,7 @@ export const stepUpPrompt = z.object({
     challengeId: z.string(),
     passwordRequired: z.boolean(),
     purpose: z.enum([
+        "CREATE_USER",
         "CHANGE_PASSWORD",
         "DELETE_ACCOUNT",
         "REVEAL_CARD",

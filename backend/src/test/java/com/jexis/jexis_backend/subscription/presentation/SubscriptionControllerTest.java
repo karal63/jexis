@@ -23,6 +23,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,7 +50,8 @@ class SubscriptionControllerTest {
     void missingSubscriptionReturnsNoContentOnTheConsolidatedRoute() throws Exception {
         UUID accountId = UUID.randomUUID();
         when(getAccountBillingSubscriptionUseCase.execute(accountId)).thenReturn(Optional.empty());
-        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        var mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
 
         mvc.perform(get("/accounts/{accountId}/active-subscription", accountId))
                 .andExpect(status().isNoContent());
@@ -106,7 +108,8 @@ class SubscriptionControllerTest {
         when(getPublicPlansUseCase.execute()).thenReturn(List.of(proPlus, megaPro));
         when(getSubscriptionInvoicesUseCase.findLatestOpenInvoiceId(subscription.getId())).thenReturn(Optional.of(invoiceId));
 
-        MockMvcBuilders.standaloneSetup(controller).build()
+        MockMvcBuilders.standaloneSetup(controller)
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build()
                 .perform(get("/accounts/{accountId}/active-subscription", accountId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PAST_DUE"))

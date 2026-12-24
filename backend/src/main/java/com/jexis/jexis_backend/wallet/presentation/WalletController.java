@@ -72,7 +72,7 @@ public class WalletController {
      * @return a list of all wallet entities
      */
     @GetMapping("/admin/wallets")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('WALLETS_READ')")
     public WalletPageAdminResponseDto list(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,

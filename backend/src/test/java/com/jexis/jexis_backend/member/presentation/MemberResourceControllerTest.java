@@ -14,7 +14,8 @@ import com.jexis.jexis_backend.member.domain.entities.Member;
 import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.user.domain.entities.User;
-import com.jexis.jexis_backend.user.application.security.UserAuthorization;
+import com.jexis.jexis_backend.admin.AdminAuthorization;
+import com.jexis.jexis_backend.admin.AdminPermission;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -36,9 +37,9 @@ class MemberResourceControllerTest {
         @Bean MemberRepository memberRepository() { return mock(MemberRepository.class); }
         @Bean GetMemberUseCase getMemberUseCase(MemberRepository repo) { return new GetMemberUseCase(repo); }
         @Bean HasRoleUseCase hasRoleUseCase() { return mock(HasRoleUseCase.class); }
-        @Bean UserAuthorization userAuthorization() { return mock(UserAuthorization.class); }
-        @Bean MemberResourceAuthorization memberResourceAuthorization(GetMemberUseCase members, HasRoleUseCase roles, UserAuthorization users) {
-            return new MemberResourceAuthorization(members, roles, users);
+        @Bean AdminAuthorization adminAuthorization() { return mock(AdminAuthorization.class); }
+        @Bean MemberResourceAuthorization memberResourceAuthorization(GetMemberUseCase members, HasRoleUseCase roles) {
+            return new MemberResourceAuthorization(members, roles);
         }
         @Bean GetMemberCardsUseCase cards() { return mock(GetMemberCardsUseCase.class); }
         @Bean GetMemberTransactionsUseCase transactions() { return mock(GetMemberTransactionsUseCase.class); }
@@ -55,7 +56,7 @@ class MemberResourceControllerTest {
     UUID accountId = UUID.randomUUID(), memberId = UUID.randomUUID(), userId = UUID.randomUUID(), requesterId = UUID.randomUUID();
     MemberRepository members;
     HasRoleUseCase roles;
-    UserAuthorization users;
+    AdminAuthorization users;
     GetMemberCardsUseCase cards;
     GetMemberTransactionsUseCase transactions;
     GetMemberAuthorizationsUseCase authorizations;
@@ -64,7 +65,7 @@ class MemberResourceControllerTest {
     @BeforeEach void setup() {
         context = new AnnotationConfigApplicationContext(Config.class);
         members = context.getBean(MemberRepository.class); roles = context.getBean(HasRoleUseCase.class);
-        users = context.getBean(UserAuthorization.class); cards = context.getBean(GetMemberCardsUseCase.class);
+        users = context.getBean(AdminAuthorization.class); cards = context.getBean(GetMemberCardsUseCase.class);
         transactions = context.getBean(GetMemberTransactionsUseCase.class);
         authorizations = context.getBean(GetMemberAuthorizationsUseCase.class); disputes = context.getBean(GetMemberDisputesUseCase.class);
         Account account = new Account(); account.setId(accountId);
@@ -99,7 +100,7 @@ class MemberResourceControllerTest {
             mvc.perform(get(path, accountId, memberId)).andExpect(status().isOk());
         }
         reset(roles);
-        when(users.isAdmin(requesterId)).thenReturn(true);
+        when(users.has(AdminPermission.valueOf(resource.toUpperCase(Locale.ROOT) + "_READ"))).thenReturn(true);
         mvc.perform(get(path, accountId, memberId)).andExpect(status().isOk());
     }
 
@@ -111,7 +112,7 @@ class MemberResourceControllerTest {
 
     @ParameterizedTest @ValueSource(strings = {"cards", "transactions", "authorizations", "disputes"})
     void wrongCompanyOrMissingMemberCannotReadEvenAsGlobalAdmin(String resource) throws Exception {
-        when(users.isAdmin(requesterId)).thenReturn(true);
+        when(users.has(AdminPermission.valueOf(resource.toUpperCase(Locale.ROOT) + "_READ"))).thenReturn(true);
         mvc.perform(get("/accounts/{a}/members/{m}/" + resource, UUID.randomUUID(), memberId)).andExpect(status().isNotFound());
         mvc.perform(get("/accounts/{a}/members/{m}/" + resource, accountId, UUID.randomUUID())).andExpect(status().isNotFound());
         verifyNoInteractions(cards, transactions, authorizations, disputes);

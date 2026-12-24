@@ -10,9 +10,8 @@ import com.jexis.jexis_backend.member.application.useCases.HasRoleUseCase;
 import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.transaction.application.useCases.GetTransactionUseCase;
 import com.jexis.jexis_backend.transaction.domain.entities.Transaction;
-import com.jexis.jexis_backend.user.application.security.UserAuthorization;
-import com.jexis.jexis_backend.user.application.useCases.GetUserUseCase;
-import com.jexis.jexis_backend.user.domain.entities.User;
+import com.jexis.jexis_backend.admin.AdminAuthorization;
+import com.jexis.jexis_backend.admin.AdminPermission;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -23,25 +22,29 @@ public class DisputeAuthorization {
     private final HasRoleUseCase hasRoleUseCase;
     private final GetDisputeUseCase getDisputeUseCase;
     private final GetCardUseCase getCardUseCase;
-    private final GetUserUseCase getUserUseCase;
-    private final UserAuthorization userAuthorization;
+    private final AdminAuthorization admin;
     private final GetTransactionUseCase getTransactionUseCase;
     private final CanAccessUseCase canAccess;
 
-    public boolean canViewAll(UUID userId) {
-        return isAdmin(userId);
+    public boolean canViewTransactionDispute(UUID userId, UUID accountId, UUID transactionId) {
+        Transaction transaction = getTransactionUseCase.execute(accountId, transactionId);
+        return customerAccess(userId, accountId, transaction) || admin.has(AdminPermission.DISPUTES_READ);
     }
 
-    public boolean canCreateDispute(UUID userId, UUID accountId, UUID transactionId) {
-        Transaction transaction = getTransactionUseCase.execute(accountId, transactionId);
-        return isAdmin(userId) || hasRoleUseCase.execute(userId, accountId, Role.OWNER)
+    private boolean customerAccess(UUID userId, UUID accountId, Transaction transaction) {
+        return hasRoleUseCase.execute(userId, accountId, Role.OWNER)
                 || hasRoleUseCase.execute(userId, accountId, Role.ADMIN)
                 || (canAccess.execute(userId, accountId) && isCardOwner(transaction, userId));
     }
 
+    public boolean canCreateDispute(UUID userId, UUID accountId, UUID transactionId) {
+        return canSubmit(userId, accountId, transactionId, DisputeReason.fraudulent);
+    }
+
     public boolean canSubmit(UUID userId, UUID accountId, UUID transactionId, DisputeReason reason) {
-        return (reason == DisputeReason.fraudulent || isAdmin(userId))
-                && canCreateDispute(userId, accountId, transactionId);
+        Transaction transaction = getTransactionUseCase.execute(accountId, transactionId);
+        return (reason == DisputeReason.fraudulent && customerAccess(userId, accountId, transaction))
+                || admin.has(AdminPermission.DISPUTES_SUBMIT);
     }
 
     public boolean canViewPersonalTransaction(UUID userId, UUID accountId, UUID transactionId) {
@@ -50,34 +53,23 @@ public class DisputeAuthorization {
     }
 
     public boolean canView(UUID userId, UUID disputeId) {
-        if (isAdmin(userId)) {
-            return true;
-        }
-
         Dispute dispute = getDisputeUseCase.execute(disputeId);
         UUID accountId = dispute.getWallet().getAccount().getId();
 
         return hasRoleUseCase.execute(userId, accountId, Role.OWNER)
                 || hasRoleUseCase.execute(userId, accountId, Role.ADMIN)
-                || isCardOwner(dispute.getTransaction(), userId);
+                || isCardOwner(dispute.getTransaction(), userId)
+                || admin.has(AdminPermission.DISPUTES_READ);
     }
 
     public boolean canViewCardDisputes(UUID userId, UUID cardId) {
-        if (isAdmin(userId)) {
-            return true;
-        }
-
         Card card = getCardUseCase.execute(cardId);
         UUID accountId = card.getCardHolder().getAccount().getId();
 
         return hasRoleUseCase.execute(userId, accountId, Role.OWNER)
                 || hasRoleUseCase.execute(userId, accountId, Role.ADMIN)
-                || card.getUser().getId().equals(userId);
-    }
-
-    private boolean isAdmin(UUID userId) {
-        User user = getUserUseCase.execute(userId);
-        return userAuthorization.isAdmin(user.getRoles());
+                || card.getUser().getId().equals(userId)
+                || admin.has(AdminPermission.DISPUTES_READ);
     }
 
     private boolean isCardOwner(Transaction transaction, UUID userId) {

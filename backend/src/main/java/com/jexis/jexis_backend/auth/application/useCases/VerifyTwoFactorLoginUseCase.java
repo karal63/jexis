@@ -49,6 +49,6 @@ public class VerifyTwoFactorLoginUseCase {
             emails.sendEmailTask(new EmailTask(user.getEmail(), EmailMessages.recoverySubject(),
                     EmailMessages.recoveryBody()));
         }
-        return new LoginResult(dto.toUserDto(user), sessions.create(id, userAgent, recovered));
+        return new LoginResult(dto.toUserDto(user), sessions.create(id, userAgent, AuthSessionService.LoginMethod.valueOf(method)));
     }
 }

@@ -48,7 +48,6 @@ public class UserController {
     private final DeleteUserUseCase deleteUserUseCase;
     private final EditUserUseCase editUserUseCase;
     private final ChangePasswordUseCase changePasswordUseCase;
-    private final GetUserUseCase getUserUseCase;
     private final DtoHelper dtoHelper;
     private final ConfirmPasswordResetUseCase confirmPasswordResetUseCase;
     private final RequestPasswordChangeUseCase requestPasswordChangeUseCase;
@@ -59,26 +58,25 @@ public class UserController {
     private final DeletePaymentMethodUseCase deletePaymentMethodUseCase;
     private @Value("${application.origin}") String applicationOrigin;
 
-    /**
-     * Returns a list of all users.
-     * <p>
-     * This endpoint retrieves all existing users by delegating to the
-     * getUsersUseCase, which interacts with the repository to fetch the data.
-     * <p>
-     * Endpoint: GET /user/list
-     *
-     * @return list of all accounts
-     */
     @GetMapping("/admin/users")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('USERS_READ')")
     public UserPageAdminResponseDto getUsers(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,
             @RequestParam(required = false) String search,
+            @RequestHeader(value = "X-Jexis-Search", required = false) String encodedSearch,
             @RequestParam(required = false) com.jexis.jexis_backend.user.domain.enums.UserRole role,
             @RequestParam(required = false) Boolean isActivated,
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDirection) {
+        // The console keeps personal search terms out of URLs and access logs.
+        if (encodedSearch != null) {
+            try {
+                search = java.net.URLDecoder.decode(encodedSearch, java.nio.charset.StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException ex) {
+                throw new GetUsersUseCase.InvalidQuery();
+            }
+        }
         Page<User> pageResult =
                 getUsersUseCase.execute(page, pageSize, search, role, isActivated, sortBy, sortDirection);
         return mapToPageAdminResponse(pageResult, page, pageSize);
@@ -87,27 +85,28 @@ public class UserController {
     /**
      * Retrieves a single user by their identifier.
      * <p>
-     * Endpoint: GET /user/list/{id}
+     * Endpoint: GET /admin/users/{id}
      *
      * @param id the unique identifier of the user to retrieve
      * @return the matching user entity
      */
     @GetMapping("/admin/users/{id}")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('USERS_READ')")
     public UserAdminResponseDto getUser(@PathVariable UUID id) {
-        return dtoHelper.toUserAdminDto(getUserUseCase.execute(id));
+        return dtoHelper.toUserAdminDto(getUsersUseCase.detail(id));
     }
 
     /**
      * Creates a new user account.
      * <p>
-     * Endpoint: POST /user/create
+     * Endpoint: POST /admin/users/create
      *
      * @param body the request payload containing user creation details
      * @return the newly created user entity
      */
+    @RequireStepUp(Purpose.CREATE_USER)
     @PostMapping("/admin/users/create")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.canCreate(#body.roles)")
     public UserAdminResponseDto createUsers(@Valid @RequestBody AdminCreateDto body) {
         CreateDto dto = new CreateDto(body.getFirstName(), body.getLastName(), body.getEmail(), body.getPhoneNumber(),
                 body.getPassword());
@@ -124,7 +123,7 @@ public class UserController {
      */
     @RequireStepUp(Purpose.DELETE_ACCOUNT)
     @PostMapping("/users/{id}/delete")
-    @PreAuthorize("@userAuthorization.canDelete(authentication.principal.id(), #id)")
+    @PreAuthorize("authentication.principal.id() == #id or @adminAuthorization.has('USERS_DELETE')")
     public String deleteUser(@PathVariable UUID id) {
         deleteUserUseCase.execute(id);
         return "User deleted successfully";
@@ -139,7 +138,7 @@ public class UserController {
      * @return an optional updated user entity
      */
     @PatchMapping("/users/{id}/edit")
-    @PreAuthorize("@userAuthorization.canEdit(authentication.principal.id(), #id)")
+    @PreAuthorize("authentication.principal.id() == #id or @adminAuthorization.has('USERS_EDIT')")
     public UserResponseDto editUser(@Valid @RequestBody EditDto editDto, @PathVariable UUID id) {
         return dtoHelper.toUserDto(editUserUseCase.execute(id, editDto));
     }
@@ -155,7 +154,7 @@ public class UserController {
      */
     @RequireStepUp(Purpose.CHANGE_PASSWORD)
     @PatchMapping("/admin/users/{id}/password")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('USERS_PASSWORD')")
     public UserAdminResponseDto changePassword(@Valid @RequestBody ChangePasswordDto passwordDto, @PathVariable UUID id) {
         return dtoHelper.toUserAdminDto(changePasswordUseCase.execute(id, passwordDto.getPassword()));
     }

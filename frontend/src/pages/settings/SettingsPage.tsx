@@ -6,6 +6,7 @@ import {
     LogOut,
     MonitorSmartphone,
     SunMoon,
+    ShieldCheck,
     UserRound,
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -153,6 +154,16 @@ export default function SettingsPage() {
                         {t("settings.title")}
                     </h1>
                     <p className="mt-2 text-sm text-muted-foreground">{t("settings.intro")}</p>
+
+                    {user?.roles.includes("ADMIN") && (
+                        <Link
+                            to="/admin"
+                            className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-brand-leaf hover:underline"
+                        >
+                            <ShieldCheck aria-hidden="true" size={16} />
+                            {t("admin.title")}
+                        </Link>
+                    )}
 
                     <ActivationNotice className="mt-4 rounded-lg border border-border bg-accent px-4 py-3" />
 

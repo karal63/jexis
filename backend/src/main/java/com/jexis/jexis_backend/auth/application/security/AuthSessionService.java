@@ -39,18 +39,21 @@ public class AuthSessionService {
 
     @Transactional
     public TokenPair create(UUID userId, String userAgent) {
-        return create(userId, userAgent, false);
+        return create(userId, userAgent, LoginMethod.PASSWORD);
     }
 
+    public enum LoginMethod { PASSWORD, TOTP, RECOVERY_CODE }
+
     @Transactional
-    public TokenPair create(UUID userId, String userAgent, boolean recovered) {
+    public TokenPair create(UUID userId, String userAgent, LoginMethod method) {
         SessionDevice device = SessionDevice.from(userAgent);
         User user = users.findForSessionUpdate(userId).orElseThrow(InvalidRtException::new);
         UUID sessionId = UUID.randomUUID();
         TokenPair tokens = tokens(user, sessionId);
         AuthSession session = new AuthSession(sessionId, user, HashUtils.sha256(tokens.getRefreshToken()),
                 jwt.extractClaimsRt(tokens.getRefreshToken()).getExpiration().toInstant());
-        if (recovered) session.setRecoveryUntil(Instant.now().plusSeconds(600));
+        session.setTotpVerified(method == LoginMethod.TOTP);
+        if (method == LoginMethod.RECOVERY_CODE) session.setRecoveryUntil(Instant.now().plusSeconds(600));
         session.setBrowser(device.browser());
         session.setOperatingSystem(device.os());
         session.setDeviceType(device.type());
@@ -93,7 +96,7 @@ public class AuthSessionService {
         List<UserRole> roles = rows.stream().map(AuthSessionRepository.PrincipalRow::getRole)
                 .filter(java.util.Objects::nonNull).toList();
         return Optional.of(new AuthUser(user.getUserId(), user.getName(), user.getEmail(),
-                user.getActivated(), roles, sessionId));
+                user.getActivated(), roles, sessionId, user.getTotpVerified(), user.getEnrolled()));
     }
 
     @Transactional(readOnly = true)

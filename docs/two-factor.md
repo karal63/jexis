@@ -63,6 +63,13 @@ used again, including across sessions and operations. Wait for the next code
 if an action follows immediately after login. Verification accepts one
 adjacent 30-second step in either direction. See [rate limits](rate-limiting.md).
 
+## Global administrators
+
+[Admin workspace access](admin-workspace.md) requires an activated operator and
+a session created by signing in with an authenticator code. A password-only
+session, a recovery code or enrollment alone cannot grant administrative access.
+Global user creation also requires a fresh password and authenticator code.
+
 ## Team visibility
 
 Account admins and owners can see each member's 2FA status in the Team

@@ -3,7 +3,7 @@ package com.jexis.jexis_backend.subscription.application.dto;
 import java.util.List;
 
 public record SubscriptionPageAdminResponseDto(
-        List<SubscriptionResponseDto> items,
+        List<SubscriptionAdminResponseDto> items,
         int page,
         int pageSize,
         long total,

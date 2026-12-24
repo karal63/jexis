@@ -23,7 +23,7 @@ public class InvoiceController {
     private final PayInvoiceUseCase payInvoiceUseCase;
 
     @GetMapping("/admin/invoices")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('INVOICES_READ')")
     public InvoicePageAdminResponseDto list(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {

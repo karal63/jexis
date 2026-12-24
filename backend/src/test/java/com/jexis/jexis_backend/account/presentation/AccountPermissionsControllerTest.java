@@ -132,7 +132,7 @@ class AccountPermissionsControllerTest {
         @Bean GetExternalAccountUseCase getExternalAccount() { return mock(GetExternalAccountUseCase.class); }
         @Bean ExternalAccountAuthorization externalAccountAuthorization(AccountAuthorization authorization,
                 GetExternalAccountUseCase getExternalAccount) {
-            return new ExternalAccountAuthorization(authorization, getExternalAccount, null, null);
+            return new ExternalAccountAuthorization(authorization, getExternalAccount);
         }
         @Bean ExternalAccountController externalAccounts(GetAccountExternalAccountsUseCase storedBanks,
                 GetCurrentExternalBanksUseCase currentBanks, GetExternalAccountUseCase getExternalAccount) {

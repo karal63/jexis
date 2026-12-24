@@ -10,11 +10,9 @@ import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.transaction.application.useCases.GetTransactionUseCase;
 import com.jexis.jexis_backend.transaction.domain.entities.Transaction;
 import com.jexis.jexis_backend.transaction.domain.exceptions.TransactionNotFoundException;
-import com.jexis.jexis_backend.user.application.security.UserAuthorization;
-import com.jexis.jexis_backend.user.application.useCases.GetUserUseCase;
 import com.jexis.jexis_backend.user.domain.entities.User;
-import com.jexis.jexis_backend.user.domain.enums.UserRole;
-import java.util.List;
+import com.jexis.jexis_backend.admin.AdminAuthorization;
+import com.jexis.jexis_backend.admin.AdminPermission;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,28 +26,17 @@ class DisputeAuthorizationTest {
     private final UUID cardholder = UUID.randomUUID();
     private final UUID manager = UUID.randomUUID();
     private final UUID staff = UUID.randomUUID();
-    private final GetUserUseCase users = mock(GetUserUseCase.class);
+    private final AdminAuthorization admin = mock(AdminAuthorization.class);
     private final HasRoleUseCase roles = mock(HasRoleUseCase.class);
     private final CanAccessUseCase access = mock(CanAccessUseCase.class);
     private final GetTransactionUseCase transactions = mock(GetTransactionUseCase.class);
     private final DisputeAuthorization authorization = new DisputeAuthorization(roles, mock(GetDisputeUseCase.class),
-            mock(GetCardUseCase.class), users, new UserAuthorization(users), transactions, access);
+            mock(GetCardUseCase.class), admin, transactions, access);
 
     @BeforeEach
     void configure() {
         var holder = mock(User.class);
         when(holder.getId()).thenReturn(cardholder);
-        when(holder.getRoles()).thenReturn(List.of(UserRole.USER));
-        when(users.execute(cardholder)).thenReturn(holder);
-
-        var managerUser = mock(User.class);
-        when(managerUser.getRoles()).thenReturn(List.of(UserRole.USER));
-        when(users.execute(manager)).thenReturn(managerUser);
-
-        var staffUser = mock(User.class);
-        when(staffUser.getRoles()).thenReturn(List.of(UserRole.ADMIN));
-        when(users.execute(staff)).thenReturn(staffUser);
-
         var card = new Card();
         card.setUser(holder);
         var transaction = new Transaction();
@@ -66,6 +53,7 @@ class DisputeAuthorizationTest {
         assertThat(authorization.canSubmit(manager, account, transactionId, DisputeReason.fraudulent)).isTrue();
         assertThat(authorization.canSubmit(cardholder, account, transactionId, DisputeReason.duplicate)).isFalse();
         assertThat(authorization.canSubmit(manager, account, transactionId, DisputeReason.not_received)).isFalse();
+        when(admin.has(AdminPermission.DISPUTES_SUBMIT)).thenReturn(true);
         assertThat(authorization.canSubmit(staff, account, transactionId, DisputeReason.not_received)).isTrue();
         assertThat(authorization.canCreateDispute(cardholder, account, transactionId)).isTrue();
     }

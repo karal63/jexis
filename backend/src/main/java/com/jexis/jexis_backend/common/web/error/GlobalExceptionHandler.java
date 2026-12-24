@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.common.web.error;
 
+import com.jexis.jexis_backend.admin.AdminAuthorization.Decision;
+import jakarta.servlet.http.HttpServletRequest;
 import com.jexis.jexis_backend.auth.infrastructure.security.StepUpAspect;
 import com.jexis.jexis_backend.common.ratelimit.RateLimitException;
 
@@ -150,7 +152,10 @@ public class GlobalExceptionHandler {
 
 
     @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {
+    public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        if (request.getAttribute(Decision.class.getName()) instanceof Decision decision && decision.denial() != null) {
+            return ResponseEntity.status(403).body(new ErrorResponse(403, decision.denial(), "Access denied"));
+        }
         return ResponseEntity.status(HttpStatus.FORBIDDEN.value())
                 .body(new ErrorResponse(HttpStatus.FORBIDDEN.value(), "USER_NOT_AUTHORIZED", "Access denied"));
     }

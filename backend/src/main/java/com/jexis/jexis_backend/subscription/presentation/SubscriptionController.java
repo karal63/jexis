@@ -12,6 +12,7 @@ import com.jexis.jexis_backend.invoice.application.useCases.GetSubscriptionInvoi
 import com.jexis.jexis_backend.plan.application.useCases.GetPublicPlansUseCase;
 import com.jexis.jexis_backend.subscription.application.dto.AccountSubscriptionPlanResponseDto;
 import com.jexis.jexis_backend.subscription.application.dto.SetSubscriptionPaymentMethodDto;
+import com.jexis.jexis_backend.subscription.application.dto.SubscriptionAdminResponseDto;
 import com.jexis.jexis_backend.subscription.application.dto.SubscriptionPageAdminResponseDto;
 import com.jexis.jexis_backend.subscription.application.dto.SubscriptionPageResponseDto;
 import com.jexis.jexis_backend.subscription.application.dto.SubscriptionResponseDto;
@@ -58,7 +59,7 @@ public class SubscriptionController {
     private final GetSubscriptionPaymentMethodUseCase getSubscriptionPaymentMethodUseCase;
 
     @GetMapping("/admin/subscriptions")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('SUBSCRIPTIONS_READ')")
     public SubscriptionPageAdminResponseDto list(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
@@ -66,13 +67,13 @@ public class SubscriptionController {
     }
 
     @GetMapping("/admin/subscriptions/{id}/entitlements")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('ENTITLEMENTS_READ')")
     public List<SubscriptionEntitlement> listEntitlements(@PathVariable UUID id) {
         return getSubscriptionEntitlementsUseCase.execute(id);
     }
 
     @PostMapping("/admin/subscriptions/{id}/entitlements")
-    @PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
+    @PreAuthorize("@adminAuthorization.has('ENTITLEMENTS_WRITE')")
     public List<SubscriptionEntitlement> saveEntitlements(@PathVariable UUID id, @Valid @RequestBody List<SaveSubscriptionEntitlementDto> dtos) {
         return saveSubscriptionEntitlementsUseCase.execute(id, dtos);
     }
@@ -237,8 +238,8 @@ public class SubscriptionController {
     }
 
     private SubscriptionPageAdminResponseDto mapToPageAdminResponse(Page<Subscription> subscriptionsPage) {
-        List<SubscriptionResponseDto> items = subscriptionsPage.getContent().stream()
-                .map(dtoHelper::toSubscriptionDtoWithOptionalPaymentMethod)
+        List<SubscriptionAdminResponseDto> items = subscriptionsPage.getContent().stream()
+                .map(dtoHelper::toSubscriptionAdminDto)
                 .toList();
         return new SubscriptionPageAdminResponseDto(
                 items,

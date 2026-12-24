@@ -21,7 +21,6 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/admin/entitlements")
 @RequiredArgsConstructor
-@PreAuthorize("@userAuthorization.isAdmin(authentication.principal.roles())")
 public class EntitlementController {
     private final CreateEntitlementUseCase createEntitlementUseCase;
     private final GetEntitlementsUseCase getEntitlementsUseCase;
@@ -29,21 +28,25 @@ public class EntitlementController {
     private final DeleteEntitlementUseCase deleteEntitlementUseCase;
 
     @PostMapping
+    @PreAuthorize("@adminAuthorization.has('ENTITLEMENTS_WRITE')")
     public Entitlement create(@Valid @RequestBody CreateEntitlementDto dto) {
         return createEntitlementUseCase.execute(dto);
     }
 
     @GetMapping
+    @PreAuthorize("@adminAuthorization.has('ENTITLEMENTS_READ')")
     public List<Entitlement> list() {
         return getEntitlementsUseCase.execute();
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("@adminAuthorization.has('ENTITLEMENTS_WRITE')")
     public Entitlement update(@PathVariable UUID id, @Valid @RequestBody UpdateEntitlementDto dto) {
         return updateEntitlementUseCase.execute(id, dto);
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@adminAuthorization.has('ENTITLEMENTS_WRITE')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID id) {
         deleteEntitlementUseCase.execute(id);

@@ -67,14 +67,14 @@ public class DisputeController {
     }
 
     @GetMapping("/accounts/{accountId}/transactions/{transactionId}/dispute")
-    @PreAuthorize("@disputeAuthorization.canCreateDispute(authentication.principal.id(), #accountId, #transactionId)")
+    @PreAuthorize("@disputeAuthorization.canViewTransactionDispute(authentication.principal.id(), #accountId, #transactionId)")
     public ResponseEntity<DisputeSummary> status(@PathVariable UUID accountId, @PathVariable UUID transactionId) {
         return ResponseEntity.of(java.util.Optional.ofNullable(
                 createDisputeUseCase.summary(transactions.execute(accountId, transactionId))));
     }
 
     @GetMapping("/accounts/{accountId}/transactions/{transactionId}/dispute/quote")
-    @PreAuthorize("@disputeAuthorization.canCreateDispute(authentication.principal.id(), #accountId, #transactionId)")
+    @PreAuthorize("@disputeAuthorization.canViewTransactionDispute(authentication.principal.id(), #accountId, #transactionId)")
     public CreateDisputeUseCase.Quote quote(@PathVariable UUID accountId, @PathVariable UUID transactionId) {
         return createDisputeUseCase.quote(accountId, transactionId);
     }
@@ -90,7 +90,7 @@ public class DisputeController {
     }
 
     @GetMapping("/admin/disputes")
-    @PreAuthorize("@disputeAuthorization.canViewAll(authentication.principal.id())")
+    @PreAuthorize("@adminAuthorization.has('DISPUTES_READ')")
     public DisputePageAdminResponseDto getAllDisputes(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,

@@ -8,6 +8,7 @@ import com.jexis.jexis_backend.user.domain.enums.UserRole;
 
 public record UserAdminResponseDto(
         UUID id,
+        String publicId,
         String firstName,
         String lastName,
         String email,
