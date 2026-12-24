@@ -1,6 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
-import { useAdminRead } from "@/features/admin/access";
+import { Memberships } from "@/features/admin/Memberships";
+import { useAdminAccess, useAdminRead } from "@/features/admin/access";
 import type { AdminUser } from "@/features/admin/user.types";
 import { UserRoles, UserStatus } from "@/features/admin/user";
 import { getApiError } from "@/shared/api/apiError";
@@ -9,6 +10,7 @@ import { Button } from "@/shared/ui/button";
 
 export default function UserDetails() {
     const { t, locale } = useI18n();
+    const { can } = useAdminAccess();
     const { userId } = useParams();
     const {
         currentData: user,
@@ -83,6 +85,12 @@ export default function UserDetails() {
                             ))}
                         </dl>
                     </div>
+                    {can("admin.members.read") && can("admin.companies.read") && (
+                        <section className="space-y-4">
+                            <h2 className="font-semibold">{t("admin.memberships")}</h2>
+                            <Memberships key={user.id} userId={user.id} />
+                        </section>
+                    )}
                 </>
             )}
         </section>

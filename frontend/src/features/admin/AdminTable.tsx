@@ -23,20 +23,30 @@ export function AdminTable<Row extends { id: string }>(
         endpoint: string;
         label: string;
         empty: string;
-        searchPlaceholder: string;
+        searchPlaceholder?: string;
+        scope?: Record<string, string>;
+        local?: boolean;
         stackedOrder: string[];
     },
 ) {
-    const { endpoint, ...options } = props;
+    const { endpoint, local, scope, ...options } = props;
+    const tableState = useState(() => new URLSearchParams());
     const privateState = useOutletContext<[URLSearchParams, (params: URLSearchParams) => void]>();
-    const state = useServerList({ ...options, privateState });
+    const state = useServerList({ ...options, privateState: local ? tableState : privateState });
     const { search, ...query } = state.query;
-    const params = new URLSearchParams();
+    const params = new URLSearchParams(scope);
     for (const [key, value] of Object.entries(query)) {
         if (value !== undefined) params.set(key, String(value));
     }
     const result = useAdminRead<AdminPage<Row>>(endpoint + "?" + params, search);
     const page = result.currentData;
     const currentData = page && { ...page, totalItems: page.total, totalPages: page.pages };
-    return <ServerList {...options} state={state} result={{ ...result, currentData }} />;
+    return (
+        <ServerList
+            {...options}
+            toolbar={options.searchPlaceholder ? undefined : false}
+            state={state}
+            result={{ ...result, currentData }}
+        />
+    );
 }

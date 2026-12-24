@@ -186,3 +186,188 @@ describe("admin workspace", () => {
         await screen.findByText("No results match these filters.");
     });
 });
+
+const company = {
+    id: "8d5157fe-c7f3-4f20-aab7-dd12ac501042",
+    firstName: "North",
+    lastName: "Wind",
+    owner: person,
+    connectAccountId: "acct_example",
+    country: "PL",
+    createdAt: person.createdAt,
+    isDeleted: false,
+};
+const companyDetail = "/admin/companies/" + company.id;
+const companyGrants = [
+    ...grants,
+    "admin.companies.read",
+    "admin.members.read",
+    "admin.subscriptions.read",
+    "admin.invoices.read",
+    "admin.companies.history.read",
+];
+const pageOf = (items: unknown[]) =>
+    json({ items, page: 1, pages: 1, total: items.length, pageSize: 20 });
+function companyResponse(request: Request) {
+    const url = new URL(request.url);
+    const section = url.pathname.split("/").at(-1);
+    switch (section) {
+        case company.id:
+            return json(company);
+        case person.id:
+            return json(person);
+        case "accounts":
+            return pageOf([company]);
+        case "onboarding":
+            return json({ status: "ACTION_REQUIRED", externalAccountRequired: true });
+        case "limits":
+            return json([
+                {
+                    resource: "CARDS",
+                    source: "PLAN",
+                    decision: { used: 1, limit: 4, remaining: 3, allowed: true },
+                },
+                {
+                    resource: "MEMBERS",
+                    source: "SUBSCRIPTION",
+                    decision: {
+                        used: 2,
+                        limit: 2,
+                        remaining: 0,
+                        allowed: false,
+                        reason: "LIMIT_EXCEEDED",
+                    },
+                },
+            ]);
+        case "members":
+            return pageOf([
+                {
+                    id: "membership-123",
+                    user: person,
+                    account: company,
+                    role: "OWNER",
+                    effectiveDisplayName: "Sam Lee",
+                },
+            ]);
+        case "invitations":
+            return pageOf([
+                {
+                    id: "invite-123",
+                    invitedBy: person.id,
+                    email: "i***@example.org",
+                    role: "MEMBER",
+                    status: "PENDING",
+                    capacityNotifiedAt: person.createdAt,
+                    createdAt: person.createdAt,
+                    expiresAt: person.createdAt,
+                },
+            ]);
+        case "activity":
+            return pageOf([
+                {
+                    id: "event-1",
+                    actorType: "USER",
+                    actorId: person.id,
+                    action: "ACCOUNT_CREATED",
+                    resourceType: "ACCOUNT",
+                    resourceId: company.id,
+                    createdAt: person.createdAt,
+                },
+            ]);
+        case "subscriptions":
+            return pageOf([
+                {
+                    id: "sub-1",
+                    billingUserId: person.id,
+                    plan: "Basic",
+                    status: "ACTIVE",
+                    periodStart: person.createdAt,
+                    scheduledPlan: "Pro",
+                    amount: 1100,
+                    currency: "usd",
+                    interval: "month",
+                    intervalCount: 1,
+                },
+            ]);
+        case "invoices":
+            return pageOf([
+                {
+                    id: "invoice-1",
+                    number: "2026-123",
+                    status: "PAID",
+                    createdAt: person.createdAt,
+                    currency: "usd",
+                    paid: 1100,
+                    subscriptionId: "sub-1",
+                },
+            ]);
+        default:
+            return json({}, 404);
+    }
+}
+
+describe("admin company investigations", () => {
+    it("scopes member reads by separate company and user IDs and links both ways", async () => {
+        const { requests } = mount(detail, () => json(companyGrants), companyResponse);
+        await userEvent.click(await screen.findByRole("link", { name: "North Wind" }));
+        expect(
+            new URL(requests.find((r) => r.url.includes("/members?"))!.url).searchParams.get(
+                "userId",
+            ),
+        ).toBe(person.id);
+        expect(await screen.findByText("Action required")).toBeVisible();
+        expect(await screen.findByText("Subscription override")).toBeVisible();
+        expect(screen.getByText("Limit reached. Additions are blocked.")).toBeVisible();
+        await userEvent.click(screen.getByRole("link", { name: "Members" }));
+        expect(await screen.findByText("membership-123")).toBeVisible();
+        expect(new URL(requests.at(-1)!.url).searchParams.get("accountId")).toBe(company.id);
+        expect(screen.getByRole("link", { name: "Sam Lee" })).toHaveAttribute("href", detail);
+        await userEvent.click(screen.getByRole("link", { name: "Invitations" }));
+        expect(await screen.findByText(/Join attempt blocked/)).toBeVisible();
+        expect(screen.getByText("Limit reached. Additions are blocked.")).toBeVisible();
+    });
+    it("preserves private company filters and loads only the selected company's tabs", async () => {
+        const { requests, store } = mount(
+            "/admin/companies",
+            () => json(companyGrants),
+            companyResponse,
+        );
+        await userEvent.type(await screen.findByRole("searchbox"), "private@example.org");
+        await waitFor(() =>
+            expect(requests.at(-1)?.headers.get("X-Jexis-Search")).toBe("private%40example.org"),
+        );
+        await userEvent.click(await screen.findByRole("link", { name: "North Wind" }));
+        expect(await screen.findByText("External bank account required")).toBeVisible();
+        expect(requests.some((r) => r.url.includes("/activity"))).toBe(false);
+        for (const [tab, value] of [
+            ["Subscriptions", "Next plan · Pro"],
+            ["Invoices", "2026-123"],
+            ["Activity", "Created company"],
+        ]) {
+            await userEvent.click(screen.getByRole("link", { name: tab }));
+            expect(await screen.findByText(value)).toBeVisible();
+            expect(new URL(requests.at(-1)!.url).pathname).toBe(
+                "/api/admin/accounts/" + company.id + "/" + tab.toLowerCase(),
+            );
+        }
+        await userEvent.click(screen.getByRole("link", { name: "Back to companies" }));
+        expect(await screen.findByRole("searchbox")).toHaveValue("private@example.org");
+        expect(JSON.stringify(store.getState())).not.toContain("private@example.org");
+        expect(requests.every((r) => !r.url.includes("private"))).toBe(true);
+    });
+    it("does not fetch company history without the dedicated permission", async () => {
+        const { requests } = mount(
+            companyDetail + "/activity",
+            () => json([...grants, "admin.companies.read"]),
+            companyResponse,
+        );
+        expect(await screen.findByRole("alert")).toHaveTextContent("access");
+        expect(screen.queryByRole("link", { name: "Activity" })).toBeNull();
+        expect(requests).toHaveLength(1);
+    });
+    it("rejects direct company links without company access", async () => {
+        const { requests } = mount(companyDetail, () => json(grants), companyResponse);
+        expect(await screen.findByRole("alert")).toHaveTextContent("access");
+        expect(requests).toHaveLength(0);
+    });
+});
