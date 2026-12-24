@@ -30,6 +30,8 @@ public enum AdminPermission {
     ACTION_REQUIRED_READ("admin.action-required.read"),
     DISPUTES_READ("admin.disputes.read"),
     DISPUTES_SUBMIT("admin.disputes.submit"),
+    INVOICES_RETRY("admin.invoices.retry"),
+    SUBSCRIPTIONS_WRITE("admin.subscriptions.write"),
     INVOICES_READ("admin.invoices.read"),
     SUBSCRIPTIONS_READ("admin.subscriptions.read"),
     PLANS_READ("admin.plans.read"),

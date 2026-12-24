@@ -23,7 +23,7 @@ public class AdminAuthorization {
                     WALLETS_READ, EXTERNAL_ACCOUNTS_READ, TRANSACTIONS_READ, AUTHORIZATIONS_READ,
                     TRANSFERS_READ, FINANCIAL_ACTIVITY_READ, RECONCILIATION_READ, ACTION_REQUIRED_READ,
                     DISPUTES_READ, DISPUTES_SUBMIT, INVOICES_READ, SUBSCRIPTIONS_READ, PLANS_READ,
-                    PLANS_WRITE, ENTITLEMENTS_READ, ENTITLEMENTS_WRITE));
+                    INVOICES_RETRY, SUBSCRIPTIONS_WRITE, PLANS_WRITE, ENTITLEMENTS_READ, ENTITLEMENTS_WRITE));
 
     public record Decision(UUID actor, AdminPermission permission, String denial) {}
     private final HttpServletRequest request;

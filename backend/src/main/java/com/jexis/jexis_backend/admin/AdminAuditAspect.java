@@ -100,6 +100,10 @@ public class AdminAuditAspect {
             // A timeout or local commit error can follow a successful provider update.
             boolean uncertain = decision.permission() == AdminPermission.CARDS_FREEZE
                     && ("CARD_FREEZE_UNCERTAIN".equals(reason) || "REQUEST_FAILED".equals(reason));
+            if ("REQUEST_FAILED".equals(reason) && switch (decision.permission()) {
+                case INVOICES_RETRY, SUBSCRIPTIONS_WRITE, PLANS_WRITE -> true;
+                default -> false;
+            }) uncertain = true;
             outcome = uncertain ? "UNCERTAIN" : "FAILED";
         } else if (result instanceof ResponseEntity<?> entity) {
             int status = entity.getStatusCode().value();
