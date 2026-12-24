@@ -1,6 +1,17 @@
 package com.jexis.jexis_backend.auth;
 
 import com.jexis.jexis_backend.account.domain.entities.Account;
+import com.jexis.jexis_backend.authorization.domain.entities.Authorization;
+import com.jexis.jexis_backend.authorization.domain.enums.AuthorizationStatus;
+import com.jexis.jexis_backend.authorization.infrastructure.AuthorizationRepository;
+import com.jexis.jexis_backend.card.domain.entities.Card;
+import com.jexis.jexis_backend.card.domain.enums.CardStatus;
+import com.jexis.jexis_backend.card.infrastructure.CardRepository;
+import com.jexis.jexis_backend.cardholder.domain.entities.CardHolder;
+import com.jexis.jexis_backend.cardholder.domain.enums.CardHolderStatus;
+import com.jexis.jexis_backend.cardholder.infrastructure.CardHolderRepository;
+import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
+import com.jexis.jexis_backend.wallet.infrastructure.WalletRepository;
 import com.jexis.jexis_backend.audit.domain.AuditAction;
 import com.jexis.jexis_backend.audit.domain.AuditLog;
 import com.jexis.jexis_backend.audit.infrastructure.AuditLogRepository;
@@ -568,6 +579,38 @@ class AuthSessionIntegrationTest {
         users.saveAndFlush(actor);
         return accessCookie(mfa(beginLogin(actor), "/auth/2fa/verify",
                 Map.of("method", "TOTP", "code", otp(e.secret(), 1))));
+    }
+
+    @Test void adminFinancialReadsScopeDeclinesMaskDetailsAndAuditTargets(
+            @Autowired WalletRepository wallets, @Autowired CardHolderRepository holders,
+            @Autowired CardRepository cards, @Autowired AuthorizationRepository authorizations) throws Exception {
+        var verified = verifiedAdmin();
+        var owner = user();
+        var company = accounts.save(new Account(owner.getEmail(), "acct_" + UUID.randomUUID(), owner));
+        var wallet = wallets.save(new Wallet("Travel", "fa_test", company));
+        var holder = holders.save(new CardHolder("ich_test", company, owner, "Test", "Private street",
+                "City", "State", "US", "12345", CardHolderStatus.active));
+        var card = cards.save(new Card("ic_test", holder, wallet, owner, "4242", CardStatus.active,
+                "visa", "virtual", "usd", 2030L));
+        var declined = new Authorization("ia_test", wallet, card, false, 250L, "usd", AuthorizationStatus.CLOSED);
+        declined.setDeclineReason("insufficient_funds");
+        var auth = authorizations.save(declined);
+        var path = "/admin/authorizations?recordId=" + auth.getId() + "&accountId=";
+        var response = request("GET", path + company.getId(), verified, null,
+                Map.of("X-Jexis-Search", "IA_TEST"));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(response.body()).contains("\"page\":1", "insufficient_funds", "4242", wallet.getId().toString())
+                .doesNotContain("Private street", owner.getEmail(), owner.getPhoneNumber());
+        var event = jdbc.queryForMap("SELECT * FROM admin_audit_events WHERE request_id = ?",
+                UUID.fromString(response.headers().firstValue("X-Request-Id").orElseThrow()));
+        assertThat(event.get("target_id")).isEqualTo(auth.getId());
+        assertThat(event.get("account_id")).isEqualTo(company.getId());
+        assertThat(request("GET", path + UUID.randomUUID(), verified, null).body()).contains("\"total\":0");
+        for (String directory : List.of("authorizations","transactions","wallets","cards","card-holders",
+                "external-accounts","disputes","subscriptions","transfers","reconciliation","action-required","financial-activity")) {
+            var invalid = request("GET", "/admin/" + directory + "?page=0", verified, null);
+            assertThat(invalid.statusCode()).as(directory + " " + invalid.body()).isEqualTo(400);
+        }
     }
 
     @Test void adminCompanyAndMemberReadsAreScopedAndMasked() throws Exception {

@@ -1,7 +1,8 @@
 package com.jexis.jexis_backend.subscription.application.useCases;
 
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
+import com.jexis.jexis_backend.admin.AdminQuery;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +18,7 @@ public class GetAllSubscriptionsUseCase {
 
     @Transactional(readOnly = true)
     public Page<Subscription> execute(int page, int pageSize) {
-        return subscriptionRepository.findAll(PageRequest.of(Math.max(0, page - 1), pageSize));
+        return subscriptionRepository.findAll(AdminQuery.page(page, pageSize,
+                Sort.by(Sort.Direction.DESC, "createdAt", "id")));
     }
 }

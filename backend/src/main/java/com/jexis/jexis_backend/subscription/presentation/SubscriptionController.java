@@ -61,7 +61,7 @@ public class SubscriptionController {
     @GetMapping("/admin/subscriptions")
     @PreAuthorize("@adminAuthorization.has('SUBSCRIPTIONS_READ')")
     public SubscriptionPageAdminResponseDto list(
-            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
         return mapToPageAdminResponse(getAllSubscriptionsUseCase.execute(page, pageSize));
     }
@@ -243,7 +243,7 @@ public class SubscriptionController {
                 .toList();
         return new SubscriptionPageAdminResponseDto(
                 items,
-                subscriptionsPage.getNumber(),
+                subscriptionsPage.getNumber() + 1,
                 subscriptionsPage.getSize(),
                 subscriptionsPage.getTotalElements(),
                 subscriptionsPage.getTotalPages()
