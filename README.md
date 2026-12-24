@@ -17,7 +17,7 @@ API keeps its `/api` prefix. Select the environment using the launch scripts.
   rotating refresh tokens, password recovery, logout, and revocable sessions.
   Business accounts contain members with role-based access; global administrators
   use a separate [admin workspace](docs/admin-workspace.md) with mandatory
-  authenticator sign-in and an audited users directory.
+  authenticator sign-in, audited user and company directories, and global search.
 - **Business accounts and teams:** create and manage company accounts, invite or
   remove members, and apply plan entitlements and configurable resource limits.
   Account admins and owners can see whether each member has enabled two-factor
