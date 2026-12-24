@@ -4,6 +4,11 @@ import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.authorization.application.useCases.GetAuthorizationByStripeIdUseCase;
 import com.jexis.jexis_backend.card.application.useCases.GetCardByStripeIdUseCase;
 import com.jexis.jexis_backend.card.presentation.CardWebhookController;
+import com.jexis.jexis_backend.card.domain.entities.Card;
+import com.jexis.jexis_backend.card.domain.enums.CardStatus;
+import com.jexis.jexis_backend.cardholder.domain.entities.CardHolder;
+import com.jexis.jexis_backend.cardholder.domain.enums.CardHolderStatus;
+import com.jexis.jexis_backend.authorization.domain.entities.Authorization;
 import com.jexis.jexis_backend.card.application.useCases.SynchronizeCardUseCase;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
 import com.jexis.jexis_backend.common.logging.AsyncLogger;
@@ -65,8 +70,14 @@ class MerchantTransactionTest {
         treasuryTransaction.setFinancialAccount("fa_test");
         when(treasuryLookup.execute("acct_test", "tr_test")).thenReturn(treasuryTransaction);
         when(walletLookup.execute("fa_test")).thenReturn(wallet);
+        var cardLookup = mock(GetCardByStripeIdUseCase.class);
+        var holder = new CardHolder("ich_test", account, account.getOwner(), "Test", "Street", "City",
+                "State", "US", "12345", CardHolderStatus.active);
+        var card = new Card("ic_test", holder, wallet, account.getOwner(), "4242", CardStatus.active,
+                "visa", "virtual", "usd", 2030L);
+        when(cardLookup.executeForActivity("ic_test")).thenReturn(card);
         var create = new CreateCardTransactionUseCase(treasuryLookup, debitLookup, walletLookup, repository,
-                mock(GetCardByStripeIdUseCase.class), mock(GetAuthorizationByStripeIdUseCase.class), sync);
+                cardLookup, mock(GetAuthorizationByStripeIdUseCase.class), sync);
         var controller = controller(create);
         String payload = event("created", "\"merchant_amount\":" + merchantAmount + ",\"merchant_currency\":\"" + merchantCurrency + "\",");
         assertThat(controller.handleWebhook(payload, signature(payload)).getStatusCode().value()).isEqualTo(200);
@@ -76,7 +87,46 @@ class MerchantTransactionTest {
         assertThat(stored.getAmount()).isEqualTo(-1000L);
         assertThat(stored.getCurrency()).isEqualTo("usd");
         assertThat(stored.getStripeCreatedAt()).isEqualTo(LocalDateTime.parse("2026-01-01T00:00:00"));
+        assertThat(stored.getCard()).isSameAs(card);
         assertMerchantValues(stored, merchantAmount, merchantCurrency);
+    }
+
+    @Test void partialRefundUsesReceivedCreditAndLinksToTheOriginalAuthorizationOnce() throws Exception {
+        var card = new Card();
+        card.setStripeCardId("ic_test");
+        card.setTreasuryAccount(wallet);
+        var auth = new Authorization();
+        auth.setCard(card);
+        auth.setWallet(wallet);
+        var cardLookup = mock(GetCardByStripeIdUseCase.class);
+        var authLookup = mock(GetAuthorizationByStripeIdUseCase.class);
+        var walletLookup = mock(GetWalletByFAIdUseCase.class);
+        var treasuryLookup = mock(GetStripeTransactionUseCase.class);
+        var debitLookup = mock(GetStripeDebitTransactionUseCase.class);
+        var treasury = new com.stripe.model.treasury.Transaction();
+        treasury.setId("tr_refund");
+        treasury.setFinancialAccount("fa_test");
+        when(treasuryLookup.forReceivedCredit("acct_test","rc_test")).thenReturn(treasury);
+        when(cardLookup.executeForActivity("ic_test")).thenReturn(card);
+        when(walletLookup.execute("fa_test")).thenReturn(wallet);
+        when(authLookup.execute("ia_test")).thenReturn(auth);
+        var controller = controller(new CreateCardTransactionUseCase(treasuryLookup, debitLookup, walletLookup,
+                repository, cardLookup, authLookup, sync));
+        String payload = event("created", "\"type\":\"refund\",\"authorization\":\"ia_test\",")
+                .replace("-1000", "250").replace("received_debit","received_credit").replace("rd_test","rc_test");
+        controller.handleWebhook(payload, signature(payload));
+        var captor = ArgumentCaptor.forClass(Transaction.class);
+        verify(repository).save(captor.capture());
+        var refund = captor.getValue();
+        assertThat(refund.getAmount()).isEqualTo(250L);
+        assertThat(refund.getType()).isEqualTo(TransactionType.CARD_REFUND);
+        assertThat(refund.getDirection()).isEqualTo(TransactionDirection.CREDIT);
+        assertThat(refund.getAuthorization()).isSameAs(auth);
+        when(repository.findByStripeObjectId("ipi_test")).thenReturn(Optional.of(refund));
+        controller.handleWebhook(payload, signature(payload));
+        verify(repository, times(1)).save(any());
+        verifyNoInteractions(debitLookup);
+        verify(sync).execute("acct_test","fa_test");
     }
 
     @Test void updatedWebhookRefreshesBothAmountsAndCurrencies() throws Exception {

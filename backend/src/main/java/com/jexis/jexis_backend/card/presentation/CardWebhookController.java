@@ -9,8 +9,6 @@ import com.jexis.jexis_backend.transaction.domain.enums.TransactionDirection;
 import com.jexis.jexis_backend.transaction.domain.enums.TransactionStatus;
 import com.jexis.jexis_backend.transaction.domain.enums.TransactionType;
 import com.stripe.model.Event;
-import com.stripe.model.StripeObject;
-import com.stripe.model.issuing.Dispute;
 import com.stripe.model.issuing.Transaction;
 import com.stripe.net.Webhook;
 import java.time.LocalDateTime;
@@ -53,18 +51,21 @@ public class CardWebhookController {
                 Transaction transaction = (Transaction) event.getDataObjectDeserializer()
                         .getObject().orElseThrow(() -> new IllegalStateException("Unable to deserialize object"));
                 Long created = transaction.getCreated();
+                boolean refund = "refund".equals(transaction.getType());
+                var treasury = transaction.getTreasury();
+                String flowId = refund ? treasury.getReceivedCredit() : treasury.getReceivedDebit();
 
                 CreateCardTransactionDto dto = new CreateCardTransactionDto(
                         event.getAccount(),
-                        transaction.getTreasury().getReceivedDebit(),
+                        flowId,
                         transaction.getId(),
-                        TransactionType.CARD_TRANSACTION,
+                        refund ? TransactionType.CARD_REFUND : TransactionType.CARD_TRANSACTION,
                         transaction.getAmount(),
                         transaction.getCurrency(),
                         transaction.getMerchantAmount(),
                         transaction.getMerchantCurrency(),
                         TransactionStatus.COMPLETED,
-                        TransactionDirection.DEBIT,
+                        refund ? TransactionDirection.CREDIT : TransactionDirection.DEBIT,
                         created == null ? null : LocalDateTime.ofEpochSecond(created, 0, ZoneOffset.UTC),
                         transaction.getCard(),
                         transaction.getAuthorization(),
