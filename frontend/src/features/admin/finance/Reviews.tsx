@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { en, type TranslationKey } from "@/shared/i18n/en";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { useRecordFormat } from "@/features/records/recordFormat";
 import { listFieldClass } from "@/shared/ui/server-list";
@@ -40,6 +41,12 @@ export function Reviews({
     const [issue, setIssue] = useState("");
     const [now] = useState(Date.now);
     const relative = new Intl.RelativeTimeFormat(locale);
+    function reviewStatus(row: Review) {
+        if (!row.status) return null;
+        const key =
+            (row.source === "invoices" ? "subscriptions.status." : "cards.reason.") + row.status;
+        return Object.hasOwn(en, key) ? t(key as TranslationKey) : value(row.status);
+    }
     function age(time: string) {
         if (!time) return "—";
         const minutes = Math.max(0, Math.floor((now - Date.parse(time)) / 60000));
@@ -51,7 +58,7 @@ export function Reviews({
     }
     return (
         <>
-            <label className="grid w-fit gap-1 text-xs font-medium">
+            <label className="grid w-fit max-w-full gap-1 text-xs font-medium">
                 {t("finance.issue")}
                 <select
                     className={listFieldClass}
@@ -86,7 +93,7 @@ export function Reviews({
                                 </SourceLink>
                                 <span className={secondaryStyle}>{r.id}</span>
                                 {r.status && (
-                                    <span className={secondaryStyle}>{value(r.status)}</span>
+                                    <span className={secondaryStyle}>{reviewStatus(r)}</span>
                                 )}
                             </>
                         ),

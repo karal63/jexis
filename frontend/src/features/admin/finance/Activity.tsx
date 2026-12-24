@@ -92,6 +92,9 @@ export function FinancialActivity({
                         render: (e) => (
                             <>
                                 {e.approved != null ? value(String(e.approved)) : value(e.status)}
+                                {e.approved != null && e.status && (
+                                    <span className={secondaryStyle}>{value(e.status)}</span>
+                                )}
                                 {e.declineReason && (
                                     <span className={secondaryStyle}>{value(e.declineReason)}</span>
                                 )}

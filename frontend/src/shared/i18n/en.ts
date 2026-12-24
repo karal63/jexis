@@ -1,4 +1,5 @@
 export const en = {
+    "finance.authSearch": "Merchant, last four digits or authorization ID",
     "finance.title": "Finance",
     "finance.activity": "Financial activity",
     "finance.transfers": "Transfers",

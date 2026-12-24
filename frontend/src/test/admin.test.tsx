@@ -618,6 +618,27 @@ describe("financial investigation", () => {
         expect(requests.every((req) => req.method === "GET")).toBe(true);
     });
 
+    it("filters reconciliation in Polish and links to the scoped source", async () => {
+        const { requests } = mount("/admin/reconciliation", () => json(financeGrants), respond);
+        const language = await screen.findByRole("combobox", { name: "Language" });
+        await userEvent.selectOptions(language, "pl");
+        try {
+            await userEvent.selectOptions(
+                screen.getByRole("combobox", { name: "Powód weryfikacji" }),
+                "RECONCILE_TRANSFER",
+            );
+            expect(
+                await screen.findByRole("link", { name: "Niewyjaśniona wypłata" }),
+            ).toHaveAttribute("href", "/admin/transfers/command?accountId=" + company.id);
+            expect(screen.getByText(/Minęły 23 godziny/)).toBeVisible();
+            expect(new URL(requests.at(-1)!.url).searchParams.get("issue")).toBe(
+                "RECONCILE_TRANSFER",
+            );
+        } finally {
+            await userEvent.selectOptions(language, "en");
+        }
+    });
+
     it("restores only known financial scope after reauthentication", async () => {
         const path = "/admin/wallets/" + wallet.id + "?accountId=" + company.id;
         const { store } = mount(path + "&search=private", () => json(financeGrants), respond);

@@ -4,6 +4,7 @@ export const pl: Record<
     TranslationKey | "overview.walletCount_few" | "overview.walletCount_many",
     string
 > = {
+    "finance.authSearch": "Sprzedawca, ostatnie cztery cyfry lub ID autoryzacji",
     "finance.title": "Finanse",
     "finance.activity": "Aktywność finansowa",
     "finance.transfers": "Przelewy",

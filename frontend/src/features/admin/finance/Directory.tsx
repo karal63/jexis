@@ -76,7 +76,7 @@ function useDirectory(section: Directory) {
                 status(["PENDING", "CLOSED", "REVERSED"]),
                 filter("approved", t("team.approval"), ["true", "false"]),
             );
-            search = t("transactions.mySearch");
+            search = t("finance.authSearch");
             break;
         case "disputes":
             filters.push(
@@ -155,7 +155,7 @@ export function Status({ row }: { row: FinanceRow }) {
     );
 }
 
-export function Money({ row }: { row: FinanceRow }) {
+function Money({ row }: { row: FinanceRow }) {
     const { amount } = useRecordFormat();
     const units = row.availableBalance ?? row.amount;
     return (
