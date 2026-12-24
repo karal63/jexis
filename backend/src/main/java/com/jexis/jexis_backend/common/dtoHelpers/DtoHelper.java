@@ -223,7 +223,7 @@ public class DtoHelper {
     }
 
     // Mask contact details on the server, including nested administrative responses.
-    private static String maskedEmail(String email) {
+    public static String maskedEmail(String email) {
         if (email == null) return null;
         int at = email.lastIndexOf('@');
         return at < 1 ? "***" : email.substring(0, 1) + "***" + email.substring(at);

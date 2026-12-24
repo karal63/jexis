@@ -37,6 +37,8 @@ class CheckAccountResourceLimitUseCaseTest {
     CardRepository cards;
     @Mock
     MemberRepository members;
+    @Mock com.jexis.jexis_backend.wallet.infrastructure.WalletRepository wallets;
+    @Mock com.jexis.jexis_backend.cardholder.infrastructure.CardHolderRepository holders;
     @InjectMocks
     CheckAccountResourceLimitUseCase checker;
     UUID accountId = UUID.randomUUID();
@@ -53,6 +55,42 @@ class CheckAccountResourceLimitUseCaseTest {
         when(entitlements.execute(subscription.getId())).thenReturn(List.of(
                 new EffectiveSubscriptionEntitlementDto(UUID.randomUUID(), "max_cards", "limit", null,
                         value, EffectiveSubscriptionEntitlementDto.Source.SUBSCRIPTION)));
+    }
+
+    @Test
+    void overviewResolvesLimitsOnceAndDistinguishesSharedKeysFromSharedUsage() {
+        when(subscriptions.findEligibleForResourceLimits(eq(accountId), any(), any())).thenReturn(List.of(subscription));
+        when(entitlements.execute(subscription.getId())).thenReturn(List.of(
+                new EffectiveSubscriptionEntitlementDto(UUID.randomUUID(), "max_members", "limit", null,
+                        "2", EffectiveSubscriptionEntitlementDto.Source.PLAN),
+                new EffectiveSubscriptionEntitlementDto(UUID.randomUUID(), "max_cards", "limit", null,
+                        "0", EffectiveSubscriptionEntitlementDto.Source.SUBSCRIPTION)));
+        when(members.countByAccountId(accountId)).thenReturn(2L);
+        when(holders.countByAccountIdAndIsDeletedFalse(accountId)).thenReturn(1L);
+        var report = checker.overview(accountId);
+        assertThat(report).hasSize(4);
+        var rows = report.stream().collect(java.util.stream.Collectors.toMap(
+                CheckAccountResourceLimitUseCase.ResourceCheck::resource, row -> row));
+        assertThat(rows.get(AccountResource.MEMBERS).decision().reason()).isEqualTo("LIMIT_EXCEEDED");
+        assertThat(rows.get(AccountResource.MEMBERS).source()).isEqualTo(EffectiveSubscriptionEntitlementDto.Source.PLAN);
+        assertThat(rows.get(AccountResource.CARDHOLDERS).decision().remaining()).isOne();
+        assertThat(rows.get(AccountResource.CARDS).source()).isEqualTo(EffectiveSubscriptionEntitlementDto.Source.SUBSCRIPTION);
+        assertThat(rows.get(AccountResource.WALLETS).decision().reason()).isEqualTo("LIMIT_NOT_CONFIGURED");
+        verify(entitlements).execute(subscription.getId());
+    }
+
+    @Test
+    void ambiguousPeriodsDoNotChooseAnArbitraryLimitSource() {
+        var second = new Subscription();
+        second.setId(UUID.randomUUID());
+        when(subscriptions.findEligibleForResourceLimits(eq(accountId), any(), any()))
+                .thenReturn(List.of(subscription, second));
+        assertThat(checker.eligibleSubscriptionIds(accountId)).containsExactly(subscription.getId(), second.getId());
+        assertThat(checker.overview(accountId)).allSatisfy(row -> {
+            assertThat(row.source()).isNull();
+            assertThat(row.decision().reason()).isEqualTo("AMBIGUOUS_SUBSCRIPTION");
+        });
+        verifyNoInteractions(entitlements);
     }
 
     @Test

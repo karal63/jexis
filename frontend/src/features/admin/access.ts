@@ -13,6 +13,7 @@ export type AdminPermission =
     | "admin.users.password"
     | "admin.staff.manage"
     | "admin.companies.read"
+    | "admin.companies.history.read"
     | "admin.members.read"
     | "admin.cards.read"
     | "admin.cardholders.read"

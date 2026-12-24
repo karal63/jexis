@@ -2,6 +2,8 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
 import AdminGuard, { RequireAdminPermission } from "@/features/admin/AdminGuard";
 import AdminLayout from "./AdminLayout";
+import CompaniesDirectory from "./CompaniesDirectory";
+import CompanyDetails from "./CompanyDetails";
 import UsersDirectory from "./UsersDirectory";
 import UserDetails from "./UserDetails";
 import { AdminTableState } from "@/features/admin/AdminTable";
@@ -17,9 +19,21 @@ export default function AdminRoutes() {
                         path="users"
                         element={<RequireAdminPermission permission="admin.users.read" />}
                     >
-                        <Route element={<AdminTableState />}>
+                        <Route element={<AdminTableState key="users" />}>
                             <Route index element={<UsersDirectory />} />
                             <Route path=":userId" element={<UserDetails />} />
+                        </Route>
+                    </Route>
+                    <Route
+                        path="companies"
+                        element={<RequireAdminPermission permission="admin.companies.read" />}
+                    >
+                        <Route element={<AdminTableState key="companies" />}>
+                            <Route index element={<CompaniesDirectory />} />
+                            <Route
+                                path=":companyId/:section?/:recordId?"
+                                element={<CompanyDetails />}
+                            />
                         </Route>
                     </Route>
                     <Route path="*" element={<Navigate to="/admin" replace />} />

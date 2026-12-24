@@ -17,6 +17,9 @@ import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
 
 @Repository
 public interface SubscriptionRepository extends JpaRepository<Subscription, UUID> {
+    @Query("select s from Subscription s where s.account.id = :accountId and (:recordId is null or s.id = :recordId)")
+    Page<Subscription> findForAdmin(UUID accountId, UUID recordId, Pageable pageable);
+
     @Query("""
             select s from Subscription s where s.account.id = :accountId
               and s.currentPeriodStart <= :now and (s.currentPeriodEnd is null or s.currentPeriodEnd > :now)

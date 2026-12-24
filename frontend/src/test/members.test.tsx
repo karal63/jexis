@@ -564,6 +564,8 @@ describe("account Team", () => {
             </Provider>,
         );
         await browser.click(await screen.findByRole("link", { name: "Sign in" }));
+        // Both pages have the same signup link. Wait for the lazy login route to replace the invitation.
+        await screen.findByRole("heading", { name: "Welcome back" });
         await browser.click(await screen.findByRole("link", { name: "Create an account" }));
         await browser.type(await screen.findByLabelText("First name"), "Jane");
         await browser.type(screen.getByLabelText("Last name"), "Doe");

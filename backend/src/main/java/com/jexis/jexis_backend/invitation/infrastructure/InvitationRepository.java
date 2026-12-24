@@ -11,6 +11,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.*;
 
 public interface InvitationRepository extends JpaRepository<MemberInvitation, UUID> {
+    Page<MemberInvitation> findByAccountIdAndId(UUID accountId, UUID id, Pageable page);
+    List<MemberInvitation> findTop5ByEmailOrderByCreatedAtDescIdDesc(String email);
+
     Page<MemberInvitation> findByAccountIdAndEmailContainingOrderByCreatedAtDescIdDesc(UUID accountId, String email, Pageable page);
 
     @Query("""

@@ -19,6 +19,9 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
             from Invoice i
             """;
 
+    @Query(SUMMARY + "where i.subscription.account.id = :accountId and (:recordId is null or i.id = :recordId)")
+    Page<InvoiceResponseDto> findForAdmin(UUID accountId, UUID recordId, Pageable pageable);
+
     @Query(SUMMARY)
     Page<InvoiceResponseDto> listAll(Pageable pageable);
 

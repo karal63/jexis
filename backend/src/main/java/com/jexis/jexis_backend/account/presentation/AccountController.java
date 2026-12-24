@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.account.presentation;
 
+import com.jexis.jexis_backend.admin.AdminQuery;
+import org.springframework.web.bind.annotation.RequestHeader;
 import com.jexis.jexis_backend.auth.infrastructure.security.RequireStepUp;
 import com.jexis.jexis_backend.auth.application.security.StepUpService.Purpose;
 import java.util.List;
@@ -66,8 +68,13 @@ public class AccountController {
     public PaginatedAccountsAdminResponseDto getAll(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,
-            @RequestParam(required = false) String search) {
-        Page<Account> accountsPage = getAccountsUseCase.execute(page, pageSize, search);
+            @RequestParam(required = false) String search,
+            @RequestHeader(value = "X-Jexis-Search", required = false) String encodedSearch,
+            @RequestParam(required = false) Boolean isDeleted,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDirection) {
+        Page<Account> accountsPage = getAccountsUseCase.execute(page, pageSize,
+                AdminQuery.search(encodedSearch, search), isDeleted, sortBy, sortDirection);
 
         List<AccountAdminResponseDto> items = accountsPage
                 .stream()
@@ -80,6 +87,18 @@ public class AccountController {
                 pageSize,
                 accountsPage.getTotalElements(),
                 accountsPage.getTotalPages());
+    }
+
+    @GetMapping("/admin/accounts/{accountId}")
+    @PreAuthorize("@adminAuthorization.has('COMPANIES_READ')")
+    public AccountAdminResponseDto detail(@PathVariable UUID accountId) {
+        return dtoHelper.toAccountAdminDto(getAccountsUseCase.detail(accountId));
+    }
+
+    @GetMapping("/admin/accounts/{accountId}/onboarding")
+    @PreAuthorize("@adminAuthorization.has('COMPANIES_READ')")
+    public AccountOnboardingDto onboardingStatus(@PathVariable UUID accountId) {
+        return accountOnboardingUseCase.getStatus(accountId, false, false);
     }
 
     /**

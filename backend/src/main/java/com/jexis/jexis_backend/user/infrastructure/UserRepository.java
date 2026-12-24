@@ -42,6 +42,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByEmail(String email);
 
+    Optional<User> findByStripeCustomerId(String stripeCustomerId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<User> findByActivationTokenHashAndIsDeletedFalse(String token);
 

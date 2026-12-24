@@ -1,11 +1,21 @@
-import { ArrowLeft, Leaf, LogOut, ShieldCheck, Users } from "lucide-react";
+import { ArrowLeft, Building2, Leaf, LogOut, ShieldCheck, Users } from "lucide-react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
+import GlobalSearch from "@/features/admin/GlobalSearch";
 import { useAdminAccess } from "@/features/admin/access";
 import { useLogoutMutation } from "@/features/auth";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { LanguageSelect } from "@/shared/ui/language-select";
+
+function navigationStyle({ isActive }: { isActive: boolean }) {
+    return (
+        "flex items-center gap-3 rounded-lg px-3 py-2.5 " +
+        (isActive
+            ? "bg-accent text-brand-leaf"
+            : "text-muted-foreground hover:bg-muted hover:text-foreground")
+    );
+}
 
 function AdminSidebar() {
     const { t } = useI18n();
@@ -30,11 +40,13 @@ function AdminSidebar() {
                 className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold lg:flex-col lg:items-stretch"
             >
                 {can("admin.users.read") && (
-                    <NavLink
-                        to="/admin/users"
-                        className="flex items-center gap-3 rounded-lg bg-accent px-3 py-2.5 text-brand-leaf"
-                    >
+                    <NavLink to="/admin/users" className={navigationStyle}>
                         <Users aria-hidden="true" size={17} /> {t("admin.users")}
+                    </NavLink>
+                )}
+                {can("admin.companies.read") && (
+                    <NavLink to="/admin/companies" className={navigationStyle}>
+                        <Building2 aria-hidden="true" size={17} /> {t("admin.companies")}
                     </NavLink>
                 )}
                 <Link
@@ -71,6 +83,7 @@ function AdminSidebar() {
 }
 
 export default function AdminLayout() {
+    const { can } = useAdminAccess();
     const { t } = useI18n();
     return (
         <div className="min-h-dvh bg-background text-foreground lg:grid lg:grid-cols-[244px_minmax(0,1fr)]">
@@ -81,7 +94,12 @@ export default function AdminLayout() {
                         <ShieldCheck aria-hidden="true" size={17} className="text-brand-leaf" />
                         {t("admin.title")}
                     </div>
-                    <LanguageSelect hideLabel />
+                    <div className="flex items-center gap-2 sm:gap-4">
+                        {(can("admin.users.read") || can("admin.companies.read")) && (
+                            <GlobalSearch />
+                        )}
+                        <LanguageSelect hideLabel />
+                    </div>
                 </header>
                 <main className="mx-auto max-w-[1360px] px-5 py-8 sm:px-8 lg:py-10">
                     <Outlet />
