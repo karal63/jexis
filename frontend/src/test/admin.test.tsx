@@ -794,3 +794,52 @@ describe("financial investigation", () => {
         expect(screen.getByTestId("path").textContent).toBe(path);
     });
 });
+
+describe("product management", () => {
+    it("previews explicit removals, preserves unrelated assignments and gates writes", async () => {
+        const browser = userEvent.setup();
+        const cards = { id: "cards", key: "max_cards", type: "limit" };
+        const wallets = { id: "wallets", key: "max_wallets", type: "limit" };
+        const { requests } = mount(
+            "/admin/plans/basic",
+            () =>
+                json([
+                    ...grants,
+                    "admin.plans.read",
+                    "admin.entitlements.read",
+                    "admin.entitlements.write",
+                ]),
+            (req) => {
+                const path = new URL(req.url).pathname;
+                if (path === "/api/admin/plans")
+                    return json([{ id: "basic", name: "Basic", code: "basic", status: "DRAFT" }]);
+                if (path === "/api/admin/entitlements") return json([cards, wallets]);
+                if (path.endsWith("/prices")) return json([]);
+                return json([
+                    { entitlement: cards, value: "4" },
+                    { entitlement: wallets, value: "2" },
+                ]);
+            },
+        );
+        const field = await screen.findByLabelText("max_cards");
+        expect(screen.queryByRole("button", { name: "Add price" })).toBeNull();
+        await browser.clear(field);
+        await browser.type(field, "-1");
+        const save = screen.getByRole("button", { name: "Save assignments" });
+        expect(save).toBeDisabled();
+        await browser.clear(field);
+        await browser.click(save);
+        const dialog = within(screen.getByRole("alertdialog"));
+        expect(dialog.getByText(/4 → Remove/)).toBeVisible();
+        expect(requests.some((r) => r.method === "PATCH")).toBe(false);
+        await browser.selectOptions(dialog.getByRole("combobox"), "CATALOG_UPDATE");
+        await browser.click(dialog.getByRole("button", { name: "Save assignments" }));
+        await waitFor(() => expect(requests.some((r) => r.method === "PATCH")).toBe(true));
+        const request = requests.find((r) => r.method === "PATCH")!;
+        expect(request.url).toContain("/admin/plans/basic/entitlements?reason=CATALOG_UPDATE");
+        expect(await request.json()).toEqual({
+            expected: { cards: "4", wallets: "2" },
+            changes: { cards: null },
+        });
+    });
+});

@@ -32,6 +32,8 @@ export type AdminPermission =
     | "admin.reconciliation.read"
     | "admin.disputes.read"
     | "admin.disputes.submit"
+    | "admin.invoices.retry"
+    | "admin.subscriptions.write"
     | "admin.invoices.read"
     | "admin.subscriptions.read"
     | "admin.plans.read"
