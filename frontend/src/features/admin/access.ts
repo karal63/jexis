@@ -6,6 +6,11 @@ import { useAppSelector } from "@/app/hooks";
 
 export type AdminPermission =
     | "admin.console.access"
+    | "admin.actions.read"
+    | "admin.sessions.revoke"
+    | "admin.users.suspend"
+    | "admin.users.reactivate"
+    | "admin.cards.freeze"
     | "admin.users.read"
     | "admin.users.create"
     | "admin.users.edit"

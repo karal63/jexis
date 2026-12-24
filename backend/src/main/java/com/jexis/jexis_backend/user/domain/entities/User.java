@@ -30,6 +30,7 @@ import jakarta.persistence.*;
  * Author: Leo
  */
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Concurrent profile changes must preserve administrative suspension.
 @Table(name = "users", uniqueConstraints = @jakarta.persistence.UniqueConstraint(name = "uk_users_phone_number", columnNames = "phone_number"))
 @Getter
 @Setter
@@ -71,6 +72,10 @@ public class User {
 
     @Column(nullable = false)
     private Boolean isActivated = false;
+
+    @JsonIgnore
+    @Column(nullable = false)
+    private boolean suspended;
 
     @Column(unique = true)
     @JsonIgnore

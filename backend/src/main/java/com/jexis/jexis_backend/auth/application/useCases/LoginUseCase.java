@@ -49,7 +49,7 @@ public class LoginUseCase {
 
         User user = userRepo.findForLogin(body.email()).orElseThrow(() -> new WrongEmailOrPasswordException());
 
-        if (!argon.matches(body.password(), user.getPassword())) {
+        if (!argon.matches(body.password(), user.getPassword()) || user.isSuspended()) {
             logger.info("AUTH", "Login failed: invalid password for email " + body.email());
             throw new WrongEmailOrPasswordException();
         }

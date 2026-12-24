@@ -3,6 +3,7 @@ package com.jexis.jexis_backend.stripe.application.useCases;
 import com.jexis.jexis_backend.card.domain.enums.CardStatus;
 import com.jexis.jexis_backend.card.domain.enums.SpendingInterval;
 import com.jexis.jexis_backend.common.dto.SpendingLimit;
+import com.jexis.jexis_backend.common.web.error.DomainException;
 import com.stripe.StripeClient;
 import com.stripe.exception.StripeException;
 import com.stripe.net.RequestOptions;
@@ -45,9 +46,24 @@ public class UpdateStripeCardUseCase {
 
         try {
             var options = RequestOptions.builder().setStripeAccount(accountId).build();
-            client.v1().issuing().cards().update(cardId, params.build(), options);
+            var updated = client.v1().issuing().cards().update(cardId, params.build(), options);
+            if (status == CardStatus.inactive && (!cardId.equals(updated.getId())
+                    || !"inactive".equals(updated.getStatus()))) {
+                throw new FreezeException(false);
+            }
         } catch (StripeException e) {
+            if (status == CardStatus.inactive) {
+                Integer code = e.getStatusCode();
+                throw new FreezeException(code != null && code >= 400 && code < 500 && code != 408);
+            }
             throw new RuntimeException(e.getMessage(), e);
+        }
+    }
+
+    public static class FreezeException extends DomainException {
+        public FreezeException(boolean rejected) {
+            super(502, rejected ? "CARD_FREEZE_REJECTED" : "CARD_FREEZE_UNCERTAIN",
+                    rejected ? "Stripe rejected the freeze" : "Check the card status with Stripe");
         }
     }
 

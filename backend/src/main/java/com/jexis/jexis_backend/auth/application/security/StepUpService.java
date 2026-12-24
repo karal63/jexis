@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class StepUpService {
     public enum Purpose {
-        CREATE_USER(true), CHANGE_PASSWORD(true), DELETE_ACCOUNT(true), REVEAL_CARD(false), CHANGE_LIMITS(false),
+        ADMIN_ACTION(true), CREATE_USER(true), CHANGE_PASSWORD(true), DELETE_ACCOUNT(true), REVEAL_CARD(false), CHANGE_LIMITS(false),
         MANAGE_BANK(false), CHANGE_PAYOUT_BANK(false), WITHDRAW(false);
 
         public final boolean passwordRequired;
@@ -30,7 +30,7 @@ public class StepUpService {
     public Prompt authorize(AuthUser user, Purpose purpose, String operation, String proof) {
         mfa.lockSession(user);
         if (!mfa.enabled(user.id())) {
-            if (proof != null) throw TwoFactorException.expired();
+            if (purpose == Purpose.ADMIN_ACTION || proof != null) throw TwoFactorException.expired();
             return null;
         }
         if (proof == null) {

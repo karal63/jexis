@@ -15,6 +15,7 @@ public record UserAdminResponseDto(
         String phoneNumber,
         List<UserRole> roles,
         Boolean isActivated,
+        boolean suspended,
         Boolean isDeleted,
         LocalDateTime deletedAt,
         LocalDateTime createdAt,

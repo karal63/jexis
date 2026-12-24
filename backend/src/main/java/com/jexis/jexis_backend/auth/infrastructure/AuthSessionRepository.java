@@ -32,7 +32,7 @@ public interface AuthSessionRepository extends JpaRepository<AuthSession, UUID> 
                    s.totpVerified as totpVerified,
                    exists (select 1 from UserTwoFactor f where f.userId = u.id) as enrolled
             from AuthSession s join s.user u left join u.roles role
-            where s.id = :sessionId and u.id = :userId and u.isDeleted = false
+            where s.id = :sessionId and u.id = :userId and u.isDeleted = false and u.suspended = false
               and s.revokedAt is null and s.expiresAt > :now
             """)
     List<PrincipalRow> findPrincipal(@Param("sessionId") UUID sessionId,
@@ -40,7 +40,7 @@ public interface AuthSessionRepository extends JpaRepository<AuthSession, UUID> 
 
     @Query("""
             select s from AuthSession s join fetch s.user u
-            where s.id = :sessionId and u.id = :userId and u.isDeleted = false
+            where s.id = :sessionId and u.id = :userId and u.isDeleted = false and u.suspended = false
               and s.revokedAt is null and s.expiresAt > :now
             """)
     Optional<AuthSession> findActive(@Param("sessionId") UUID sessionId,

@@ -56,6 +56,7 @@ public class AdminAuditAspect {
         String operation = call.getSignature().getDeclaringType().getSimpleName() + "." + call.getSignature().getName();
         UUID account = null;
         UUID target = null;
+        String operatorReason = null;
         // Only allow typed identifiers. Never store raw paths, payloads, queries or exception messages.
         if (request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) instanceof Map<?, ?> ids) {
             for (var entry : ids.entrySet()) {
@@ -73,6 +74,8 @@ public class AdminAuditAspect {
                 if (target == null && java.util.Set.of("walletId", "cardHolderId", "cardId", "externalAccountId",
                         "authorizationId", "transactionId", "commandId").contains(names[i])) target = id;
             }
+            if (args[i] instanceof AdminActionController.Confirmation confirmation)
+                operatorReason = confirmation.reason().name();
             if (args[i] instanceof CreateDisputeDto draft) {
                 account = draft.accountId();
                 target = draft.transactionId();
@@ -92,8 +95,11 @@ public class AdminAuditAspect {
             outcome = "CHALLENGED";
             reason = "STEP_UP_REQUIRED";
         } else if (failure != null) {
-            outcome = "FAILED";
             reason = failure instanceof DomainException domain ? domain.getCode() : "REQUEST_FAILED";
+            // A timeout or local commit error can follow a successful provider update.
+            boolean uncertain = decision.permission() == AdminPermission.CARDS_FREEZE
+                    && ("CARD_FREEZE_UNCERTAIN".equals(reason) || "REQUEST_FAILED".equals(reason));
+            outcome = uncertain ? "UNCERTAIN" : "FAILED";
         } else if (result instanceof ResponseEntity<?> entity) {
             int status = entity.getStatusCode().value();
             if (status == 202) outcome = "ACCEPTED";
@@ -101,6 +107,6 @@ public class AdminAuditAspect {
             reason = "HTTP_" + status;
         }
         store.append(new AdminAuditEvent(UUID.randomUUID(), requestId, decision.actor(), decision.permission().key(),
-                operation, target, account, outcome, reason, Instant.now()));
+                operation, target, account, outcome, reason, operatorReason, Instant.now()));
     }
 }

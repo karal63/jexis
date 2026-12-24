@@ -244,6 +244,7 @@ public class DtoHelper {
                 maskedPhone(user.getPhoneNumber()),
                 user.getRoles(),
                 user.getIsActivated(),
+                user.isSuspended(),
                 user.getIsDeleted(),
                 user.getDeletedAt(),
                 user.getCreatedAt(),

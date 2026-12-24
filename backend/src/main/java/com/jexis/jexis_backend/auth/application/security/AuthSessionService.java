@@ -47,7 +47,8 @@ public class AuthSessionService {
     @Transactional
     public TokenPair create(UUID userId, String userAgent, LoginMethod method) {
         SessionDevice device = SessionDevice.from(userAgent);
-        User user = users.findForSessionUpdate(userId).orElseThrow(InvalidRtException::new);
+        User user = users.findForSessionUpdate(userId)
+                .filter(candidate -> !candidate.isSuspended()).orElseThrow(InvalidRtException::new);
         UUID sessionId = UUID.randomUUID();
         TokenPair tokens = tokens(user, sessionId);
         AuthSession session = new AuthSession(sessionId, user, HashUtils.sha256(tokens.getRefreshToken()),
@@ -66,7 +67,8 @@ public class AuthSessionService {
     public Rotation rotate(String token, Claims claims) {
         UUID userId = claimId(claims, "id");
         UUID sessionId = claimId(claims, "sid");
-        User user = users.findForSessionUpdate(userId).orElseThrow(InvalidRtException::new);
+        User user = users.findForSessionUpdate(userId)
+                .filter(candidate -> !candidate.isSuspended()).orElseThrow(InvalidRtException::new);
         AuthSession session = repository.findActive(sessionId, userId, Instant.now())
                 .orElseThrow(InvalidRtException::new);
         if (!session.getRefreshTokenHash().equals(HashUtils.sha256(token))) {

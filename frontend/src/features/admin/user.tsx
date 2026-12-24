@@ -8,7 +8,7 @@ export function UserStatus({ user }: { user: AdminUser }) {
         <span
             className={cn(
                 "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium",
-                user.isDeleted
+                user.isDeleted || user.suspended
                     ? "bg-danger-bg text-danger"
                     : user.isActivated
                       ? "bg-brand-leaf/10 text-brand-leaf"
@@ -19,9 +19,11 @@ export function UserStatus({ user }: { user: AdminUser }) {
             {t(
                 user.isDeleted
                     ? "admin.deleted"
-                    : user.isActivated
-                      ? "admin.active"
-                      : "admin.inactive",
+                    : user.suspended
+                      ? "admin.suspended"
+                      : user.isActivated
+                        ? "admin.active"
+                        : "admin.inactive",
             )}
         </span>
     );

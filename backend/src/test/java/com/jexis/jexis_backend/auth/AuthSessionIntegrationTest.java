@@ -38,6 +38,10 @@ import com.jexis.jexis_backend.invitation.infrastructure.InvitationRepository;
 import com.jexis.jexis_backend.member.domain.entities.Member;
 import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
+import com.stripe.net.RequestOptions;
+import com.stripe.param.issuing.CardUpdateParams;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import com.jexis.jexis_backend.user.application.useCases.ChangePasswordUseCase;
 import com.jexis.jexis_backend.user.application.useCases.DeleteUserUseCase;
 import com.jexis.jexis_backend.user.domain.entities.User;
@@ -569,6 +573,135 @@ class AuthSessionIntegrationTest {
             if (entry.getKey() != search) assertThat(event.get("target_id")).isEqualTo(target.getId());
             assertThat(event.toString()).doesNotContain("privateSearch", "Private", target.getEmail(), e.secret());
         }
+    }
+
+    private static final String REASON = "{\"reason\":\"SECURITY_INCIDENT\"}";
+
+    private String actionAdmin(Enrollment enrollment) {
+        var actor = enrollment.user();
+        actor.setIsActivated(true);
+        actor.setRoles(List.of(UserRole.ADMIN));
+        users.saveAndFlush(actor);
+        return cookie(sessions.create(actor.getId(), null, AuthSessionService.LoginMethod.TOTP));
+    }
+
+    private Map<String, String> actionProof(String path, String admin, Enrollment enrollment) throws Exception {
+        var prompt = request("POST", path, admin, REASON);
+        assertThat(prompt.statusCode()).as(prompt.body()).isEqualTo(403);
+        assertThat(prompt.body()).contains("STEP_UP_REQUIRED", "ADMIN_ACTION");
+        var grant = mfa(admin, "/me/2fa/step-up", Map.of(
+                "challengeId", json.readTree(prompt.body()).get("challengeId").asString(),
+                "password", PASSWORD, "code", otp(enrollment.secret(), 1)));
+        assertThat(grant.statusCode()).as(grant.body()).isEqualTo(200);
+        return Map.of("X-Jexis-Proof", json.readTree(grant.body()).get("proof").asString());
+    }
+
+    @Test void adminSuspensionRequiresBoundProofAndReactivationPreservesActivation() throws Exception {
+        var e = enroll();
+        var admin = actionAdmin(e);
+        var target = user();
+        target.setPassword(Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode(PASSWORD));
+        users.saveAndFlush(target);
+        var pair = sessions.create(target.getId());
+        var path = "/admin/users/" + target.getId();
+        var suspend = path + "/suspend";
+        var login = json.writeValueAsString(Map.of("email", target.getEmail(), "password", PASSWORD));
+        assertThat(request("POST", suspend, admin, "{}").statusCode()).isEqualTo(400);
+        var proof = actionProof(suspend, admin, e);
+        assertThat(request("POST", path + "/revoke-sessions", admin, REASON, proof).statusCode()).isEqualTo(400);
+        assertThat(request("POST", suspend, admin, REASON.replace("SECURITY_INCIDENT", "RISK_REVIEW"), proof)
+                .statusCode()).isEqualTo(400);
+        assertThat(stored(pair).getRevokedAt()).isNull();
+        assertThat(request("POST", suspend, admin, REASON, proof).statusCode()).isEqualTo(200);
+        assertThat(request("POST", suspend, admin, REASON, proof).statusCode()).isEqualTo(400);
+        assertThat(request("GET", path, admin, null).body()).contains("\"suspended\":true");
+        assertThat(request("GET", "/auth/me", cookie(pair), null).statusCode()).isEqualTo(401);
+        assertThat(request("POST", "/auth/refresh", "refresh_token=" + pair.getRefreshToken(), null)
+                .statusCode()).isEqualTo(401);
+        assertThat(request("POST", "/auth/login", null, login).statusCode()).isEqualTo(400);
+        assertThatThrownBy(() -> sessions.create(target.getId())).isInstanceOf(InvalidRtException.class);
+        var history = request("GET", "/admin/actions/" + target.getId(), admin, null);
+        assertThat(history.body()).contains("admin.users.suspend", "SUCCESS", "SECURITY_INCIDENT",
+                e.user().getId().toString()).doesNotContain("CHALLENGED", PASSWORD, target.getEmail());
+        var second = enroll();
+        var reviewer = actionAdmin(second);
+        var restore = path + "/reactivate";
+        assertThat(request("POST", restore, reviewer, REASON, actionProof(restore, reviewer, second))
+                .statusCode()).isEqualTo(200);
+        assertThat(users.findById(target.getId()).orElseThrow().getIsActivated()).isFalse();
+        assertThat(request("GET", "/auth/me", cookie(pair), null).statusCode()).isEqualTo(401);
+        assertThat(request("POST", "/auth/login", null, login).statusCode()).isEqualTo(200);
+    }
+
+    @Test void adminRevocationEndsAllDevicesAndRequiresCurrentPermission() throws Exception {
+        var target = user();
+        var first = sessions.create(target.getId());
+        var second = sessions.create(target.getId());
+        var e = enroll();
+        var admin = actionAdmin(e);
+        String path = "/admin/users/" + target.getId() + "/revoke-sessions";
+        var proof = actionProof(path, admin, e);
+        e.user().setRoles(List.of(UserRole.USER));
+        users.saveAndFlush(e.user());
+        assertThat(request("POST", path, admin, REASON, proof).statusCode()).isEqualTo(403);
+        assertThat(stored(first).getRevokedAt()).isNull();
+        var other = enroll();
+        var reviewer = actionAdmin(other);
+        assertThat(request("POST", path, reviewer, REASON, actionProof(path, reviewer, other))
+                .statusCode()).isEqualTo(200);
+        assertThat(stored(first).getRevokedAt()).isNotNull();
+        assertThat(stored(second).getRevokedAt()).isNotNull();
+        assertThat(sessions.create(target.getId())).isNotNull();
+    }
+
+    @org.springframework.test.context.bean.override.mockito.MockitoBean(answers = org.mockito.Answers.RETURNS_DEEP_STUBS)
+    com.stripe.StripeClient stripe;
+
+    @Test void emergencyFreezeChecksCompanyAndRecordsUncertainAndConfirmedResults(
+            @Autowired WalletRepository wallets, @Autowired CardHolderRepository holders,
+            @Autowired CardRepository cards) throws Exception {
+        var owner = user();
+        var company = accounts.save(new Account(owner.getEmail(), "acct_" + UUID.randomUUID(), owner));
+        var wallet = wallets.save(new Wallet("Travel", "fa_freeze", company));
+        var holder = holders.save(new CardHolder("ich_freeze", company, owner, "Test", "Private street",
+                "City", "State", "US", "12345", CardHolderStatus.active));
+        var card = cards.save(new Card("ic_freeze", holder, wallet, owner, "4242", CardStatus.active,
+                "visa", "virtual", "usd", 2030L));
+        String path = "/admin/accounts/" + company.getId() + "/cards/" + card.getId() + "/freeze";
+        String wrong = path.replace(company.getId().toString(), UUID.randomUUID().toString());
+        var first = enroll();
+        var admin = actionAdmin(first);
+        assertThat(request("POST", wrong, admin, REASON, actionProof(wrong, admin, first))
+                .statusCode()).isEqualTo(403);
+        var stripeCards = stripe.v1().issuing().cards();
+        org.mockito.Mockito.verifyNoInteractions(stripeCards);
+
+        var frozen = new com.stripe.model.issuing.Card();
+        frozen.setId("ic_freeze");
+        frozen.setStatus("inactive");
+        org.mockito.Mockito.when(stripeCards.update(eq("ic_freeze"), any(CardUpdateParams.class), any(RequestOptions.class)))
+                .thenThrow(new com.stripe.exception.ApiConnectionException("Timed out"))
+                .thenReturn(frozen);
+        var second = enroll();
+        var next = actionAdmin(second);
+        var timeout = request("POST", path, next, REASON, actionProof(path, next, second));
+        assertThat(timeout.statusCode()).as(timeout.body()).isEqualTo(502);
+        assertThat(cards.findById(card.getId()).orElseThrow().getStatus()).isEqualTo(CardStatus.active);
+        var third = enroll();
+        var reviewer = actionAdmin(third);
+        var result = request("POST", path, reviewer, REASON, actionProof(path, reviewer, third));
+        assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
+        assertThat(cards.findById(card.getId()).orElseThrow().getStatus()).isEqualTo(CardStatus.inactive);
+        var stale = enroll();
+        var last = actionAdmin(stale);
+        assertThat(request("POST", path, last, REASON, actionProof(path, last, stale)).statusCode()).isEqualTo(409);
+        verify(stripeCards, org.mockito.Mockito.times(2)).update(eq("ic_freeze"),
+                argThat((CardUpdateParams params) -> params.getStatus() == CardUpdateParams.Status.INACTIVE
+                        && params.getSpendingControls() == null),
+                argThat((RequestOptions options) -> company.getConnectAccountId().equals(options.getStripeAccount())));
+        assertThat(request("GET", "/admin/actions/" + card.getId(), reviewer, null).body())
+                .contains("UNCERTAIN", "SUCCESS", "DENIED", "FAILED", "admin.cards.freeze")
+                .doesNotContain("Private street", "ic_freeze");
     }
 
     private String verifiedAdmin() throws Exception {

@@ -5,6 +5,10 @@ import com.fasterxml.jackson.annotation.JsonValue;
 public enum AdminPermission {
     CONSOLE_ACCESS("admin.console.access"),
     USERS_READ("admin.users.read"),
+    SESSIONS_REVOKE("admin.sessions.revoke"),
+    USERS_SUSPEND("admin.users.suspend"),
+    USERS_REACTIVATE("admin.users.reactivate"),
+    ACTIONS_READ("admin.actions.read"),
     USERS_CREATE("admin.users.create"),
     USERS_EDIT("admin.users.edit"),
     USERS_DELETE("admin.users.delete"),
@@ -13,6 +17,7 @@ public enum AdminPermission {
     COMPANIES_READ("admin.companies.read"),
     COMPANY_HISTORY_READ("admin.companies.history.read"),
     MEMBERS_READ("admin.members.read"),
+    CARDS_FREEZE("admin.cards.freeze"),
     CARDS_READ("admin.cards.read"),
     CARDHOLDERS_READ("admin.cardholders.read"),
     WALLETS_READ("admin.wallets.read"),

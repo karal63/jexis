@@ -1,6 +1,6 @@
 # Admin workspace
 
-An activated user with the global `ADMIN` role can open **Settings → Administration** or visit `/admin`. Company selection and membership are independent of this workspace. The console supports read-only investigations across users, companies and financial records.
+An activated user with the global `ADMIN` role can open **Settings → Administration** or visit `/admin`. Company selection and membership are independent of this workspace. Operators can investigate users, companies and financial records, manage customer sign-in and freeze individual cards.
 
 ## Deployment and sign-in
 
@@ -41,6 +41,17 @@ Apply Flyway V29 before deploying the financial console. The migration adds thre
 
 **Reconciliation** narrows the queue to uncertain withdrawals at least 23 hours old, mismatched amounts or currencies and dispute requests marked for provider review. Check the saved command ID, connected account, financial account, destination and events against Stripe. Do not start a new withdrawal to retry an uncertain request. See [outbound transfer retries](outbound-transfer-retries.md) and [dispute review](card-disputes.md). Neither queue sends a payment, changes a case or acknowledges a provider outcome.
 
+## Administrative actions
+
+Apply Flyway V30 and upgrade every backend replica before using suspension. Older versions can still issue sessions to suspended users. Existing users start with suspension off.
+
+On a user or card detail page, check the target ID, review the impact and select a reason. Confirm with a fresh authenticator code and password. Each verification authorizes one request for that action, target and reason.
+
+- **Revoke all sessions** signs the customer out on every device and clears pending sign-in challenges. They can sign in again immediately.
+- **Suspend user** also blocks new sign-ins and refreshes across all companies. **Reactivate user** restores sign-in eligibility. Previous sessions stay revoked and email verification is independent. These controls apply to customer accounts. Global admins and moderators are excluded. Manage cards and transfers separately.
+- **Freeze card** sends an inactive status to Stripe for one active card. Existing authorizations may still settle. Company users with permission to manage the card can unfreeze it. If the result is unconfirmed, check the connected account in Stripe before retrying. Refresh the card after webhook synchronization.
+- **Administrative action history** shows these actions on the affected record, including the operator, time, reason and outcome. An unconfirmed entry describes the original request. Check the current card status for later changes.
+
 ## Policy inventory
 
 All API paths below are relative to `/api`. The current session, activation, enrolled factor and roles come from the database for each request. Token refresh preserves the original session verification. Setup, factor replacement, disabling 2FA and regenerating recovery codes clear that verification. `USER` and `MODERATOR` have no global grants. [AdminAuthorization](../backend/src/main/java/com/jexis/jexis_backend/admin/AdminAuthorization.java) combines explicit grants. New enum values require an explicit assignment.
@@ -48,6 +59,11 @@ All API paths below are relative to `/api`. The current session, activation, enr
 | Operation | Required global permission |
 | --- | --- |
 | `GET /admin/permissions` | `admin.console.access` |
+| `POST /admin/users/{userId}/revoke-sessions` | `admin.sessions.revoke` |
+| `POST /admin/users/{userId}/suspend` | `admin.users.suspend` |
+| `POST /admin/users/{userId}/reactivate` | `admin.users.reactivate` |
+| `POST /admin/accounts/{accountId}/cards/{cardId}/freeze` | `admin.cards.freeze` |
+| `GET /admin/actions/{targetId}` | `admin.actions.read` |
 | User directory and details | `admin.users.read` |
 | Create a user | `admin.users.create` plus `admin.staff.manage` for any role beyond `USER` |
 | Edit or delete another user | `admin.users.edit` or `admin.users.delete` respectively |
