@@ -23,5 +23,7 @@ class AdminAuditEvent {
     private UUID accountId;
     private String outcome;
     private String reason;
+    @Column(length = 48)
+    private String operatorReason;
     private Instant createdAt;
 }

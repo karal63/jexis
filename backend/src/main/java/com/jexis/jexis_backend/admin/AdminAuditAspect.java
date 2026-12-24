@@ -56,6 +56,7 @@ public class AdminAuditAspect {
         String operation = call.getSignature().getDeclaringType().getSimpleName() + "." + call.getSignature().getName();
         UUID account = null;
         UUID target = null;
+        String operatorReason = null;
         // Only allow typed identifiers. Never store raw paths, payloads, queries or exception messages.
         if (request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) instanceof Map<?, ?> ids) {
             for (var entry : ids.entrySet()) {
@@ -73,6 +74,8 @@ public class AdminAuditAspect {
                 if (target == null && java.util.Set.of("walletId", "cardHolderId", "cardId", "externalAccountId",
                         "authorizationId", "transactionId", "commandId").contains(names[i])) target = id;
             }
+            if (args[i] instanceof AdminActionController.Confirmation confirmation)
+                operatorReason = confirmation.reason().name();
             if (args[i] instanceof CreateDisputeDto draft) {
                 account = draft.accountId();
                 target = draft.transactionId();
@@ -101,6 +104,6 @@ public class AdminAuditAspect {
             reason = "HTTP_" + status;
         }
         store.append(new AdminAuditEvent(UUID.randomUUID(), requestId, decision.actor(), decision.permission().key(),
-                operation, target, account, outcome, reason, Instant.now()));
+                operation, target, account, outcome, reason, operatorReason, Instant.now()));
     }
 }

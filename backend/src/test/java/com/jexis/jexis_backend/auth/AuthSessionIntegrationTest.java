@@ -571,6 +571,85 @@ class AuthSessionIntegrationTest {
         }
     }
 
+    private static final String REASON = "{\"reason\":\"SECURITY_INCIDENT\"}";
+
+    private String actionAdmin(Enrollment enrollment) {
+        var actor = enrollment.user();
+        actor.setIsActivated(true);
+        actor.setRoles(List.of(UserRole.ADMIN));
+        users.saveAndFlush(actor);
+        return cookie(sessions.create(actor.getId(), null, AuthSessionService.LoginMethod.TOTP));
+    }
+
+    private Map<String, String> actionProof(String path, String admin, Enrollment enrollment) throws Exception {
+        var prompt = request("POST", path, admin, REASON);
+        assertThat(prompt.statusCode()).as(prompt.body()).isEqualTo(403);
+        assertThat(prompt.body()).contains("STEP_UP_REQUIRED", "ADMIN_ACTION");
+        var grant = mfa(admin, "/me/2fa/step-up", Map.of(
+                "challengeId", json.readTree(prompt.body()).get("challengeId").asString(),
+                "password", PASSWORD, "code", otp(enrollment.secret(), 1)));
+        assertThat(grant.statusCode()).as(grant.body()).isEqualTo(200);
+        return Map.of("X-Jexis-Proof", json.readTree(grant.body()).get("proof").asString());
+    }
+
+    @Test void adminSuspensionRequiresBoundProofAndReactivationPreservesActivation() throws Exception {
+        var e = enroll();
+        var admin = actionAdmin(e);
+        var target = user();
+        target.setPassword(Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode(PASSWORD));
+        users.saveAndFlush(target);
+        var pair = sessions.create(target.getId());
+        var path = "/admin/users/" + target.getId();
+        var suspend = path + "/suspend";
+        var login = json.writeValueAsString(Map.of("email", target.getEmail(), "password", PASSWORD));
+        assertThat(request("POST", suspend, admin, "{}").statusCode()).isEqualTo(400);
+        var proof = actionProof(suspend, admin, e);
+        assertThat(request("POST", path + "/revoke-sessions", admin, REASON, proof).statusCode()).isEqualTo(400);
+        assertThat(request("POST", suspend, admin, REASON.replace("SECURITY_INCIDENT", "RISK_REVIEW"), proof)
+                .statusCode()).isEqualTo(400);
+        assertThat(stored(pair).getRevokedAt()).isNull();
+        assertThat(request("POST", suspend, admin, REASON, proof).statusCode()).isEqualTo(200);
+        assertThat(request("POST", suspend, admin, REASON, proof).statusCode()).isEqualTo(400);
+        assertThat(request("GET", path, admin, null).body()).contains("\"suspended\":true");
+        assertThat(request("GET", "/auth/me", cookie(pair), null).statusCode()).isEqualTo(401);
+        assertThat(request("POST", "/auth/refresh", "refresh_token=" + pair.getRefreshToken(), null)
+                .statusCode()).isEqualTo(401);
+        assertThat(request("POST", "/auth/login", null, login).statusCode()).isEqualTo(400);
+        assertThatThrownBy(() -> sessions.create(target.getId())).isInstanceOf(InvalidRtException.class);
+        var history = request("GET", "/admin/actions/" + target.getId(), admin, null);
+        assertThat(history.body()).contains("admin.users.suspend", "SUCCESS", "SECURITY_INCIDENT",
+                e.user().getId().toString()).doesNotContain("CHALLENGED", PASSWORD, target.getEmail());
+        var second = enroll();
+        var reviewer = actionAdmin(second);
+        var restore = path + "/reactivate";
+        assertThat(request("POST", restore, reviewer, REASON, actionProof(restore, reviewer, second))
+                .statusCode()).isEqualTo(200);
+        assertThat(users.findById(target.getId()).orElseThrow().getIsActivated()).isFalse();
+        assertThat(request("GET", "/auth/me", cookie(pair), null).statusCode()).isEqualTo(401);
+        assertThat(request("POST", "/auth/login", null, login).statusCode()).isEqualTo(200);
+    }
+
+    @Test void adminRevocationEndsAllDevicesAndRequiresCurrentPermission() throws Exception {
+        var target = user();
+        var first = sessions.create(target.getId());
+        var second = sessions.create(target.getId());
+        var e = enroll();
+        var admin = actionAdmin(e);
+        String path = "/admin/users/" + target.getId() + "/revoke-sessions";
+        var proof = actionProof(path, admin, e);
+        e.user().setRoles(List.of(UserRole.USER));
+        users.saveAndFlush(e.user());
+        assertThat(request("POST", path, admin, REASON, proof).statusCode()).isEqualTo(403);
+        assertThat(stored(first).getRevokedAt()).isNull();
+        var other = enroll();
+        var reviewer = actionAdmin(other);
+        assertThat(request("POST", path, reviewer, REASON, actionProof(path, reviewer, other))
+                .statusCode()).isEqualTo(200);
+        assertThat(stored(first).getRevokedAt()).isNotNull();
+        assertThat(stored(second).getRevokedAt()).isNotNull();
+        assertThat(sessions.create(target.getId())).isNotNull();
+    }
+
     private String verifiedAdmin() throws Exception {
         var e = enroll();
         var actor = e.user();
