@@ -320,7 +320,10 @@ public class DtoHelper {
                 card.getIsDeleted(),
                 card.getDeletedAt(),
                 card.getCreatedAt(),
-                card.getUpdatedAt());
+                card.getUpdatedAt(),
+                card.isReplacementPending(),
+                card.getReplacementReason() == null ? null : card.getReplacementReason().name(),
+                card.getReplacementCard() == null ? null : card.getReplacementCard().getId());
     }
 
     public MemberAdminResponseDto toMemberAdminDto(Member member) {
@@ -353,7 +356,10 @@ public class DtoHelper {
                 transaction.getMerchantCategory(),
                 transaction.getMerchantCity(),
                 transaction.getMerchantCountry(),
-                transaction.getCreatedAt());
+                transaction.getCreatedAt(),
+                transaction.getAuthorization() == null ? null : transaction.getAuthorization().getId(),
+                transaction.getExpectedArrivalDate(),
+                transaction.getStripeCreatedAt());
     }
 
     public AuthorizationAdminResponseDto toAuthorizationAdminDto(Authorization authorization) {
@@ -370,7 +376,10 @@ public class DtoHelper {
                 authorization.getMerchantCategory(),
                 authorization.getMerchantCity(),
                 authorization.getMerchantCountry(),
-                authorization.getCreatedAt());
+                authorization.getCreatedAt(),
+                authorization.getDeclineReason(),
+                authorization.getStripeCreatedAt(),
+                authorization.getUpdatedAt());
     }
 
     public DisputeAdminResponseDto toDisputeAdminDto(Dispute dispute) {
@@ -382,9 +391,10 @@ public class DtoHelper {
                 dispute.getAmount(),
                 dispute.getCurrency(),
                 dispute.getStatus().toString(),
-                dispute.getReason().toString(),
+                dispute.getReason() == null ? null : dispute.getReason().toString(),
                 dispute.getCreatedAt(),
-                dispute.getResolvedAt());
+                dispute.getResolvedAt(),
+                dispute.getFundsStatus());
     }
 
     public ExternalAccountAdminResponseDto toExternalAccountAdminDto(ExternalAccount externalAccount) {

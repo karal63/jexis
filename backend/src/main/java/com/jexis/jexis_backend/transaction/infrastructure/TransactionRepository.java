@@ -141,9 +141,34 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             AND (:direction IS NULL OR t.direction = :direction)
             """;
 
-    @Query("SELECT t FROM Transaction t WHERE " + TRANSACTION_FILTERS)
+    @Query("""
+            SELECT t FROM Transaction t
+            WHERE (:accountId IS NULL OR t.wallet.account.id = :accountId)
+              AND (:recordId IS NULL OR t.id = :recordId)
+              AND (:walletId IS NULL OR t.wallet.id = :walletId)
+              AND (:cardId IS NULL OR t.card.id = :cardId)
+              AND (:authorizationId IS NULL OR t.authorization.id = :authorizationId)
+              AND (:search IS NULL
+                  OR lower(cast(t.id as string)) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(t.stripeObjectId) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(t.stripeTransactionId) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(t.bankName) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(t.bankAccountLast4) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(t.merchantName) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(t.merchantCategory) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(t.merchantCity) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(t.merchantCountry) LIKE concat('%', cast(:search as string), '%') escape '!')
+              AND (:type IS NULL OR t.type = :type)
+              AND (:status IS NULL OR t.status = :status)
+              AND (:direction IS NULL OR t.direction = :direction)
+            """)
     Page<Transaction> findTransactionsWithFilters(
             Pageable pageable,
+            @Param("accountId") UUID accountId,
+            @Param("recordId") UUID recordId,
+            @Param("walletId") UUID walletId,
+            @Param("cardId") UUID cardId,
+            @Param("authorizationId") UUID authorizationId,
             @Param("search") String search,
             @Param("type") TransactionType type,
             @Param("status") TransactionStatus status,

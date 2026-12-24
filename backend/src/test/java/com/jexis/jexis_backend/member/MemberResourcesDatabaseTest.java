@@ -38,6 +38,10 @@ import com.jexis.jexis_backend.member.domain.entities.Member;
 import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.user.domain.entities.User;
 import com.jexis.jexis_backend.wallet.domain.entities.Wallet;
+import com.jexis.jexis_backend.admin.AdminQuery;
+import com.jexis.jexis_backend.externalAccount.domain.entities.ExternalAccount;
+import com.jexis.jexis_backend.externalAccount.infrastructure.ExternalAccountRepository;
+import com.jexis.jexis_backend.wallet.infrastructure.WalletRepository;
 import jakarta.persistence.*;
 import java.util.*;
 import javax.sql.DataSource;
@@ -62,7 +66,8 @@ import static org.assertj.core.api.Assertions.*;
 class MemberResourcesDatabaseTest {
     @Configuration @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = {CardRepository.class, TransactionRepository.class,
-            AuthorizationRepository.class, DisputeRepository.class, MemberRepository.class, CardHolderRepository.class})
+            AuthorizationRepository.class, DisputeRepository.class, MemberRepository.class, CardHolderRepository.class,
+            WalletRepository.class, ExternalAccountRepository.class})
     @Import({GetMemberUseCase.class, GetAccountMembersUseCase.class, GetAccountCardsUseCase.class,
             GetAccountCardHoldersUseCase.class, GetCardUseCase.class,
             GetMemberCardsUseCase.class, GetMemberTransactionsUseCase.class, GetTransactionsUseCase.class,
@@ -95,6 +100,12 @@ class MemberResourcesDatabaseTest {
     @Autowired GetCardAuthorizationsUseCase cardAuthorizations;
     @Autowired GetMemberDisputesUseCase disputes;
     @Autowired AuthorizationRepository authorizationRepository;
+    @Autowired WalletRepository walletRepo;
+    @Autowired ExternalAccountRepository bankRepo;
+    @Autowired CardHolderRepository holderRepo;
+    @Autowired CardRepository cardRepo;
+    @Autowired TransactionRepository transactionRepo;
+    @Autowired DisputeRepository disputeRepo;
     Account account;
     Member member;
     Card first, second, deleted, otherMember, otherCompany;
@@ -135,6 +146,39 @@ class MemberResourcesDatabaseTest {
         em.persist(new Dispute(unique(), transaction, wallet, amount, "usd", DisputeStatus.WON, DisputeReason.fraudulent));
         return card;
     }
+    @Test void financialDirectoriesPageWithinOneCompanyAndCombineExactFilters() {
+        for (var a : List.of(account, account, otherCompany.getCardHolder().getAccount()))
+            em.persist(new ExternalAccount(a, unique(), "Bank", "1234", "US", "usd", false));
+        em.flush();
+        var id = account.getId();
+        checkPages(5, p -> walletRepo.findWalletsWithFilters(p, id, null, null));
+        checkPages(2, p -> bankRepo.findExternalAccountsWithFilters(p, id, null, null, false));
+        checkPages(4, p -> holderRepo.findCardHoldersWithFilters(p, id, null, null, null));
+        checkPages(4, p -> cardRepo.findCardsWithFilters(p, id, null, null, null, null, null, null, null));
+        checkPages(5, p -> transactionRepo.findTransactionsWithFilters(p, id, null, null, null, null, null, null, null, null));
+        checkPages(4, p -> authorizationRepository.findAuthorizationsWithFilters(p, id, null, null, null, null, true, null));
+        checkPages(4, p -> disputeRepo.findDisputesWithFilters(p, id, null, null, null, null, null, null));
+        var page = PageRequest.of(0, 10);
+        assertThat(cardRepo.findCardsWithFilters(page, id, otherCompany.getId(), null, null, null, null, null, null)).isEmpty();
+        assertThat(cardRepo.findCardsWithFilters(page, id, deleted.getId(), null, null, "4242", null, null, null))
+                .containsExactly(deleted);
+        assertThat(accountTransactions.execute(1, 10, id, null, null, first.getId(), null,
+                "ALPHA", null, null, null, null, null)).hasSize(1);
+        assertThat(accountTransactions.execute(1, 10, id, null, null, null, null,
+                "%", null, null, null, null, null)).isEmpty();
+        assertThatThrownBy(() -> AdminQuery.page(0, 10, org.springframework.data.domain.Sort.unsorted()))
+                .isInstanceOf(AdminQuery.InvalidQuery.class);
+    }
+
+    private void checkPages(int total, java.util.function.Function<PageRequest, org.springframework.data.domain.Page<?>> query) {
+        var order = org.springframework.data.domain.Sort.by("createdAt", "id");
+        var firstPage = query.apply(AdminQuery.page(1, 1, order));
+        var lastPage = query.apply(AdminQuery.page(total, 1, order));
+        assertThat(firstPage.getTotalElements()).isEqualTo(total);
+        assertThat(lastPage.isLast()).isTrue();
+        assertThat(lastPage.getContent().get(0)).isNotEqualTo(firstPage.getContent().get(0));
+    }
+
     @Test void listsAreScopedToMemberAndCompanyAcrossAllWallets() {
         UUID a = account.getId(), m = member.getId();
         assertThat(cards.execute(a, m, 1, 20, null, null, null, null, null, null).getContent())

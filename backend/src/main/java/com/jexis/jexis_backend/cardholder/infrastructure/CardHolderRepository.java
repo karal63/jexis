@@ -24,25 +24,21 @@ public interface CardHolderRepository extends JpaRepository<CardHolder, UUID> {
 
     @Query("""
             SELECT c FROM CardHolder c
-            WHERE coalesce(c.isDeleted, false) = false
-              AND (
-                  :search IS NULL
-                  OR lower(cast(c.id as text)) LIKE concat('%', CAST(:search AS text), '%')
-                  OR lower(c.name) LIKE concat('%', CAST(:search AS text), '%')
-                  OR lower(coalesce(c.billingAddressLine1, '')) LIKE concat('%', CAST(:search AS text), '%')
-                  OR lower(coalesce(c.billingAddressLine2, '')) LIKE concat('%', CAST(:search AS text), '%')
-                  OR lower(coalesce(c.billingCity, '')) LIKE concat('%', CAST(:search AS text), '%')
-                  OR lower(coalesce(c.billingState, '')) LIKE concat('%', CAST(:search AS text), '%')
-                  OR lower(coalesce(c.billingCountry, '')) LIKE concat('%', CAST(:search AS text), '%')
-                  OR lower(coalesce(c.billingPostalCode, '')) LIKE concat('%', CAST(:search AS text), '%')
-                  OR lower(c.user.firstName) LIKE concat('%', CAST(:search AS text), '%')
-                  OR lower(c.user.lastName) LIKE concat('%', CAST(:search AS text), '%')
-                  OR lower(c.user.email) LIKE concat('%', CAST(:search AS text), '%')
-              )
+            WHERE (:accountId IS NULL OR c.account.id = :accountId)
+              AND (:recordId IS NULL OR c.id = :recordId)
+              AND (:search IS NULL
+                  OR lower(cast(c.id as string)) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(c.name) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(c.stripeCardHolderId) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(c.user.firstName) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(c.user.lastName) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(c.user.publicId) LIKE concat('%', cast(:search as string), '%') escape '!')
               AND (:status IS NULL OR c.status = :status)
             """)
     Page<CardHolder> findCardHoldersWithFilters(
             Pageable pageable,
+            @Param("accountId") UUID accountId,
+            @Param("recordId") UUID recordId,
             @Param("search") String search,
             @Param("status") CardHolderStatus status);
 

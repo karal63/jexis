@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.externalAccount.presentation;
 
+import com.jexis.jexis_backend.admin.AdminQuery;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
 import com.jexis.jexis_backend.externalAccount.application.dto.ExternalAccountPageResponseDto;
 import com.jexis.jexis_backend.externalAccount.application.dto.ExternalAccountPageAdminResponseDto;
@@ -19,6 +20,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -39,11 +41,15 @@ public class ExternalAccountController {
     public ExternalAccountPageAdminResponseDto getAllExternalAccounts(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(required = false) UUID accountId,
+            @RequestParam(required = false) UUID recordId,
+            @RequestHeader(value = "X-Jexis-Search", required = false) String encoded,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) Boolean isDefault,
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDirection) {
-        Page<ExternalAccount> externalAccountsPage = getExternalAccountsUseCase.execute(page, pageSize, search,
+        Page<ExternalAccount> externalAccountsPage = getExternalAccountsUseCase.execute(page, pageSize,
+                accountId, recordId, AdminQuery.search(encoded, search),
                 isDefault, sortBy, sortDirection);
         return mapToPageAdminResponse(externalAccountsPage, page, pageSize);
     }

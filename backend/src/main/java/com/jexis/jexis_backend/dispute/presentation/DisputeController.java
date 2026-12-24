@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.dispute.presentation;
 
+import com.jexis.jexis_backend.admin.AdminQuery;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
@@ -33,6 +34,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -94,12 +96,18 @@ public class DisputeController {
     public DisputePageAdminResponseDto getAllDisputes(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(required = false) UUID accountId,
+            @RequestParam(required = false) UUID recordId,
+            @RequestParam(required = false) UUID walletId,
+            @RequestParam(required = false) UUID transactionId,
+            @RequestHeader(value = "X-Jexis-Search", required = false) String encoded,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) DisputeReason reason,
             @RequestParam(required = false) DisputeStatus status,
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDirection) {
-        Page<Dispute> disputesPage = getDisputesUseCase.execute(page, pageSize, search, reason, status,
+        Page<Dispute> disputesPage = getDisputesUseCase.execute(page, pageSize,
+                accountId, recordId, walletId, transactionId, AdminQuery.search(encoded, search), reason, status,
                 sortBy, sortDirection);
         return mapToPageAdminResponse(disputesPage, page, pageSize);
     }

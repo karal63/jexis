@@ -44,19 +44,26 @@ public interface CardRepository extends JpaRepository<Card, UUID> {
     List<Card> findAllByTreasuryAccountIdAndIsDeletedFalse(UUID treasuryAccountId);
 
     @Query("""
-                SELECT c FROM Card c
-                WHERE 
-                   (
-                      :search IS NULL 
-                      OR lower(c.last4) LIKE concat('%', CAST(:search AS text), '%')
-                      OR lower(c.cardHolder.name) LIKE concat('%', CAST(:search AS text), '%')
-                  )
-                  AND (:status IS NULL OR c.status = :status)
-                  AND (:brand IS NULL OR lower(c.brand) = lower(CAST(:brand AS text)))
-                  AND (:type IS NULL OR lower(c.type) = lower(CAST(:type AS text)))
+            SELECT c FROM Card c
+            WHERE (:accountId IS NULL OR c.treasuryAccount.account.id = :accountId)
+              AND (:recordId IS NULL OR c.id = :recordId)
+              AND (:walletId IS NULL OR c.treasuryAccount.id = :walletId)
+              AND (:cardHolderId IS NULL OR c.cardHolder.id = :cardHolderId)
+              AND (:search IS NULL
+                  OR lower(cast(c.id as string)) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(c.last4) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(c.stripeCardId) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(c.cardHolder.name) LIKE concat('%', cast(:search as string), '%') escape '!')
+              AND (:status IS NULL OR c.status = :status)
+              AND (:brand IS NULL OR lower(c.brand) = lower(CAST(:brand AS text)))
+              AND (:type IS NULL OR lower(c.type) = lower(CAST(:type AS text)))
             """)
     Page<Card> findCardsWithFilters(
             Pageable pageable,
+            @Param("accountId") UUID accountId,
+            @Param("recordId") UUID recordId,
+            @Param("walletId") UUID walletId,
+            @Param("cardHolderId") UUID cardHolderId,
             @Param("search") String search,
             @Param("status") CardStatus status,
             @Param("brand") String brand,

@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.card.presentation;
 
+import com.jexis.jexis_backend.admin.AdminQuery;
 import com.jexis.jexis_backend.auth.infrastructure.security.RequireStepUp;
 import com.jexis.jexis_backend.auth.application.security.StepUpService.Purpose;
 import java.util.List;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -59,13 +61,19 @@ public class CardController {
     public CardPageAdminResponseDto list(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(required = false) UUID accountId,
+            @RequestParam(required = false) UUID recordId,
+            @RequestParam(required = false) UUID walletId,
+            @RequestParam(required = false) UUID cardHolderId,
+            @RequestHeader(value = "X-Jexis-Search", required = false) String encoded,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) CardStatus status,
             @RequestParam(required = false) String brand,
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDirection) {
-        Page<Card> cardsPage = getAllCardsUseCase.execute(page, pageSize, search, status, brand, type, sortBy,
+        Page<Card> cardsPage = getAllCardsUseCase.execute(page, pageSize,
+                accountId, recordId, walletId, cardHolderId, AdminQuery.search(encoded, search), status, brand, type, sortBy,
                 sortDirection);
         return mapToPageAdminResponse(cardsPage, page, pageSize);
     }

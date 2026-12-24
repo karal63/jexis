@@ -19,17 +19,20 @@ public interface ExternalAccountRepository extends JpaRepository<ExternalAccount
 
     @Query("""
             SELECT e FROM ExternalAccount e
-            WHERE (
-                  :search IS NULL
-                  OR lower(cast(e.id as text)) LIKE concat('%', lower(cast(:search as text)), '%')
-                  OR lower(e.bankName) LIKE concat('%', lower(cast(:search as text)), '%')
-                  OR lower(e.last4) LIKE concat('%', lower(cast(:search as text)), '%')
-                  OR lower(e.country) LIKE concat('%', lower(cast(:search as text)), '%')
-              )
+            WHERE (:accountId IS NULL OR e.account.id = :accountId)
+              AND (:recordId IS NULL OR e.id = :recordId)
+              AND (:search IS NULL
+                  OR lower(cast(e.id as string)) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(e.bankName) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(e.last4) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(e.country) LIKE concat('%', cast(:search as string), '%') escape '!'
+                  OR lower(e.stripeExternalAccountId) LIKE concat('%', cast(:search as string), '%') escape '!')
               AND (:isDefault IS NULL OR e.isDefault = :isDefault)
             """)
     Page<ExternalAccount> findExternalAccountsWithFilters(
             Pageable pageable,
+            @Param("accountId") UUID accountId,
+            @Param("recordId") UUID recordId,
             @Param("search") String search,
             @Param("isDefault") Boolean isDefault);
 

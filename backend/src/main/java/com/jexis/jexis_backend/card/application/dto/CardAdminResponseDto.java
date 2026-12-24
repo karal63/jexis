@@ -25,6 +25,9 @@ public record CardAdminResponseDto(
         Boolean isDeleted,
         LocalDateTime deletedAt,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt) {
+        LocalDateTime updatedAt,
+        boolean replacementPending,
+        String replacementReason,
+        UUID replacementCardId) {
 
 }

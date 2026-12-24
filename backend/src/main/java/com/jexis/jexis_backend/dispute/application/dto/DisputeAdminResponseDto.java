@@ -16,6 +16,7 @@ public record DisputeAdminResponseDto(
         String status,
         String reason,
         LocalDateTime createdAt,
-        LocalDateTime resolvedAt) {
+        LocalDateTime resolvedAt,
+        String fundsStatus) {
 
 }

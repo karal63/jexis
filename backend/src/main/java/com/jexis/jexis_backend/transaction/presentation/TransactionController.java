@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.transaction.presentation;
 
+import com.jexis.jexis_backend.admin.AdminQuery;
 import java.util.List;
 import java.util.UUID;
 
@@ -70,6 +71,12 @@ public class TransactionController {
     public TransactionPageAdminResponseDto getAllTransactions(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(required = false) UUID accountId,
+            @RequestParam(required = false) UUID recordId,
+            @RequestParam(required = false) UUID walletId,
+            @RequestParam(required = false) UUID cardId,
+            @RequestParam(required = false) UUID authorizationId,
+            @RequestHeader(value = "X-Jexis-Search", required = false) String encoded,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) TransactionType type,
             @RequestParam(required = false) TransactionStatus status,
@@ -77,7 +84,8 @@ public class TransactionController {
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDirection) {
         Page<Transaction> pageResult =
-                getTransactionsUseCase.execute(page, pageSize, search, type, status, direction, sortBy, sortDirection);
+                getTransactionsUseCase.execute(page, pageSize,
+                accountId, recordId, walletId, cardId, authorizationId, AdminQuery.search(encoded, search), type, status, direction, sortBy, sortDirection);
         return mapToPageAdminResponse(pageResult, page, pageSize);
     }
 
