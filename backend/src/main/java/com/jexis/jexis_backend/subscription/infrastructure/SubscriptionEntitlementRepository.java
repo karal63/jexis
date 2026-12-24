@@ -10,8 +10,8 @@ import org.springframework.data.jpa.repository.Query;
 
 @Repository
 public interface SubscriptionEntitlementRepository extends JpaRepository<SubscriptionEntitlement, UUID> {
-    @Query(value = "select id from subscriptions where id = :id for update", nativeQuery = true)
-    UUID lockParent(UUID id);
+    @Query(value = "select 1 from subscriptions where id = :id for update", nativeQuery = true)
+    Integer lockParent(UUID id);
 
     List<SubscriptionEntitlement> findBySubscriptionId(UUID subscriptionId);
 

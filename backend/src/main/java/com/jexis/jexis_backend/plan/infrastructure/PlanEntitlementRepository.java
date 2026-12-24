@@ -10,8 +10,8 @@ import com.jexis.jexis_backend.plan.domain.entities.PlanEntitlement;
 
 @Repository
 public interface PlanEntitlementRepository extends JpaRepository<PlanEntitlement, UUID> {
-    @Query(value = "select id from plans where id = :id for update", nativeQuery = true)
-    UUID lockParent(UUID id);
+    @Query(value = "select 1 from plans where id = :id for update", nativeQuery = true)
+    Integer lockParent(UUID id);
 
     List<PlanEntitlement> findByPlanId(UUID planId);
     Optional<PlanEntitlement> findByPlanIdAndEntitlementId(UUID planId, UUID entitlementId);
