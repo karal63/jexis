@@ -188,6 +188,7 @@ export function WorkspaceShell({
     sidebarLabel,
     sidebarToggleLabel,
     sidebarCloseLabel,
+    contentClassName,
     children,
 }: {
     navbar: ReactNode;
@@ -196,6 +197,7 @@ export function WorkspaceShell({
     sidebarLabel: string;
     sidebarToggleLabel: string;
     sidebarCloseLabel: string;
+    contentClassName?: string;
     children: ReactNode;
 }) {
     const [desktopExpanded, setDesktopExpanded] = useState(true);
@@ -252,7 +254,9 @@ export function WorkspaceShell({
                     </div>
                 )}
                 <main className="col-start-1 row-start-2 overflow-y-auto px-4 py-8 sm:px-6 md:col-start-2 lg:px-10 lg:py-12">
-                    <div className="mx-auto w-full max-w-6xl">{children}</div>
+                    <div className={cn("mx-auto w-full max-w-6xl", contentClassName)}>
+                        {children}
+                    </div>
                 </main>
             </div>
             {!isDesktop && (
@@ -261,7 +265,7 @@ export function WorkspaceShell({
                     <Dialog.Content
                         ref={drawer}
                         aria-describedby={undefined}
-                        className="fixed inset-y-0 left-0 z-50 flex w-(--workspace-drawer-width) flex-col bg-sidebar text-foreground shadow-xl outline-none [--workspace-drawer-width:60vw] motion-safe:data-[state=closed]:animate-[workspace-drawer-out_200ms_ease-in_both] motion-safe:data-[state=open]:animate-[workspace-drawer-in_200ms_ease-out_both]"
+                        className="fixed inset-y-0 left-0 z-50 flex w-(--workspace-drawer-width) flex-col bg-sidebar text-foreground shadow-xl outline-none [--workspace-drawer-width:min(85vw,320px)] motion-safe:data-[state=closed]:animate-[workspace-drawer-out_200ms_ease-in_both] motion-safe:data-[state=open]:animate-[workspace-drawer-in_200ms_ease-out_both]"
                         onEscapeKeyDown={(event) => {
                             const activeDialog = document.activeElement?.closest('[role="dialog"]');
                             if (

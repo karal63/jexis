@@ -68,6 +68,51 @@ function mount(path: string, permissions: () => Response, resource?: (req: Reque
 }
 
 describe("admin workspace", () => {
+    it("opens permitted admin links in the mobile sidebar and closes it on navigation", async ({
+        onTestFinished,
+    }) => {
+        vi.stubGlobal("innerWidth", 390);
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+        });
+        const browser = userEvent.setup();
+        mount(detail, () => json([...grants, "admin.wallets.read"]));
+        await screen.findByRole("heading", { name: "Sam Lee" });
+        const toggle = screen.getByRole("button", { name: "Toggle sidebar" });
+        expect(toggle).toHaveAttribute("aria-expanded", "false");
+        expect(screen.queryByRole("navigation", { name: "Administration" })).toBeNull();
+
+        await browser.click(toggle);
+        const drawer = within(screen.getByRole("dialog", { name: "Administration" }));
+        expect(drawer.getByRole("button", { name: "Close sidebar" })).toHaveFocus();
+        expect(drawer.getByRole("button", { name: "Sign out" })).toBeVisible();
+        const nav = within(drawer.getByRole("navigation", { name: "Administration" }));
+        expect(nav.getByRole("link", { name: "Wallets" })).toHaveAttribute(
+            "href",
+            "/admin/wallets",
+        );
+        expect(nav.queryByRole("link", { name: "Cards" })).toBeNull();
+        expect(nav.queryByRole("link", { name: "Companies" })).toBeNull();
+        expect(nav.getByRole("link", { name: "Return to app" })).toHaveAttribute("href", "/app");
+
+        await browser.click(nav.getByRole("link", { name: "Users" }));
+        await screen.findByRole("link", { name: /Sam Lee/ });
+        expect(screen.queryByRole("dialog", { name: "Administration" })).toBeNull();
+        expect(toggle).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("keeps the active admin link available when collapsing the desktop sidebar", async () => {
+        mount(detail, () => json(grants));
+        const nav = within(await screen.findByRole("navigation", { name: "Administration" }));
+        const toggle = screen.getByRole("button", { name: "Toggle sidebar" });
+        expect(toggle).toHaveAttribute("aria-expanded", "true");
+        expect(nav.getByRole("link", { name: "Users" })).toHaveAttribute("aria-current", "page");
+        await userEvent.click(toggle);
+        expect(toggle).toHaveAttribute("aria-expanded", "false");
+        expect(nav.getByRole("link", { name: "Users" })).toHaveAttribute("title", "Users");
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
     it.each([
         { grants: [], label: "access" },
         { grants: ["admin.console.access"], label: "access" },
