@@ -100,58 +100,14 @@ Defer internal notes, activation resends, company restrictions, dispute operatio
 
 **Priority: High**
 
-**Goal** — A global administrator can correct a customer record, manage access to one company and resolve routine resource issues from the existing detail pages. Every change has an explicit permission, a confirmed target and a traceable outcome.
+- [ ] **Edit customer profiles.** Correct first and last names or replace a phone number. Save only the fields the operator changes.
+- [ ] **Refresh company details.** Sync the selected company’s name, address and contact information from its linked Stripe account.
+- [ ] **Revoke pending invitations.** Verify the company and recipient, then confirm the invitation is still pending.
+- [ ] **Correct member roles.** Switch between company `MEMBER` and `ADMIN`. Protect the owner and prevent operators from changing their own role.
 
-### Delivery plan
+Use the existing user and company pages. Apply [Milestone 4 controls](admin-workspace.md#administrative-actions) to each action with a separate permission, a reason, fresh verification and an entry in the affected record’s history.
 
-Ship each step as a reviewable change with its API, English and Polish controls, and regression tests. Start with a customer name correction to exercise the full workflow.
-
-#### 1. Customer profiles
-
-- [ ] Add **Edit profile** to user details. Support first name, last name and an optional replacement phone number. Submit only changed fields. Treat clearing a phone number as an explicit choice and never submit a masked value.
-- [ ] Reuse profile normalization, uniqueness checks and `admin.users.edit`. The current shared `PATCH /users/{id}/edit` returns a customer DTO. Require the same confirmation, masking and target checks on every global entry point while preserving self-service edits.
-- [ ] Add **Create customer** to the directory. Reuse user creation and activation delivery. The existing `POST /admin/users/create` accepts a password and roles. Give the console a customer-only request that assigns `USER` on the server and lets the customer set their password through a single-use setup link. Keep staff grants separate.
-
-**Acceptance** — A duplicate email or phone produces a field error. Changing a name preserves the existing phone. A stale edit prompts a refresh. A repeated submission creates one customer. Staff, self-targeting and deleted records are protected from customer management actions.
-
-#### 2. Company details
-
-- [ ] Add **Refresh from Stripe** to the company overview. Resolve the connected account from the company ID on the server. Reuse `EditAccountUseCase` for name, address and contact information owned by Stripe. Route corrections to the existing owner update flow.
-- [ ] Show the last refresh outcome and affected field names. Keep ownership, onboarding state and provider identifiers outside the edit form.
-
-**Acceptance** — Refreshing one company updates its masked details and history. A missing or mismatched Stripe account leaves the stored profile intact.
-
-#### 3. Memberships and invitations
-
-- [ ] Add display-name editing, role changes between company `MEMBER` and `ADMIN`, and revocation of pending invitations. Reuse the company lock, owner protections and invitation state rules. Prevent operators from changing their own membership.
-- [ ] Preview the cards affected by **Remove member**. The existing removal flow cancels cards at Stripe. Recheck the affected set under lock, require explicit confirmation of that impact and preserve membership if cancellation fails. Record partial outcomes and reconcile card state before retrying.
-
-**Acceptance** — Removing a member from company A preserves their access and cards in company B. Reject mismatched IDs, owner removal and an invitation accepted during confirmation.
-
-#### 4. Customer and company archival
-
-- [ ] Add an impact preview before soft deletion. Check ownership, memberships, live cards, balances, pending transfers, open disputes and active billing where applicable. Explain each blocker and link to the affected records.
-- [ ] Archive eligible users, revoke all sessions and retain audit history. The current `DeleteUserUseCase` removes memberships directly. Require ownership and membership dependencies to be resolved first, including on the existing global delete route.
-- [ ] Define a local company archive operation with access checks across customer routes, background jobs and incoming Stripe events. The existing `DeleteAccountUseCase` deletes the connected account at Stripe. Keep provider closure outside this action.
-
-**Acceptance** — Recheck blockers at execution time. Archived records remain searchable by admins. Verify loss of customer access, preservation of financial history and zero Stripe deletion requests.
-
-#### 5. Limited financial operations
-
-- [ ] Allow wallet renaming. Retain the Milestone 4 card freeze and add cardholder activation and deactivation with a preview of affected cards. Verify the company and provider response before reporting success.
-- [ ] Allow a dispute status refresh through the existing synchronization logic. Preserve terminal states and handle delayed provider updates. Dispute submission and evidence editing remain deferred.
-- [ ] Keep external bank accounts, transactions, authorizations and transfers read-only. Exclude balance edits, spending limit changes and manual movement of funds.
-
-**Acceptance** — Verify that wallet renaming changes only the name. Test a rejected cardholder change, a timeout and a delayed dispute event. Show unconfirmed results until the provider outcome is known.
-
-### Shared requirements and release checks
-
-- [ ] Extend the [Milestone 4 controls](admin-workspace.md#administrative-actions) with a separate grant for each new operation. Bind fresh verification to the target, proposed changes, expected state and reason. Recheck authorization and state when applying the change.
-- [ ] Extend action history to company and resource details. Record the actor, target, company, field names, reason, time and outcome. Exclude credentials, setup links, raw contact values and payment details. Preserve the existing company audit events.
-- [ ] Test direct API requests, duplicate clicks, expired proofs, simultaneous edits and revoked permissions. Exercise the workflow with a global admin, a company-only admin and a customer in two companies.
-- [ ] Run the [release checks](#verification-for-each-release) and verify provider operations in Stripe test mode before enabling each write.
-
-**Done when** — An operator can complete each allowed action from the console, explain a blocked action and find the outcome on the affected record. Tests demonstrate that unrelated companies, customer self-service and protected financial fields are unaffected.
+**Done when** — Verify all four actions in English and Polish. Test that stale or unauthorized changes are rejected and that a membership change affects only the selected company.
 
 ## Milestone 6 — Billing and product configuration
 
