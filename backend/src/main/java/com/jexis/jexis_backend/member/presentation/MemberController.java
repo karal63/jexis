@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.member.presentation;
 
+import com.jexis.jexis_backend.admin.AdminQuery;
 import java.util.List;
 import java.util.UUID;
 
@@ -59,9 +60,12 @@ public class MemberController {
             @RequestParam(required = false) String search,
             @RequestParam(required = false) Role role,
             @RequestParam(required = false) String sortBy,
-            @RequestParam(required = false) String sortDirection) {
-        Page<Member> membersPage = getMembersUseCase.execute(page,
-                pageSize, search, role, sortBy, sortDirection);
+            @RequestParam(required = false) String sortDirection,
+            @RequestHeader(value = "X-Jexis-Search", required = false) String encodedSearch,
+            @RequestParam(required = false) UUID accountId,
+            @RequestParam(required = false) UUID userId) {
+        Page<Member> membersPage = getMembersUseCase.execute(page, pageSize,
+                AdminQuery.search(encodedSearch, search), role, sortBy, sortDirection, accountId, userId);
 
         return mapToPageAdminResponse(membersPage, page, pageSize);
     }

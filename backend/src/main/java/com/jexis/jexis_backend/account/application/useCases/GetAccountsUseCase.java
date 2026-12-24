@@ -1,50 +1,33 @@
 package com.jexis.jexis_backend.account.application.useCases;
 
+import com.jexis.jexis_backend.account.domain.entities.Account;
+import com.jexis.jexis_backend.account.domain.exception.AccountNotFoundException;
+import com.jexis.jexis_backend.account.infrastructure.AccountRepository;
+import com.jexis.jexis_backend.admin.AdminQuery;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
-import com.jexis.jexis_backend.account.domain.entities.Account;
-import com.jexis.jexis_backend.account.infrastructure.AccountRepository;
-
-/**
- * GetAccountsUseCase
- *
- * This service class implements the use case for retrieving accounts with
- * pagination and optional search. Returns a Page<Account> so callers can
- * access paging metadata.
- *
- * Author: Leo
- */
 @Service
+@RequiredArgsConstructor
 public class GetAccountsUseCase {
-    AccountRepository repo;
+    private final AccountRepository repo;
 
-    public GetAccountsUseCase(AccountRepository repo) {
-        this.repo = repo;
+    // Staff may investigate archived companies. Customer reads still use GetAccountUseCase.
+    public Account detail(UUID id) {
+        return repo.findById(id).orElseThrow(AccountNotFoundException::new);
     }
 
-    /**
-     * Fetch paginated accounts, optionally filtered by search term.
-     *
-     * @param page 1-based page number
-     * @param pageSize size of page
-     * @param search optional search string
-     * @return paginated accounts
-     */
-    public Page<Account> execute(int page, int pageSize, String search) {
-        int p = Math.max(0, page - 1);
-
-        Sort sort = Sort.by(Sort.Direction.DESC, "createdAt");
-
-        Pageable pageable = PageRequest.of(p, pageSize, sort);
-
-        if (search == null || search.isBlank()) {
-            return repo.findAllByIsDeletedFalse(pageable);
-        }
-
-        return repo.searchAll(search.trim(), pageable);
+    public Page<Account> execute(int page, int pageSize, String search, Boolean deleted,
+                                 String sortBy, String sortDirection) {
+        String field = switch (sortBy == null ? "" : sortBy) {
+            case "", "createdAt" -> "createdAt";
+            case "firstName", "country", "email", "updatedAt" -> sortBy;
+            default -> throw new AdminQuery.InvalidQuery();
+        };
+        var sort = Sort.by(AdminQuery.direction(sortDirection), field, "id");
+        return repo.searchAll(AdminQuery.literal(search), deleted, AdminQuery.page(page, pageSize, sort));
     }
 }

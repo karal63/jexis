@@ -65,20 +65,18 @@ public interface MemberRepository extends JpaRepository<Member, UUID> {
 
     @Query("""
             SELECT m FROM Member m
-            WHERE
-               (
-                  :search IS NULL
-                  OR cast(m.id as string) LIKE concat('%', CAST(:search AS text), '%')
-                  OR lower(m.user.firstName) LIKE concat('%', CAST(:search AS text), '%')
-                  OR lower(m.user.lastName) LIKE concat('%', CAST(:search AS text), '%')
-                  OR lower(m.user.email) LIKE concat('%', CAST(:search AS text), '%')
-              )
+            WHERE (:accountId IS NULL OR m.account.id = :accountId)
+              AND (:userId IS NULL OR m.user.id = :userId)
               AND (:role IS NULL OR m.role = :role)
-        """)
-    Page<Member> findMembersWithFilters(
-            Pageable pageable,
-            @Param("search") String search,
-            @Param("role") Role role);
+              AND (cast(:search as text) IS NULL
+                  OR cast(m.id as string) = :search OR cast(m.user.id as string) = :search
+                  OR lower(m.displayName) LIKE concat('%', CAST(:search AS text), '%') ESCAPE '!'
+                  OR lower(concat(m.user.firstName, ' ', m.user.lastName))
+                        LIKE concat('%', CAST(:search AS text), '%') ESCAPE '!'
+                  OR lower(m.user.email) LIKE concat('%', CAST(:search AS text), '%') ESCAPE '!'
+                  OR lower(m.user.publicId) LIKE concat('%', CAST(:search AS text), '%') ESCAPE '!')
+            """)
+    Page<Member> findMembersWithFilters(Pageable pageable, String search, Role role, UUID accountId, UUID userId);
 
     @Query("""
             SELECT m FROM Member m

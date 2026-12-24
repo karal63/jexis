@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.user.presentation;
 
+import com.jexis.jexis_backend.admin.AdminQuery;
 import com.jexis.jexis_backend.auth.infrastructure.security.RequireStepUp;
 import com.jexis.jexis_backend.auth.application.security.StepUpService.Purpose;
 import java.net.URI;
@@ -69,14 +70,7 @@ public class UserController {
             @RequestParam(required = false) Boolean isActivated,
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDirection) {
-        // The console keeps personal search terms out of URLs and access logs.
-        if (encodedSearch != null) {
-            try {
-                search = java.net.URLDecoder.decode(encodedSearch, java.nio.charset.StandardCharsets.UTF_8);
-            } catch (IllegalArgumentException ex) {
-                throw new GetUsersUseCase.InvalidQuery();
-            }
-        }
+        search = AdminQuery.search(encodedSearch, search);
         Page<User> pageResult =
                 getUsersUseCase.execute(page, pageSize, search, role, isActivated, sortBy, sortDirection);
         return mapToPageAdminResponse(pageResult, page, pageSize);

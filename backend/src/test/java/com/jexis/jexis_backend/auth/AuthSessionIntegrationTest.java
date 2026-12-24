@@ -9,6 +9,8 @@ import com.jexis.jexis_backend.auth.domain.exception.InvalidRtException;
 import com.jexis.jexis_backend.auth.infrastructure.AuthSessionRepository;
 import com.jexis.jexis_backend.auth.infrastructure.security.JwtUtil;
 import com.jexis.jexis_backend.common.hashUtils.HashUtils;
+import com.jexis.jexis_backend.invitation.domain.MemberInvitation;
+import com.jexis.jexis_backend.invitation.infrastructure.InvitationRepository;
 import com.jexis.jexis_backend.member.domain.entities.Member;
 import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
@@ -44,6 +46,7 @@ class AuthSessionIntegrationTest {
     @Autowired AuthSessionRepository repository;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean UserRepository users;
     @Autowired MemberRepository members;
+    @Autowired InvitationRepository invitations;
     @Autowired com.jexis.jexis_backend.account.infrastructure.AccountRepository accounts;
     @Autowired RefreshTokensUseCase refresh;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
@@ -542,14 +545,49 @@ class AuthSessionIntegrationTest {
         }
     }
 
-    @Test void adminDirectoryFiltersSortsAndMasksContacts() throws Exception {
+    private String verifiedAdmin() throws Exception {
         var e = enroll();
         var actor = e.user();
         actor.setIsActivated(true);
         actor.setRoles(List.of(UserRole.ADMIN));
         users.saveAndFlush(actor);
-        String verified = accessCookie(mfa(beginLogin(actor), "/auth/2fa/verify",
+        return accessCookie(mfa(beginLogin(actor), "/auth/2fa/verify",
                 Map.of("method", "TOTP", "code", otp(e.secret(), 1))));
+    }
+
+    @Test void adminCompanyAndMemberReadsAreScopedAndMasked() throws Exception {
+        var verified = verifiedAdmin();
+        var owner = user();
+        var shared = user();
+        var company = accounts.save(new Account(owner.getEmail(), "acct_" + UUID.randomUUID(), owner));
+        var other = accounts.save(new Account(shared.getEmail(), "acct_" + UUID.randomUUID(), shared));
+        var sender = members.save(new Member(company, owner, Role.OWNER));
+        var employee = members.save(new Member(company, shared, Role.MEMBER));
+        var second = members.save(new Member(other, shared, Role.OWNER));
+        var invitation = new MemberInvitation(company, sender, "pending@example.com", Role.ADMIN, Instant.now());
+        invitation.notifyCapacity(Instant.now());
+        invitations.save(invitation);
+        var unrelated = invitations.save(new MemberInvitation(other, second, "outside@example.com", Role.ADMIN, Instant.now()));
+        String path = "/admin/accounts/" + company.getId();
+        var result = request("GET", "/admin/accounts", verified, null,
+                Map.of("X-Jexis-Search", company.getConnectAccountId()));
+        assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
+        assertThat(result.body()).contains(company.getId().toString()).doesNotContain(other.getId().toString(), owner.getEmail());
+        assertThat(request("GET", path, verified, null).body()).contains(owner.getPublicId()).doesNotContain(owner.getEmail());
+        assertThat(request("GET", path, cookie(sessions.create(owner.getId())), null).statusCode()).isEqualTo(403);
+        assertThat(request("GET", "/admin/accounts/" + UUID.randomUUID(), verified, null).statusCode()).isEqualTo(404);
+        assertThat(request("GET", "/admin/accounts?pageSize=101", verified, null).statusCode()).isEqualTo(400);
+        String byUser = "/admin/members?userId=" + shared.getId();
+        assertThat(request("GET", byUser, verified, null).body()).contains(employee.getId().toString(), second.getId().toString());
+        assertThat(request("GET", byUser + "&accountId=" + company.getId(), verified, null).body())
+                .contains(employee.getId().toString()).doesNotContain(second.getId().toString(), sender.getId().toString());
+        assertThat(request("GET", path + "/invitations", verified, null).body())
+                .contains("p***@example.com", invitation.getCapacityNotifiedAt().toString().substring(0, 10), "PENDING")
+                .doesNotContain(invitation.getEmail(), unrelated.getId().toString());
+    }
+
+    @Test void adminDirectoryFiltersSortsAndMasksContacts() throws Exception {
+        String verified = verifiedAdmin();
         var first = user();
         var second = user();
         var term = UUID.randomUUID().toString();

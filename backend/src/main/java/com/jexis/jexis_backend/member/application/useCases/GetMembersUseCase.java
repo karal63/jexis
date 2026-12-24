@@ -3,7 +3,9 @@ package com.jexis.jexis_backend.member.application.useCases;
 import java.util.List;
 
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
+import com.jexis.jexis_backend.admin.AdminQuery;
+import java.util.UUID;
+import java.util.Locale;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -25,28 +27,22 @@ public class GetMembersUseCase {
         return members;
     }
 
-    public Page<Member> execute(int page, int pageSize, String search, Role role, String sortBy, String sortDirection) {
-        Pageable pageable = PageRequest.of(Math.max(0, page - 1), pageSize, buildSort(sortBy, sortDirection));
-        return repo.findMembersWithFilters(pageable, normalize(search), role);
+    public Page<Member> execute(int page, int pageSize, String search, Role role, String sortBy,
+                                String sortDirection, UUID accountId, UUID userId) {
+        Pageable pageable = AdminQuery.page(page, pageSize, buildSort(sortBy, sortDirection));
+        return repo.findMembersWithFilters(pageable, AdminQuery.literal(search), role, accountId, userId);
     }
 
     private Sort buildSort(String sortBy, String sortDirection) {
-        Sort.Direction direction = sortDirection == null || sortDirection.isBlank()
-                ? Sort.Direction.DESC
-                : Sort.Direction.fromString(sortDirection);
-
-        String property = switch (sortBy == null ? "" : sortBy.trim().toLowerCase()) {
-            case "firstname", "firstName" -> "user.firstName";
-            case "lastname", "lastName" -> "user.lastName";
+        Sort.Direction direction = AdminQuery.direction(sortDirection);
+        String property = switch (sortBy == null ? "" : sortBy.trim().toLowerCase(Locale.ROOT)) {
+            case "firstname" -> "user.firstName";
+            case "lastname" -> "user.lastName";
             case "email" -> "user.email";
             case "role" -> "role";
-            default -> "id";
+            case "", "id" -> "id";
+            default -> throw new AdminQuery.InvalidQuery();
         };
-
-        return Sort.by(direction, property);
-    }
-
-    private String normalize(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
+        return property.equals("id") ? Sort.by(direction, "id") : Sort.by(direction, property, "id");
     }
 }

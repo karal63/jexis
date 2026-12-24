@@ -35,9 +35,22 @@ public interface AccountRepository extends JpaRepository<Account, UUID> {
 
     Page<Account> findAllByOwnerIdAndIsDeletedFalse(UUID ownerId, Pageable pageable);
 
-    // Search across firstName, lastName and email (case-insensitive)
-    @Query("select a from Account a where (lower(a.firstName) like lower(concat('%', :search, '%')) or lower(a.lastName) like lower(concat('%', :search, '%')) or lower(a.email) like lower(concat('%', :search, '%'))) ")
-    Page<Account> searchAll(@Param("search") String search, Pageable pageable);
+    @Query("""
+            select a from Account a
+            where (:deleted is null or a.isDeleted = :deleted) and (
+                cast(:term as text) is null
+                or cast(a.id as string) = :term
+                or lower(a.connectAccountId) like concat('%', cast(:term as text), '%') escape '!'
+                or lower(concat(coalesce(a.firstName, ''), ' ', coalesce(a.lastName, '')))
+                    like concat('%', cast(:term as text), '%') escape '!'
+                or lower(a.email) like concat('%', cast(:term as text), '%') escape '!'
+                or lower(a.owner.email) like concat('%', cast(:term as text), '%') escape '!'
+                or lower(concat(a.owner.firstName, ' ', a.owner.lastName))
+                    like concat('%', cast(:term as text), '%') escape '!'
+                or lower(a.owner.publicId) like concat('%', cast(:term as text), '%') escape '!'
+                or cast(a.owner.id as string) = :term)
+            """)
+    Page<Account> searchAll(String term, Boolean deleted, Pageable pageable);
 
     @Query("select a from Account a where (coalesce(a.isDeleted, false) = false) and a.owner.id = :ownerId and (lower(a.firstName) like lower(concat('%', :search, '%')) or lower(a.lastName) like lower(concat('%', :search, '%')) or lower(a.email) like lower(concat('%', :search, '%'))) ")
     Page<Account> searchByOwner(@Param("ownerId") UUID ownerId, @Param("search") String search, Pageable pageable);
