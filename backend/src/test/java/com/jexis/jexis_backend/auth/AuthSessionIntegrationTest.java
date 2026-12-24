@@ -1,6 +1,19 @@
 package com.jexis.jexis_backend.auth;
 
 import com.jexis.jexis_backend.account.domain.entities.Account;
+import com.jexis.jexis_backend.audit.domain.AuditAction;
+import com.jexis.jexis_backend.audit.domain.AuditLog;
+import com.jexis.jexis_backend.audit.infrastructure.AuditLogRepository;
+import com.jexis.jexis_backend.plan.domain.entities.Plan;
+import com.jexis.jexis_backend.plan.domain.entities.Price;
+import com.jexis.jexis_backend.plan.infrastructure.PlanRepository;
+import com.jexis.jexis_backend.plan.infrastructure.PriceRepository;
+import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
+import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
+import com.jexis.jexis_backend.subscription.infrastructure.SubscriptionRepository;
+import com.jexis.jexis_backend.invoice.domain.entities.Invoice;
+import com.jexis.jexis_backend.invoice.domain.enums.InvoiceStatus;
+import com.jexis.jexis_backend.invoice.infrastructure.InvoiceRepository;
 import com.jexis.jexis_backend.auth.application.dto.TokenPair;
 import com.jexis.jexis_backend.auth.application.security.AuthSessionService;
 import com.jexis.jexis_backend.auth.application.useCases.RefreshTokensUseCase;
@@ -584,6 +597,52 @@ class AuthSessionIntegrationTest {
         assertThat(request("GET", path + "/invitations", verified, null).body())
                 .contains("p***@example.com", invitation.getCapacityNotifiedAt().toString().substring(0, 10), "PENDING")
                 .doesNotContain(invitation.getEmail(), unrelated.getId().toString());
+    }
+
+    @Autowired AuditLogRepository activity;
+    @Autowired PlanRepository plans;
+    @Autowired PriceRepository prices;
+    @Autowired SubscriptionRepository subscriptions;
+    @Autowired InvoiceRepository invoices;
+
+    @Test void companyBillingActivityLimitsAndSearchUseOnlyPermittedSummaries() throws Exception {
+        var verified = verifiedAdmin();
+        var owner = user();
+        var company = accounts.save(new Account(owner.getEmail(), "acct_" + UUID.randomUUID(), owner));
+        var unrelated = accounts.save(new Account(owner.getEmail(), "acct_" + UUID.randomUUID(), owner));
+        String path = "/admin/accounts/" + company.getId();
+        var limits = request("GET", path + "/limits", verified, null);
+        assertThat(limits.body()).contains("NO_ELIGIBLE_SUBSCRIPTION", "CARDS", "MEMBERS", "CARDHOLDERS", "WALLETS");
+        var plan = plans.save(new Plan(null, "New plan", UUID.randomUUID().toString(), null, true, null));
+        var price = prices.save(new Price(plan, null, "usd", 200L, "month", 1, true));
+        for (Account account : List.of(company, unrelated)) {
+            var subscription = new Subscription(owner, account, plan, price, "sub_" + account.getId(),
+                    SubscriptionStatus.ACTIVE, LocalDateTime.now().minusDays(1), null, false);
+            subscription.setStripePaymentMethodId("pm_private");
+            subscriptions.save(subscription);
+            var invoice = new Invoice(subscription, "in_" + account.getId(), 200L, "usd", InvoiceStatus.PAID,
+                    "private_pdf", "private_url");
+            invoice.setInvoiceNumber("no_" + account.getId());
+            invoices.save(invoice);
+            activity.save(new AuditLog(account.getId(), owner.getId(), owner.getEmail(), AuditLog.ActorType.USER,
+                    AuditAction.ACCOUNT_CREATED, AuditLog.ResourceType.ACCOUNT, account.getId(),
+                    "private_label", Map.of(), Map.of("name", "private_value")));
+        }
+        assertThat(request("GET", path + "/limits", verified, null).body()).contains("LIMIT_NOT_CONFIGURED");
+        for (var section : List.of("activity", "subscriptions", "invoices")) {
+            var result = request("GET", path + "/" + section, verified, null);
+            assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
+            assertThat(result.body()).contains(company.getId().toString(), "\"total\":1")
+                    .doesNotContain(unrelated.getId().toString(), owner.getEmail(), "private");
+        }
+        for (String term : List.of(company.getConnectAccountId(), "sub_" + company.getId(),
+                "in_" + company.getId(), company.getId().toString())) {
+            var result = request("GET", "/admin/search", verified, null, Map.of("X-Jexis-Search", term));
+            assertThat(result.body()).contains(company.getId().toString())
+                    .doesNotContain(unrelated.getId().toString(), owner.getEmail(), "private");
+        }
+        var result = request("GET", "/admin/search", verified, null, Map.of("X-Jexis-Search", owner.getEmail()));
+        assertThat(result.body()).contains(owner.getPublicId()).doesNotContain(owner.getEmail());
     }
 
     @Test void adminDirectoryFiltersSortsAndMasksContacts() throws Exception {

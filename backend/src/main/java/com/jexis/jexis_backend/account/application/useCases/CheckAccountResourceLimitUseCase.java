@@ -15,6 +15,8 @@ import com.jexis.jexis_backend.subscription.infrastructure.SubscriptionRepositor
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import com.jexis.jexis_backend.subscription.application.dto.EffectiveSubscriptionEntitlementDto;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -39,21 +41,47 @@ public class CheckAccountResourceLimitUseCase {
             throw new ResourceLimitException(400, "INVALID_QUANTITY", "Quantity must be a nonnegative integer");
         }
         getAccountUseCase.execute(accountId);
+        return check(accountId, resource, additionalQuantity, configuration(accountId)).decision();
+    }
+
+    public record ResourceCheck(AccountResource resource, EffectiveSubscriptionEntitlementDto.Source source,
+                                AccountResourceLimitDto decision) {}
+
+    private record Configuration(List<EffectiveSubscriptionEntitlementDto> entitlements, String denial) {}
+
+    private Configuration configuration(UUID accountId) {
+        var subscriptions = eligibleSubscriptions(accountId);
+        if (subscriptions.isEmpty()) return new Configuration(List.of(), "NO_ELIGIBLE_SUBSCRIPTION");
+        if (subscriptions.size() != 1) return new Configuration(List.of(), "AMBIGUOUS_SUBSCRIPTION");
+        return new Configuration(getEntitlements.execute(subscriptions.get(0).getId()), null);
+    }
+
+    // Resolve eligibility and overrides once for the whole report. Check one additional unit.
+    public List<ResourceCheck> overview(UUID accountId) {
+        getAccountUseCase.execute(accountId);
+        var config = configuration(accountId);
+        return Arrays.stream(AccountResource.values())
+                .map(resource -> check(accountId, resource, 1, config)).toList();
+    }
+
+    private ResourceCheck check(UUID accountId, AccountResource resource, long quantity, Configuration config) {
         long used = switch (resource) {
             case CARDS -> cardRepository.countResourceUsage(accountId, List.of(CardStatus.active, CardStatus.inactive));
             case MEMBERS -> memberRepository.countByAccountId(accountId);
             case CARDHOLDERS -> cardHolderRepository.countByAccountIdAndIsDeletedFalse(accountId);
             case WALLETS -> walletRepository.countByAccountIdAndIsDeletedFalse(accountId);
         };
-        List<Subscription> subscriptions = eligibleSubscriptions(accountId);
-        if (subscriptions.isEmpty()) return denied(used, additionalQuantity, "NO_ELIGIBLE_SUBSCRIPTION");
-        if (subscriptions.size() != 1) return denied(used, additionalQuantity, "AMBIGUOUS_SUBSCRIPTION");
-
-        var entitlement = getEntitlements.execute(subscriptions.get(0).getId()).stream()
+        var entitlement = config.entitlements().stream()
                 .filter(item -> resource.entitlementKey().equals(item.key())).findFirst();
-        if (entitlement.isEmpty()) return denied(used, additionalQuantity, "LIMIT_NOT_CONFIGURED");
-        String value = entitlement.get().value();
+        if (entitlement.isEmpty()) {
+            String reason = config.denial() == null ? "LIMIT_NOT_CONFIGURED" : config.denial();
+            return new ResourceCheck(resource, null, denied(used, quantity, reason));
+        }
+        var item = entitlement.get();
+        return new ResourceCheck(resource, item.source(), evaluate(used, quantity, item.value()));
+    }
 
+    private AccountResourceLimitDto evaluate(long used, long additionalQuantity, String value) {
         // The entitlement type is a business category; the resource key defines this value as a limit.
         if (value == null || !value.matches("[0-9]+")) {
             return denied(used, additionalQuantity, "INVALID_LIMIT_CONFIGURATION");

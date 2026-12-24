@@ -11,6 +11,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface AuditLogRepository extends Repository<AuditLog, UUID> {
+    Page<AuditLog> findByAccountId(UUID accountId, Pageable pageable);
+
     AuditLog save(AuditLog event);
 
     boolean existsByAccountIdAndResourceTypeAndResourceIdAndAction(UUID accountId,
