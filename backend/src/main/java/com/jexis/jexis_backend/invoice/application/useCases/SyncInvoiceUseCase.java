@@ -48,6 +48,11 @@ public class SyncInvoiceUseCase {
         // Subscription sync takes the account lock. Read after it to serialize duplicate deliveries.
         Invoice invoice = invoiceRepository.findByStripeInvoiceId(stripeInvoice.getId()).orElseGet(Invoice::new);
         InvoiceStatus status = mapInvoiceStatus(stripeInvoice.getStatus());
+        // A delayed failure webhook must not reopen an invoice or erase a successful payment.
+        if (failureTime != null && (invoice.getFirstPaymentFailure() == null
+                || failureTime.isBefore(invoice.getFirstPaymentFailure()))) {
+            invoice.setFirstPaymentFailure(failureTime);
+        }
         if (invoice.getStatus() == InvoiceStatus.PAID && status == InvoiceStatus.OPEN) return;
 
         if (invoice.getId() == null && stripeInvoice.getCreated() != null) {
@@ -61,8 +66,12 @@ public class SyncInvoiceUseCase {
         invoice.setAmountPaid(stripeInvoice.getAmountPaid());
         invoice.setCurrency(stripeInvoice.getCurrency());
         invoice.setStatus(status);
-        if (status == InvoiceStatus.PAID) invoice.setPaymentFailedAt(null);
-        else if (failureTime != null && (invoice.getPaymentFailedAt() == null
+        if (status == InvoiceStatus.PAID) {
+            var transitions = stripeInvoice.getStatusTransitions();
+            if (transitions != null && transitions.getPaidAt() != null)
+                invoice.setPaidAt(java.time.Instant.ofEpochSecond(transitions.getPaidAt()));
+            invoice.setPaymentFailedAt(null);
+        } else if (failureTime != null && (invoice.getPaymentFailedAt() == null
                 || failureTime.isBefore(invoice.getPaymentFailedAt()))) invoice.setPaymentFailedAt(failureTime);
         invoice.setInvoicePdf(stripeInvoice.getInvoicePdf());
         invoice.setHostedInvoiceUrl(stripeInvoice.getHostedInvoiceUrl());

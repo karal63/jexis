@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.config;
 
+import com.jexis.jexis_backend.admin.AdminAnalyticsController;
+import com.jexis.jexis_backend.admin.AdminQuery;
 import com.jexis.jexis_backend.admin.FinancialInvestigation;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import java.util.Map;
@@ -17,7 +19,7 @@ import static org.assertj.core.api.Assertions.*;
 /** Every test owns a random schema; no existing tables or schemas are modified. */
 @Tag("postgres")
 class MigrationIntegrationTest {
-    private static final int LATEST = 30;
+    private static final int LATEST = 31;
     private DriverManagerDataSource dataSource;
     private JdbcTemplate jdbc;
     private String schema;
@@ -68,6 +70,54 @@ class MigrationIntegrationTest {
                 : "INSERT INTO accounts (id, owner_id, connect_account_id, is_deleted, created_at) VALUES (?, ?, 'acct_test', false, now())";
         jdbc.update(insertAccount, UUID.randomUUID(), userId);
         return userId;
+    }
+
+    @Test
+    void comparesUtcPaymentsAndHistoricalSubscriptionSnapshots() {
+        flyway.migrate();
+        var analytics = new AdminAnalyticsController(JdbcClient.create(dataSource));
+        var day = java.time.LocalDate.of(2025, 5, 2);
+        assertThatThrownBy(() -> analytics.overview(day, day.minusDays(1))).isInstanceOf(AdminQuery.InvalidQuery.class);
+        assertThatThrownBy(() -> analytics.overview(day.minusDays(366), day)).isInstanceOf(AdminQuery.InvalidQuery.class);
+        assertThat(analytics.overview(day, day).current().subscriptions().active()).isZero();
+        UUID owner = insertUserAndAccount(false);
+        jdbc.update("UPDATE accounts SET created_at='2025-05-01'");
+        jdbc.update("""
+                INSERT INTO prices(id, plan_id, unit_amount, currency, interval, interval_count, active, created_at)
+                SELECT gen_random_uuid(), id, 24000, 'eur', 'year', 2, true, now() FROM plans WHERE code='enterprise'
+                """);
+        jdbc.update("""
+                INSERT INTO subscriptions(id,user_id,account_id,plan_id,price_id,status,cancel_at_period_end,
+                    current_period_start,created_at,stripe_subscription_id)
+                SELECT gen_random_uuid(),?,a.id,p.plan_id,p.id,'ACTIVE',false,now(),'2025-05-01','sub_test'
+                FROM accounts a CROSS JOIN prices p WHERE p.currency='eur'
+                """, owner);
+        jdbc.update("""
+                INSERT INTO audit_logs(id,account_id,actor_name,actor_type,action,resource_type,resource_id,
+                                            resource_name,changes,created_at)
+                SELECT gen_random_uuid(),s.account_id,'Stripe','STRIPE','SUBSCRIPTION_CHANGED','SUBSCRIPTION',s.id,
+                    'Plan',jsonb_build_object('status',jsonb_build_object('before','PAST_DUE'),
+                        'priceId',jsonb_build_object('before',p.default_price_id)),'2025-05-02 00:00Z'
+                FROM subscriptions s CROSS JOIN plans p WHERE p.code='free'
+                """);
+        jdbc.update("""
+                INSERT INTO invoices(id,subscription_id,amount_paid,currency,status,stripe_invoice_id,created_at,
+                                     first_payment_failure,paid_at)
+                SELECT gen_random_uuid(),id,24000,'eur','PAID','in_test','2025-05-01','2025-05-01 23:59Z','2025-05-02 00:00Z'
+                FROM subscriptions
+                """);
+        var report = analytics.overview(day, day);
+        assertThat(report.previous().counts().newCompanies()).isOne();
+        assertThat(report.previous().counts().failedPayments()).isOne();
+        assertThat(report.previous().subscriptions().pastDue()).isOne();
+        assertThat(report.previous().revenue()).isEmpty();
+        assertThat(report.previous().mrr()).isEmpty();
+        assertThat(report.current().counts().activeCompanies()).isOne();
+        assertThat(report.current().counts().newCompanies()).isZero();
+        assertThat(report.current().subscriptions().payingCustomers()).isOne();
+        assertThat(report.current().plans()).containsEntry("Enterprise (enterprise)", 1L);
+        assertThat(report.current().mrr().get("EUR")).isEqualByComparingTo("1000");
+        assertThat(report.current().revenue().get("EUR")).isEqualByComparingTo("24000");
     }
 
     @Test
@@ -126,6 +176,16 @@ class MigrationIntegrationTest {
         jdbc.update("UPDATE cards SET replacement_pending=false");
         jdbc.update("UPDATE disputes SET status='WON'");
         assertThat(reads.reviews(false, null, null, 1, 10, "asc").total()).isZero();
+        jdbc.update("UPDATE transactions SET created_at='2025-05-01'");
+        jdbc.update("UPDATE disputes SET created_at='2025-05-01'");
+        jdbc.update("UPDATE authorizations SET approved=false, created_at='2025-05-01'");
+        var day = java.time.LocalDate.of(2025, 5, 1);
+        var summary = new AdminAnalyticsController(JdbcClient.create(dataSource)).overview(day, day).current();
+        assertThat(summary.counts().declines()).isOne();
+        assertThat(summary.counts().transactions()).isEqualTo(2);
+        assertThat(summary.counts().refunds()).isOne();
+        assertThat(summary.counts().disputes()).isOne();
+        assertThat(summary.volume().get("USD")).isEqualByComparingTo("600");
     }
 
     @Test
