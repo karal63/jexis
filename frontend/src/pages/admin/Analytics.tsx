@@ -114,12 +114,16 @@ function Results({ current, previous }: Report) {
                             : previous[key];
                     const currencies = keys(a, b);
                     return (
-                        <section key={key} className={panel}>
-                            <h2 className="flex items-center justify-between gap-2 text-sm font-medium text-muted-foreground">
+                        <section key={key} className={panel + " @container"}>
+                            <h2 className="flex min-h-10 items-start justify-between gap-2 text-sm font-medium text-muted-foreground">
                                 {label}
                                 <Icon size={17} className="shrink-0 text-brand-leaf" aria-hidden />
                             </h2>
-                            {!currencies.length && <p className="mt-3 text-2xl font-bold">0</p>}
+                            {!currencies.length && (
+                                <p className="mt-3 text-[clamp(1.125rem,10cqw,1.5rem)] font-bold">
+                                    0
+                                </p>
+                            )}
                             {currencies.map((currency) => {
                                 const format = (n: number) =>
                                     currency === "count"
@@ -132,8 +136,8 @@ function Results({ current, previous }: Report) {
                                     prior = b[currency] ?? 0;
                                 return (
                                     <div key={currency} className="mt-3 space-y-1 tabular-nums">
-                                        <p className="text-2xl font-bold tracking-tight wrap-anywhere">
-                                            {format(value)}
+                                        <p className="text-[clamp(1.125rem,10cqw,1.5rem)] font-bold tracking-tight wrap-anywhere">
+                                            {format(value).replaceAll("\u00a0", " ")}
                                         </p>
                                         <p className="text-xs text-muted-foreground">
                                             <span className="mr-2 font-semibold text-foreground">

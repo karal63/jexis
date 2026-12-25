@@ -1,6 +1,7 @@
 import {
     ArrowLeft,
     LayoutDashboard,
+    Activity,
     Building2,
     CalendarClock,
     ReceiptText,
@@ -12,7 +13,8 @@ import {
     Users,
     type LucideIcon,
 } from "lucide-react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { OperationsNotice } from "./Operations";
+import { Link, NavLink, Outlet, useMatch } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
 import { catalog, sections } from "@/features/admin/finance/catalog";
 import GlobalSearch from "@/features/admin/GlobalSearch";
@@ -85,6 +87,8 @@ function AdminSidebar({ collapsed }: { collapsed: boolean }) {
             >
                 {can("admin.analytics.read") &&
                     navigationLink("/admin/dashboard", t("analytics.title"), LayoutDashboard)}
+                {can("admin.operations.read") &&
+                    navigationLink("/admin/operations", t("operations.title"), Activity)}
                 {can("admin.users.read") && navigationLink("/admin/users", t("admin.users"), Users)}
                 {can("admin.companies.read") &&
                     navigationLink("/admin/companies", t("admin.companies"), Building2)}
@@ -148,6 +152,7 @@ function AdminSidebar({ collapsed }: { collapsed: boolean }) {
 }
 
 export default function AdminLayout() {
+    const monitoring = useMatch("/admin/operations");
     const { can } = useAdminAccess();
     const { t } = useI18n();
     return (
@@ -174,6 +179,7 @@ export default function AdminLayout() {
             }
             contentClassName="max-w-[1360px]"
         >
+            {can("admin.operations.read") && !monitoring && <OperationsNotice />}
             <Outlet />
         </WorkspaceShell>
     );

@@ -7,6 +7,7 @@ import { useAppSelector } from "@/app/hooks";
 export type AdminPermission =
     | "admin.console.access"
     | "admin.analytics.read"
+    | "admin.operations.read"
     | "admin.actions.read"
     | "admin.sessions.revoke"
     | "admin.users.suspend"
@@ -76,10 +77,11 @@ export function useAdminAccess() {
 
 // Sensitive arguments and rows live only inside the mounted, session-scoped page.
 // Use the app's RTK base query for refresh and step-up without retaining records in Redux.
-export function useAdminRead<T>(url: string, search?: string) {
+export function useAdminRead<T>(url: string, search?: string, pollMs?: number) {
     const store = useStore();
     const { deny } = useAdminAccess();
     const [attempt, retry] = useState(0);
+    const [poll, refresh] = useState(0);
     const key = JSON.stringify([url, search, attempt]);
     const [result, setResult] = useState<{ key: string; data?: T; error?: unknown }>();
     useEffect(() => {
@@ -97,7 +99,14 @@ export function useAdminRead<T>(url: string, search?: string) {
             },
         );
         return () => controller.abort();
-    }, [store, url, search, key, deny]);
+    }, [store, url, search, key, deny, poll]);
+    // Wait for settlement before scheduling the next read. Keep the current
+    // snapshot visible during automatic refreshes of the same URL.
+    useEffect(() => {
+        if (!pollMs || result?.key !== key) return;
+        const timer = window.setTimeout(() => refresh((n) => n + 1), pollMs);
+        return () => window.clearTimeout(timer);
+    }, [result, pollMs, key]);
     const current = result?.key === key ? result : undefined;
     return {
         currentData: current?.data,

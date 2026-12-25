@@ -124,10 +124,69 @@ describe("admin workspace", () => {
         );
     });
 
-    it.each(["dashboard"])("blocks restricted %s data before requesting it", async (page) => {
-        const { requests } = mount("/admin/" + page, () => json(grants));
-        expect(await screen.findByRole("alert")).toHaveTextContent("access");
-        expect(requests).toHaveLength(0);
+    it.each(["dashboard", "operations"])(
+        "blocks restricted %s data before requesting it",
+        async (page) => {
+            const { requests } = mount("/admin/" + page, () => json(grants));
+            expect(await screen.findByRole("alert")).toHaveTextContent("access");
+            expect(requests).toHaveLength(0);
+        },
+    );
+
+    it("links live alerts to job, queue and verified webhook details", async () => {
+        const time = "2026-03-20T14:00:00Z";
+        const { requests } = mount(
+            detail,
+            () => json([...grants, "admin.operations.read"]),
+            (req) => {
+                const path = new URL(req.url).pathname;
+                if (path.endsWith("/operations"))
+                    return json({
+                        checkedAt: time,
+                        alerts: ["BROKER", "WEBHOOK", "JOB"],
+                        recentWebhookFailures: 1,
+                        jobs: [
+                            {
+                                job: "InvitationExpiry.expireDue",
+                                status: "FAILED",
+                                failures: 1,
+                                startedAt: time,
+                                finishedAt: time,
+                                lastFailureAt: time,
+                                reason: "IllegalStateException",
+                            },
+                        ],
+                        outbox: { pending: 3, retrying: 1, oldest: time },
+                        queued: null,
+                        deadLetters: null,
+                    });
+                if (path.endsWith("/webhook-failures"))
+                    return json({
+                        items: [
+                            {
+                                id: "1",
+                                eventId: "evt_123",
+                                eventType: "invoice.paid",
+                                failedAt: time,
+                                reason: "InvoiceNotFoundException",
+                            },
+                        ],
+                        page: 1,
+                        pages: 1,
+                        total: 1,
+                        pageSize: 20,
+                    });
+                return json(person);
+            },
+        );
+        const alert = await screen.findByRole("link", { name: /Critical alerts/ });
+        expect(requests.some((req) => req.url.includes("webhook-failures"))).toBe(false);
+        await userEvent.click(alert);
+        expect(await screen.findByRole("heading", { name: "Invitation expiry" })).toBeVisible();
+        expect(screen.getAllByText("Unavailable")).toHaveLength(2);
+        expect(screen.getByRole("alert")).toHaveTextContent("RabbitMQ");
+        expect((await screen.findAllByText("evt_123")).length).toBeGreaterThan(0);
+        expect(screen.getAllByText("InvoiceNotFoundException").length).toBeGreaterThan(0);
     });
 
     it("opens permitted admin links in the mobile sidebar and closes it on navigation", async ({
