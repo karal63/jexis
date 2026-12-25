@@ -68,6 +68,68 @@ function mount(path: string, permissions: () => Response, resource?: (req: Reque
 }
 
 describe("admin workspace", () => {
+    it("compares periods by currency and validates dashboard date ranges", async () => {
+        const browser = userEvent.setup();
+        const period = {
+            from: "2025-01-02",
+            to: "2025-01-02",
+            counts: {
+                newCompanies: 1,
+                activeCompanies: 2,
+                failedPayments: 0,
+                transactions: 4,
+                declines: 1,
+                refunds: 1,
+                disputes: 0,
+            },
+            subscriptions: { active: 2, canceled: 0, pastDue: 0, payingCustomers: 1 },
+            plans: { "Free (free)": 1, "Pro (pro)": 1 },
+            mrr: { USD: 1500, EUR: 2000 },
+            revenue: {},
+            volume: { JPY: 500 },
+        };
+        const { requests } = mount(
+            "/admin",
+            () => json([...grants, "admin.analytics.read"]),
+            () =>
+                json({
+                    current: period,
+                    previous: {
+                        ...period,
+                        from: "2025-01-01",
+                        to: "2025-01-01",
+                        mrr: { USD: 1000 },
+                    },
+                }),
+        );
+        expect(await screen.findByText("Pro (pro)")).toBeVisible();
+        expect(screen.getByText(/USD\s*15.00/)).toBeVisible();
+        expect(screen.getByText(/EUR\s*20.00/)).toBeVisible();
+        expect(screen.getByText("+50%")).toBeVisible();
+        const from = screen.getByLabelText("From");
+        const to = screen.getByLabelText("To");
+        await browser.clear(from);
+        await browser.type(from, "2025-01-02");
+        await browser.clear(to);
+        await browser.type(to, "2025-01-01");
+        const apply = screen.getByRole("button", { name: "Apply dates" });
+        expect(apply).toBeDisabled();
+        await browser.clear(to);
+        await browser.type(to, "2025-01-02");
+        await browser.click(apply);
+        await waitFor(() =>
+            expect(requests.at(-1)?.url).toContain(
+                "/admin/analytics?from=2025-01-02&to=2025-01-02",
+            ),
+        );
+    });
+
+    it.each(["dashboard"])("blocks restricted %s data before requesting it", async (page) => {
+        const { requests } = mount("/admin/" + page, () => json(grants));
+        expect(await screen.findByRole("alert")).toHaveTextContent("access");
+        expect(requests).toHaveLength(0);
+    });
+
     it("opens permitted admin links in the mobile sidebar and closes it on navigation", async ({
         onTestFinished,
     }) => {

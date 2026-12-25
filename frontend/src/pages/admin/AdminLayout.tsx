@@ -1,5 +1,6 @@
 import {
     ArrowLeft,
+    LayoutDashboard,
     Building2,
     CalendarClock,
     ReceiptText,
@@ -82,6 +83,8 @@ function AdminSidebar({ collapsed }: { collapsed: boolean }) {
                 aria-label={t("admin.title")}
                 className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain text-sm font-semibold"
             >
+                {can("admin.analytics.read") &&
+                    navigationLink("/admin/dashboard", t("analytics.title"), LayoutDashboard)}
                 {can("admin.users.read") && navigationLink("/admin/users", t("admin.users"), Users)}
                 {can("admin.companies.read") &&
                     navigationLink("/admin/companies", t("admin.companies"), Building2)}

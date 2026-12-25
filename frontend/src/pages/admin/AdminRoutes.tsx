@@ -2,6 +2,8 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
 import AdminGuard, { RequireAdminPermission } from "@/features/admin/AdminGuard";
 import { catalog, sections } from "@/features/admin/finance/catalog";
+import { useAdminAccess } from "@/features/admin/access";
+import Analytics from "./Analytics";
 import Billing from "./Billing";
 import { billingSections } from "@/features/admin/billing/sections";
 import Finance from "./Finance";
@@ -12,13 +14,21 @@ import UsersDirectory from "./UsersDirectory";
 import UserDetails from "./UserDetails";
 import { AdminTableState } from "@/features/admin/AdminTable";
 
+function AdminHome() {
+    const { can } = useAdminAccess();
+    return <Navigate to={can("admin.analytics.read") ? "dashboard" : "users"} replace />;
+}
+
 export default function AdminRoutes() {
     const generation = useAppSelector((state) => state.session.generation);
     return (
         <Routes>
             <Route element={<AdminGuard key={generation} />}>
                 <Route element={<AdminLayout />}>
-                    <Route index element={<Navigate to="users" replace />} />
+                    <Route index element={<AdminHome />} />
+                    <Route element={<RequireAdminPermission permission="admin.analytics.read" />}>
+                        <Route path="dashboard" element={<Analytics />} />
+                    </Route>
                     <Route
                         path="users"
                         element={<RequireAdminPermission permission="admin.users.read" />}
