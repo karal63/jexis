@@ -4,7 +4,7 @@ import com.jexis.jexis_backend.common.logging.AsyncLogger;
 import com.jexis.jexis_backend.invoice.application.useCases.SyncInvoiceUseCase;
 import com.stripe.model.Event;
 import com.stripe.model.Invoice;
-import com.stripe.net.Webhook;
+import com.jexis.jexis_backend.operations.StripeWebhooks;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/webhooks/invoices")
 @RequiredArgsConstructor
 public class InvoiceWebhookController {
+    private final StripeWebhooks webhooks;
     private final SyncInvoiceUseCase syncInvoiceUseCase;
     @Value("${stripe.webhook.secret.invoice}")
     private String webhookSecret;
@@ -24,14 +25,10 @@ public class InvoiceWebhookController {
             @RequestBody String payload,
             @RequestHeader("Stripe-Signature") String sigHeader
     ) {
-        Event event;
+        return webhooks.handle(payload, sigHeader, webhookSecret, this::process);
+    }
 
-        try {
-            event = Webhook.constructEvent(payload, sigHeader, this.webhookSecret);
-        } catch (Exception ex) {
-            return ResponseEntity.badRequest().body("invalid signature");
-        }
-
+    private ResponseEntity<String> process(Event event) {
         switch (event.getType()) {
             case "invoice.finalized", "invoice.paid", "invoice.payment_failed" -> {
                 Invoice invoice = (Invoice) event.getDataObjectDeserializer()

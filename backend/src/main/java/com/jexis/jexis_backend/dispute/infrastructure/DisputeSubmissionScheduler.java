@@ -27,13 +27,16 @@ public class DisputeSubmissionScheduler {
     }
 
     @Scheduled(scheduler = "disputeTaskScheduler", fixedDelayString = "${application.disputes.poll-delay:5000}")
-    public void poll() {
+    public int poll() {
+        int failures = 0;
         for (var transactionId : submissions.findDue(Instant.now(), PageRequest.of(0, 10))) {
             try {
                 processor.process(transactionId);
             } catch (RuntimeException ex) {
+                failures++;
                 log.error("Dispute processing failed for transaction {} ({})", transactionId, ex.getClass().getSimpleName());
             }
         }
+        return failures;
     }
 }

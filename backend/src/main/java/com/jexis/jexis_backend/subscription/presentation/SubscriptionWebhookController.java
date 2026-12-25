@@ -8,7 +8,7 @@ import com.jexis.jexis_backend.subscription.application.useCases.SyncSubscriptio
 import com.stripe.model.Event;
 import com.stripe.model.Subscription;
 import com.stripe.model.SubscriptionSchedule;
-import com.stripe.net.Webhook;
+import com.jexis.jexis_backend.operations.StripeWebhooks;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/webhooks/subscriptions")
 @RequiredArgsConstructor
 public class SubscriptionWebhookController {
+    private final StripeWebhooks webhooks;
     private final SyncSubscriptionUseCase syncSubscriptionUseCase;
     private final CancelSubscriptionUseCase cancelSubscriptionUseCase;
     private final PauseOrResumeSubscriptionUseCase pauseOrResumeSubscriptionUseCase;
@@ -31,14 +32,10 @@ public class SubscriptionWebhookController {
             @RequestBody String payload,
             @RequestHeader("Stripe-Signature") String sigHeader
     ) {
-        Event event;
+        return webhooks.handle(payload, sigHeader, webhookSecret, this::process);
+    }
 
-        try {
-            event = Webhook.constructEvent(payload, sigHeader, this.webhookSecret);
-        } catch (Exception ex) {
-            return ResponseEntity.badRequest().body("invalid signature");
-        }
-
+    private ResponseEntity<String> process(Event event) {
         switch (event.getType()) {
             case "customer.subscription.created":
                 Subscription createdSubscription = (Subscription) event.getDataObjectDeserializer()

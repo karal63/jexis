@@ -11,7 +11,7 @@ import com.jexis.jexis_backend.wallet.application.useCases.SyncBalanceUseCase;
 import com.stripe.model.Event;
 import com.stripe.model.StripeObject;
 import com.stripe.model.issuing.Authorization;
-import com.stripe.net.Webhook;
+import com.jexis.jexis_backend.operations.StripeWebhooks;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +25,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/webhooks/authorizations")
 public class AuthorizationWebhookController {
+    private final StripeWebhooks webhooks;
     private final SyncBalanceUseCase syncBalanceUseCase;
     private final CheckAuthorizationEligibilityUseCase checkAuthorizationEligibility;
     @Value("${stripe.webhook.secret.authorization}")
@@ -34,11 +35,12 @@ public class AuthorizationWebhookController {
     private final UpdateAuthorizationUseCase updateAuthorizationUseCase;
 
     public AuthorizationWebhookController(
-            AsyncLogger logger,
+            StripeWebhooks webhooks, AsyncLogger logger,
             CreateAuthorizationUseCase createAuthorizationUseCase,
             UpdateAuthorizationUseCase updateAuthorizationUseCase, SyncBalanceUseCase syncBalanceUseCase,
             CheckAuthorizationEligibilityUseCase checkAuthorizationEligibility) {
         this.checkAuthorizationEligibility = checkAuthorizationEligibility;
+        this.webhooks = webhooks;
         this.logger = logger;
         this.createAuthorizationUseCase = createAuthorizationUseCase;
         this.updateAuthorizationUseCase = updateAuthorizationUseCase;
@@ -50,14 +52,10 @@ public class AuthorizationWebhookController {
             @RequestBody String payload,
             @RequestHeader("Stripe-Signature") String sigHeader
     ) {
-        Event event;
+        return webhooks.handle(payload, sigHeader, webhookSecret, this::process);
+    }
 
-        try {
-            event = Webhook.constructEvent(payload, sigHeader, this.webhookSecret);
-        } catch (Exception ex) {
-            return ResponseEntity.badRequest().body("invalid signature");
-        }
-
+    private ResponseEntity<?> process(Event event) {
         switch (event.getType()) {
             case "issuing_authorization.created":
                 handleAuthorizationCreated(event);
@@ -107,7 +105,7 @@ public class AuthorizationWebhookController {
             approved = checkAuthorizationEligibility.execute(authorization.getCard().getId());
         } catch (Exception ex) {
             // A signed request that cannot be verified must receive an explicit decline.
-            logger.info("STRIPE", "Authorization request declined: " + ex.getMessage());
+            if (!(ex instanceof com.jexis.jexis_backend.common.web.error.DomainException)) webhooks.failed(event, ex);
         }
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_JSON)

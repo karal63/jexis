@@ -29,9 +29,13 @@ public class AdminAnalyticsController {
     @GetMapping
     @PreAuthorize("@adminAuthorization.has('ANALYTICS_READ')")
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Comparison overview(@RequestParam LocalDate from, @RequestParam LocalDate to) {
+    public Comparison overview(@RequestParam(required = false) LocalDate from,
+                               @RequestParam(required = false) LocalDate to) {
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        if (to == null) to = today;
+        if (from == null) from = to.minusDays(29);
         long days = ChronoUnit.DAYS.between(from, to) + 1;
-        if (days < 1 || days > 366 || from.getYear() < 2 || to.isAfter(LocalDate.now(ZoneOffset.UTC)))
+        if (days < 1 || days > 366 || from.getYear() < 2 || to.isAfter(today))
             throw new AdminQuery.InvalidQuery();
         return new Comparison(period(from, to), period(from.minusDays(days), from.minusDays(1)));
     }

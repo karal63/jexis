@@ -2,6 +2,14 @@ package com.jexis.jexis_backend.config;
 
 import com.jexis.jexis_backend.admin.AdminAnalyticsController;
 import com.jexis.jexis_backend.admin.AdminQuery;
+import com.jexis.jexis_backend.admin.AdminOperationsController;
+import com.jexis.jexis_backend.operations.JobMonitor;
+import com.jexis.jexis_backend.operations.StripeWebhooks;
+import com.jexis.jexis_backend.invitation.application.InvitationExpiry;
+import com.jexis.jexis_backend.emailService.infrastructure.messaging.RabbitMQConfig;
+import org.springframework.amqp.core.AmqpAdmin;
+import org.springframework.amqp.core.QueueInformation;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import com.jexis.jexis_backend.admin.FinancialInvestigation;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import java.util.Map;
@@ -19,7 +27,7 @@ import static org.assertj.core.api.Assertions.*;
 /** Every test owns a random schema; no existing tables or schemas are modified. */
 @Tag("postgres")
 class MigrationIntegrationTest {
-    private static final int LATEST = 31;
+    private static final int LATEST = 32;
     private DriverManagerDataSource dataSource;
     private JdbcTemplate jdbc;
     private String schema;
@@ -70,6 +78,50 @@ class MigrationIntegrationTest {
                 : "INSERT INTO accounts (id, owner_id, connect_account_id, is_deleted, created_at) VALUES (?, ?, 'acct_test', false, now())";
         jdbc.update(insertAccount, UUID.randomUUID(), userId);
         return userId;
+    }
+
+    @Test
+    void reportsRedactedFailuresRecoveryAndBrokerHealth() {
+        flyway.migrate();
+        var db = JdbcClient.create(dataSource);
+        var rabbit = org.mockito.Mockito.mock(AmqpAdmin.class);
+        var operations = new AdminOperationsController(db, java.util.Optional.of(rabbit));
+        assertThat(operations.overview().alerts()).containsExactly("BROKER");
+        org.mockito.Mockito.when(rabbit.getQueueInfo(RabbitMQConfig.QUEUE))
+                .thenReturn(new QueueInformation(RabbitMQConfig.QUEUE, 99, 1));
+        org.mockito.Mockito.when(rabbit.getQueueInfo(RabbitMQConfig.DEAD_QUEUE))
+                .thenReturn(new QueueInformation(RabbitMQConfig.DEAD_QUEUE, 2, 0));
+        jdbc.update("""
+                INSERT INTO email_outbox(id,recipient,subject,body,created_at,next_attempt_at,attempts)
+                VALUES (gen_random_uuid(),'private','private','private',now(),now(),2)
+                """);
+
+        var event = new com.stripe.model.Event();
+        event.setId("evt_test");
+        event.setType("invoice.paid");
+        var failure = new IllegalStateException("private");
+        new StripeWebhooks(db).failed(event, failure);
+        assertThat(operations.webhookFailures(1, 10).items()).singleElement().satisfies(item -> {
+            assertThat(item.eventId()).isEqualTo("evt_test");
+            assertThat(item.eventType()).isEqualTo("invoice.paid");
+            assertThat(item.failedAt()).isNotNull();
+            assertThat(item.reason()).isEqualTo("IllegalStateException");
+        });
+        var invites = org.mockito.Mockito.mock(com.jexis.jexis_backend.invitation.infrastructure.InvitationRepository.class);
+        org.mockito.Mockito.when(invites.due(org.mockito.Mockito.any(), org.mockito.Mockito.any()))
+                .thenThrow(failure).thenReturn(java.util.List.of());
+        var proxy = new AspectJProxyFactory(new InvitationExpiry(invites, null));
+        proxy.addAspect(new JobMonitor(db));
+        InvitationExpiry job = proxy.getProxy();
+        assertThatThrownBy(job::expireDue).isSameAs(failure);
+        var overview = operations.overview();
+        assertThat(overview.alerts()).containsExactlyInAnyOrder("JOB", "WEBHOOK", "BACKLOG", "DELIVERY");
+        assertThat(overview.outbox().retrying()).isOne();
+        assertThat(overview.toString()).doesNotContain("private");
+        assertThat(overview.jobs()).anyMatch(j -> j.status().equals("FAILED") && j.failures() == 1);
+        job.expireDue();
+        assertThat(operations.overview().jobs()).anyMatch(j -> j.status().equals("SUCCESS")
+                && j.failures() == 1 && j.lastFailureAt() != null && j.finishedAt() != null);
     }
 
     @Test

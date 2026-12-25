@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.authorization.presentation;
 
+import com.jexis.jexis_backend.operations.StripeWebhooks;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import com.jexis.jexis_backend.account.application.useCases.*;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.authorization.application.dto.CreateAuthorizationDto;
@@ -58,7 +60,7 @@ class AuthorizationWebhookControllerTest {
         var checker = new CheckAccountResourceLimitUseCase(mock(GetAccountUseCase.class), subscriptions,
                 entitlements, cardRepository, mock(MemberRepository.class), mock(CardHolderRepository.class),
                 mock(WalletRepository.class));
-        controller = new AuthorizationWebhookController(mock(AsyncLogger.class), createAuthorization,
+        controller = new AuthorizationWebhookController(new StripeWebhooks(mock(JdbcClient.class)), mock(AsyncLogger.class), createAuthorization,
                 updateAuthorization, mock(SyncBalanceUseCase.class),
                 new CheckAuthorizationEligibilityUseCase(cards, checker));
         ReflectionTestUtils.setField(controller, "webhookSecret", SECRET);

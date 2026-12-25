@@ -4,10 +4,9 @@ import com.jexis.jexis_backend.account.application.useCases.EditAccountUseCase;
 import com.jexis.jexis_backend.externalAccount.application.useCases.SynchronizeExternalAccountUseCase;
 import com.stripe.model.BankAccount;
 import com.stripe.model.Event;
-import com.stripe.net.Webhook;
+import com.jexis.jexis_backend.operations.StripeWebhooks;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/webhooks/accounts")
 @RequiredArgsConstructor
 public class AccountWebhookController {
+    private final StripeWebhooks webhooks;
     @Value("${stripe.webhook.secret.account}")
     private String webhookSecret;
     private final EditAccountUseCase editAccountUseCase;
@@ -25,14 +25,10 @@ public class AccountWebhookController {
             @RequestBody String payload,
             @RequestHeader("Stripe-Signature") String sigHeader
     ) {
-        Event event;
+        return webhooks.handle(payload, sigHeader, webhookSecret, this::process);
+    }
 
-        try {
-            event = Webhook.constructEvent(payload, sigHeader, webhookSecret);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid signature");
-        }
-
+    private ResponseEntity<String> process(Event event) {
         switch (event.getType()) {
             case "account.updated":
                 editAccountUseCase.execute(event.getAccount());

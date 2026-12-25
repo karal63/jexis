@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.transaction.application.useCases;
 
+import com.jexis.jexis_backend.operations.StripeWebhooks;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import com.jexis.jexis_backend.account.domain.entities.Account;
 import com.jexis.jexis_backend.authorization.application.useCases.GetAuthorizationByStripeIdUseCase;
 import com.jexis.jexis_backend.card.application.useCases.GetCardByStripeIdUseCase;
@@ -191,7 +193,7 @@ class MerchantTransactionTest {
     }
 
     private CardWebhookController controller(CreateCardTransactionUseCase create) {
-        var controller = new CardWebhookController(logger, create, update, cards);
+        var controller = new CardWebhookController(new StripeWebhooks(mock(JdbcClient.class)), logger, create, update, cards);
         ReflectionTestUtils.setField(controller, "webhookSecret", "whsec_test");
         return controller;
     }
