@@ -43,7 +43,16 @@ export const pl: Record<
     "billing.createPlan": "Utwórz plan",
     "billing.editDefinition": "Edytuj uprawnienie",
     "billing.createDefinition": "Utwórz uprawnienie",
-    "billing.newDefinition": "Nowa definicja",
+    "billing.planHelp": "Zarządzaj planami subskrypcji, cenami cyklicznymi i dostępnymi funkcjami.",
+    "billing.searchPlans": "Szukaj planów",
+    "billing.searchDefinitions": "Szukaj uprawnień",
+    "billing.noPlans": "Nie ma jeszcze planów.",
+    "billing.noDefault": "Brak ceny domyślnej",
+    "billing.entitlementHelp":
+        "Zdefiniuj funkcje i limity, a następnie ustaw ich wartości w planach lub subskrypcjach.",
+    "billing.allCategories": "Wszystkie kategorie",
+    "billing.review": "Sprawdź zmiany",
+    "billing.optional": "Opcjonalnie",
     "billing.changeDetails": "Zmień dane we wszystkich miejscach, w których występuje ta pozycja.",
     "billing.newDraft":
         "Utwórz wersję roboczą planu i produkt w Stripe. Opublikuj plan, gdy będzie gotowy.",

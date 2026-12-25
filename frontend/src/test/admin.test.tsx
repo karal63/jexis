@@ -796,6 +796,107 @@ describe("financial investigation", () => {
 });
 
 describe("product management", () => {
+    it("combines status and search filters without exposing write actions", async () => {
+        const browser = userEvent.setup();
+        const { requests } = mount(
+            "/admin/plans",
+            () => json([...grants, "admin.plans.read"]),
+            () =>
+                json([
+                    { id: "free", code: "free", name: "Free", status: "PUBLISHED" },
+                    { id: "team", code: "team", name: "Growth", status: "DRAFT" },
+                ]),
+        );
+        await screen.findByRole("link", { name: /Growth/ });
+        expect(screen.queryByRole("button", { name: "Create plan" })).toBeNull();
+        await browser.click(screen.getByRole("button", { name: /^Draft/ }));
+        expect(screen.queryByRole("link", { name: /Free/ })).toBeNull();
+        const search = screen.getByRole("searchbox", { name: "Search plans" });
+        await browser.type(search, "TEAM");
+        expect(screen.getByRole("link", { name: /Growth/ })).toBeVisible();
+        await browser.type(search, "s");
+        await browser.click(screen.getByRole("button", { name: "Clear filters" }));
+        expect(screen.getByRole("link", { name: /Free/ })).toBeVisible();
+        expect(search).toHaveValue("");
+        expect(requests).toHaveLength(1);
+    });
+
+    it("opens one entitlement editor, restores a canceled review and confirms the update", async () => {
+        const browser = userEvent.setup();
+        const cards = { id: "cards", key: "max_cards", type: "limit", description: "Cards" };
+        const { requests } = mount(
+            "/admin/entitlements",
+            () => json([...grants, "admin.entitlements.read", "admin.entitlements.write"]),
+            () => json([cards, { id: "export", key: "data_export", type: "feature" }]),
+        );
+        const create = await screen.findByRole("button", { name: "Create entitlement" });
+        expect(screen.queryByRole("dialog")).toBeNull();
+        await browser.click(create);
+        expect(screen.getByLabelText("Key")).toHaveValue("");
+        expect(screen.queryByRole("button", { name: "Delete definition" })).toBeNull();
+        await browser.keyboard("{Escape}");
+        await browser.selectOptions(screen.getByRole("combobox", { name: "Category" }), "limit");
+        expect(screen.queryByText("data_export")).toBeNull();
+        await browser.click(screen.getByRole("button", { name: /Edit entitlement · max_cards/ }));
+        expect(screen.getByLabelText("Key")).toHaveAttribute("readonly");
+        await browser.type(screen.getByLabelText("Description"), " per company");
+        await browser.click(screen.getByRole("button", { name: "Review changes" }));
+        expect(screen.queryByRole("dialog")).toBeNull();
+        await browser.click(
+            within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }),
+        );
+        expect(screen.getByLabelText("Description")).toHaveValue("Cards per company");
+        expect(requests.every((req) => req.method === "GET")).toBe(true);
+        await browser.click(screen.getByRole("button", { name: "Review changes" }));
+        const review = within(screen.getByRole("alertdialog"));
+        await browser.selectOptions(review.getByRole("combobox"), "CATALOG_UPDATE");
+        await browser.click(review.getByRole("button", { name: "Edit entitlement" }));
+        await screen.findByRole("button", { name: "Create entitlement" });
+        const update = requests.find((req) => req.method === "PUT")!;
+        expect(update.url).toContain("/admin/entitlements/cards?reason=CATALOG_UPDATE");
+        expect(await update.json()).toEqual({
+            key: "max_cards",
+            type: "limit",
+            description: "Cards per company",
+        });
+    });
+
+    it("lets read-only admins search entitlements and inspect history independently", async () => {
+        const browser = userEvent.setup();
+        const { requests } = mount(
+            "/admin/entitlements",
+            () => json([...grants, "admin.entitlements.read", "admin.actions.read"]),
+            (req) =>
+                req.url.includes("/actions/")
+                    ? json({ items: [], total: 0, page: 1, pages: 0, pageSize: 20 })
+                    : json([
+                          {
+                              id: "cards",
+                              key: "max_cards",
+                              type: "limit",
+                              description: "Payment cards",
+                          },
+                          { id: "wallets", key: "max_wallets", type: "limit" },
+                      ]),
+        );
+        await browser.type(
+            await screen.findByRole("searchbox", { name: "Search entitlements" }),
+            "payment",
+        );
+        expect(screen.queryByText("max_wallets")).toBeNull();
+        expect(
+            screen.queryByRole("button", { name: /Create entitlement|Edit entitlement/ }),
+        ).toBeNull();
+        const history = screen.getByRole("button", {
+            name: /Administrative action history · max_cards/,
+        });
+        await browser.click(history);
+        await screen.findByRole("heading", { name: "Administrative action history" });
+        expect(requests.at(-1)?.url).toContain("/admin/actions/cards?");
+        await browser.click(history);
+        expect(history).toHaveAttribute("aria-expanded", "false");
+    });
+
     it("confirms a draft before creation and keeps the code stable when editing", async () => {
         const browser = userEvent.setup();
         const plan = {
@@ -818,15 +919,17 @@ describe("product management", () => {
                 return json(created ? [plan] : []);
             },
         );
+        await browser.click(await screen.findByRole("button", { name: "Create plan" }));
         await browser.type(await screen.findByLabelText("Plan name"), plan.name);
         await browser.type(screen.getByLabelText("Plan code"), plan.code);
         await browser.type(screen.getByLabelText("Description"), plan.description);
-        await browser.click(screen.getByRole("button", { name: "Create plan" }));
+        await browser.click(screen.getByRole("button", { name: "Review changes" }));
         const dialog = within(screen.getByRole("alertdialog"));
         expect(dialog.getByText(/Create a draft plan/)).toBeVisible();
         await browser.selectOptions(dialog.getByRole("combobox"), "CATALOG_UPDATE");
         await browser.click(dialog.getByRole("button", { name: "Create plan" }));
         await browser.click(await screen.findByRole("link", { name: /Growth/ }));
+        await browser.click(await screen.findByRole("button", { name: "Edit plan" }));
         expect(await screen.findByLabelText("Plan code")).toHaveAttribute("readonly");
         expect(requests.filter((r) => r.method === "POST")).toHaveLength(1);
         expect(await requests.find((r) => r.method === "POST")!.json()).toEqual({
@@ -850,9 +953,10 @@ describe("product management", () => {
         const language = await screen.findByRole("combobox", { name: "Language" });
         await browser.selectOptions(language, "pl");
         try {
+            await browser.click(await screen.findByRole("button", { name: "Dodaj cenę" }));
             const amount = await screen.findByLabelText(/Kwota w/);
             await browser.type(amount, "1381");
-            await browser.click(screen.getByRole("button", { name: "Dodaj cenę" }));
+            await browser.click(screen.getByRole("button", { name: "Sprawdź zmiany" }));
             const dialog = within(screen.getByRole("alertdialog"));
             expect(dialog.getByText(/13,81.*USD.*miesiąc/)).toBeVisible();
             await browser.keyboard("{Escape}");

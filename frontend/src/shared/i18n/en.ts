@@ -36,7 +36,16 @@ export const en = {
     "billing.createPlan": "Create plan",
     "billing.editDefinition": "Edit entitlement",
     "billing.createDefinition": "Create entitlement",
-    "billing.newDefinition": "New definition",
+    "billing.planHelp": "Manage subscription plans, recurring prices and included features.",
+    "billing.searchPlans": "Search plans",
+    "billing.searchDefinitions": "Search entitlements",
+    "billing.noPlans": "No plans yet.",
+    "billing.noDefault": "No default price",
+    "billing.entitlementHelp":
+        "Define features and limits, then set their values on plans or subscriptions.",
+    "billing.allCategories": "All categories",
+    "billing.review": "Review changes",
+    "billing.optional": "Optional",
     "billing.changeDetails": "Update the details wherever this item appears.",
     "billing.newDraft":
         "Create a draft plan and its Stripe product. Publish separately when ready.",

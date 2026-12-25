@@ -16,6 +16,9 @@ export default function Billing({ section }: { section: keyof typeof billingSect
     const [version, setVersion] = useState(0);
     const refresh = () => setVersion((n) => n + 1);
     const title = t(billingSections[section].label);
+    const key = section + version + ":" + (billingId ?? "");
+    if (section === "plans") return <Plans key={key} id={billingId} refresh={refresh} />;
+    if (section === "entitlements") return <Definitions key={key} refresh={refresh} />;
     return (
         <section className="space-y-6">
             {billingId && (
@@ -42,14 +45,8 @@ export default function Billing({ section }: { section: keyof typeof billingSect
                     <RefreshCw size={16} />
                 </button>
             </header>
-            <div className="space-y-5" key={section + version + ":" + (billingId ?? "")}>
-                {section === "plans" ? (
-                    <Plans id={billingId} refresh={refresh} />
-                ) : section === "invoices" || section === "subscriptions" ? (
-                    <Records section={section} id={billingId} refresh={refresh} />
-                ) : (
-                    <Definitions refresh={refresh} />
-                )}
+            <div className="space-y-5" key={key}>
+                <Records section={section} id={billingId} refresh={refresh} />
             </div>
         </section>
     );

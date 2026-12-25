@@ -1,174 +1,381 @@
-import { useState, type FormEvent } from "react";
+import { useState, type ReactNode } from "react";
+import {
+    ArrowLeft,
+    ArrowRight,
+    CreditCard,
+    History,
+    Pencil,
+    Plus,
+    RefreshCw,
+    Search,
+    SlidersHorizontal,
+    Users,
+    Wallet,
+} from "lucide-react";
 import { Link } from "react-router-dom";
-import { useRecordFormat } from "@/features/records/recordFormat";
+
 import { useI18n } from "@/shared/i18n/useI18n";
+import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { listFieldClass } from "@/shared/ui/server-list";
 import { useAdminAccess, useAdminRead } from "../access";
 import { ActionHistory } from "../AdminActions";
 import { ReadState } from "../company";
-import { linkStyle, secondaryStyle } from "../companyInfo";
-import { Assignments, type Definition } from "./Assignments";
-import { panel, useBillingAction } from "./BillingAction";
+import { linkStyle } from "../companyInfo";
+import type { Definition } from "./Assignments";
+import { CatalogEditor } from "./CatalogEditor";
+import { PlanDetails } from "./PlanDetails";
+import { usePriceFormat, type Plan } from "./plan";
 
-type Price = {
-    id: string;
-    stripePriceId: string | null;
-    currency: string;
-    unitAmount: number;
-    interval: "month" | "year";
-    intervalCount: number;
-    active: boolean;
-};
-type Plan = {
-    id: string;
-    name: string;
-    code: string;
-    description: string | null;
-    status: "PUBLISHED" | "DRAFT";
-    canPublish: boolean;
-    defaultPrice: Price | null;
-};
 type Refresh = { refresh: () => void };
 
-function TextField({
+function CatalogHeader({
+    title,
+    description,
+    refresh,
+    action,
+    badge,
+}: Refresh & {
+    title: string;
+    description?: ReactNode;
+    action?: ReactNode;
+    badge?: ReactNode;
+}) {
+    const { t } = useI18n();
+    return (
+        <header className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 flex-[1_1_22rem] space-y-2 wrap-anywhere">
+                <div className="flex flex-wrap items-center gap-3">
+                    <h1 className="font-display text-3xl font-bold tracking-tight">{title}</h1>
+                    {badge}
+                </div>
+                {description && (
+                    <div className="text-sm leading-6 text-muted-foreground">{description}</div>
+                )}
+            </div>
+            <div className="flex items-center gap-2">
+                <Button
+                    aria-label={t("audit.refresh")}
+                    title={t("audit.refresh")}
+                    variant="secondary"
+                    className="size-10 min-h-10 bg-card p-0 text-muted-foreground"
+                    onClick={refresh}
+                >
+                    <RefreshCw size={16} aria-hidden="true" />
+                </Button>
+                {action}
+            </div>
+        </header>
+    );
+}
+
+function CatalogSearch({
     label,
-    name,
     value,
-    optional = false,
-    disabled = false,
+    onChange,
 }: {
     label: string;
-    name: string;
-    value?: string | null;
-    optional?: boolean;
-    disabled?: boolean;
+    value: string;
+    onChange: (value: string) => void;
 }) {
     return (
-        <label className="grid gap-1 text-xs font-medium">
-            {label}
+        <label className="relative min-w-0 flex-1 @xl:max-w-xs">
+            <Search
+                size={16}
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+            />
             <input
-                className={listFieldClass}
-                name={name}
-                defaultValue={value ?? ""}
-                maxLength={255}
-                required={!optional}
-                readOnly={disabled}
-                pattern={optional ? undefined : ".*\\S.*"}
+                type="search"
+                aria-label={label}
+                placeholder={label}
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+                className={cn(listFieldClass, "min-h-10 bg-card pl-9")}
             />
         </label>
     );
 }
 
-function DetailsForm({
-    plan,
-    definition,
-    kind,
-    refresh,
-}: Refresh & { plan?: Plan; definition?: Definition; kind: "plan" | "definition" }) {
+function EmptyCatalog({ message, reset }: { message: string; reset?: () => void }) {
     const { t } = useI18n();
-    const { review, dialog, busy } = useBillingAction(refresh);
-    const item = plan ?? definition;
-    const product = kind === "plan";
-    const title = t(
-        product
-            ? plan
-                ? "billing.editPlan"
-                : "billing.createPlan"
-            : definition
-              ? "billing.editDefinition"
-              : "billing.createDefinition",
-    );
-    const url = (product ? "/admin/plans" : "/admin/entitlements") + (item ? "/" + item.id : "");
-    function submit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-        const body = Object.fromEntries(
-            Array.from(new FormData(event.currentTarget), ([key, value]) => [
-                key,
-                String(value).trim(),
-            ]),
-        );
-        review({
-            title,
-            url,
-            method: item ? (product ? "PATCH" : "PUT") : "POST",
-            body,
-            target: item?.id ?? title,
-            impact: (
-                <>
-                    <strong>
-                        {product ? body.name + " · " + body.code : body.key + " · " + body.type}
-                    </strong>
-                    <p>{body.description}</p>
-                    <p>
-                        {t(
-                            item
-                                ? "billing.changeDetails"
-                                : product
-                                  ? "billing.newDraft"
-                                  : "billing.define",
-                        )}
-                    </p>
-                </>
-            ),
-        });
-    }
     return (
-        <form className={panel} onSubmit={submit}>
-            <h2 className="text-base font-semibold">{title}</h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-                {product ? (
-                    <>
-                        <TextField name="name" label={t("billing.name")} value={plan?.name} />
-                        <TextField
-                            name="code"
-                            label={t("billing.code")}
-                            value={plan?.code}
-                            disabled={!!plan}
-                        />
-                    </>
-                ) : (
-                    <>
-                        <TextField
-                            name="key"
-                            label={t("billing.key")}
-                            value={definition?.key}
-                            disabled={!!definition}
-                        />
-                        <TextField name="type" label={t("billing.type")} value={definition?.type} />
-                    </>
-                )}
-            </div>
-            <TextField
-                name="description"
-                label={t("billing.description")}
-                value={item?.description}
-                optional
-            />
-            <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={busy}>
-                    {title}
+        <div
+            role="status"
+            className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-card px-4 py-14 text-sm text-muted-foreground"
+        >
+            {message}
+            {reset && (
+                <Button variant="secondary" size="small" onClick={reset}>
+                    {t("list.clear")}
                 </Button>
-                {definition && (
-                    <Button
-                        disabled={busy}
-                        variant="secondary"
-                        onClick={() =>
-                            review({
-                                method: "DELETE",
-                                title: t("billing.delete"),
-                                target: definition.key + " · " + definition.id,
-                                impact: t("billing.deleteHelp"),
-                                url,
-                            })
-                        }
-                    >
-                        {t("billing.delete")}
-                    </Button>
+            )}
+        </div>
+    );
+}
+
+function PlanStatus({ status }: Pick<Plan, "status">) {
+    const { t } = useI18n();
+    const draft = status === "DRAFT";
+    return (
+        <span
+            className={cn(
+                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
+                draft ? "bg-muted text-muted-foreground" : "bg-brand-leaf/10 text-brand-leaf",
+            )}
+        >
+            <span
+                className={cn("size-1.5 rounded-full", draft ? "bg-current" : "bg-emerald-500")}
+            />
+            {t(draft ? "billing.draft" : "billing.published")}
+        </span>
+    );
+}
+
+// The local, recurring and custom plans have distinct silhouettes.
+function PlanMark({ code }: Pick<Plan, "code">) {
+    const free = code === "free";
+    const custom = code.toLowerCase() === "enterprise";
+    const layers = free ? [5] : custom ? [12, 6, 0] : [9, 2];
+    return (
+        <svg
+            aria-hidden="true"
+            viewBox="0 0 44 44"
+            className={cn(
+                "size-12",
+                free ? "text-sky-600" : custom ? "text-violet-500" : "text-emerald-600",
+            )}
+        >
+            {layers.map((y, i) => (
+                <g
+                    key={y}
+                    transform={`translate(0 ${y})`}
+                    stroke="currentColor"
+                    strokeLinejoin="round"
+                    strokeWidth="1.25"
+                >
+                    <path fill="currentColor" d="M3 13v5l19 10 19-10v-5L22 4Z" />
+                    <path fill="white" fillOpacity=".32" stroke="none" d="M3 13v5l19 10v-5Z" />
+                    <path fill="white" d="M3 13 22 3l19 10-19 10Z" />
+                    <path
+                        fill="currentColor"
+                        fillOpacity={i === layers.length - 1 ? ".2" : ".5"}
+                        d="M3 13 22 3l19 10-19 10Z"
+                    />
+                </g>
+            ))}
+        </svg>
+    );
+}
+
+function PlanCard({ plan }: { plan: Plan }) {
+    const { t, priceAmount, period } = usePriceFormat();
+    const price = plan.defaultPrice;
+    return (
+        <Link
+            to={"/admin/plans/" + plan.id}
+            className="group flex min-w-0 flex-col rounded-2xl border bg-card p-5 wrap-anywhere shadow-xs transition hover:border-brand-leaf/50 hover:shadow-sm focus-visible:outline-ring"
+        >
+            <div className="flex items-start justify-between gap-3">
+                <PlanMark code={plan.code} />
+                <PlanStatus status={plan.status} />
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <h2 className="font-display text-xl font-bold tracking-tight">{plan.name}</h2>
+                {plan.code.toLowerCase() !== plan.name.toLowerCase() && (
+                    <code className="text-xs text-muted-foreground">{plan.code}</code>
                 )}
             </div>
-            {dialog}
-        </form>
+            {plan.description && (
+                <p className="mt-1.5 line-clamp-2 text-sm leading-5 text-muted-foreground">
+                    {plan.description}
+                </p>
+            )}
+            <div className="mt-auto pt-6">
+                <div className="flex items-center justify-between gap-3 border-t pt-4">
+                    <div className="flex min-h-7 flex-wrap items-baseline content-center gap-x-1.5">
+                        {price ? (
+                            <>
+                                <strong className="text-xl font-semibold tracking-tight tabular-nums">
+                                    {priceAmount(price)}
+                                </strong>
+                                <span className="text-sm text-muted-foreground">
+                                    / {period(price)}
+                                </span>
+                            </>
+                        ) : (
+                            <span className="text-sm font-medium">
+                                {t(
+                                    plan.code.toLowerCase() === "enterprise"
+                                        ? "subscriptions.customPrice"
+                                        : "billing.noDefault",
+                                )}
+                            </span>
+                        )}
+                    </div>
+                    <ArrowRight
+                        size={18}
+                        aria-hidden="true"
+                        className="shrink-0 text-muted-foreground group-hover:text-brand-leaf motion-safe:transition-transform motion-safe:group-hover:translate-x-1"
+                    />
+                </div>
+            </div>
+        </Link>
+    );
+}
+
+export function Plans({ id, refresh }: Refresh & { id?: string }) {
+    const { can } = useAdminAccess();
+    const { t } = useI18n();
+    const result = useAdminRead<Plan[]>("/admin/plans");
+    const [editing, setEditing] = useState(false);
+    const rows = result.currentData;
+    if (!rows) return <ReadState {...result} />;
+    const plan = rows.find((p) => p.id === id);
+    const write = can("admin.plans.write");
+    return (
+        <section className="@container space-y-6">
+            {id && (
+                <Link
+                    className={linkStyle + " inline-flex items-center gap-2 text-sm"}
+                    to="/admin/plans"
+                >
+                    <ArrowLeft size={16} aria-hidden="true" />
+                    {t("billing.plans")}
+                </Link>
+            )}
+            {id && !plan ? (
+                <p role="alert">{t("billing.missing")}</p>
+            ) : (
+                <CatalogHeader
+                    title={plan?.name ?? t("billing.plans")}
+                    badge={plan && <PlanStatus status={plan.status} />}
+                    description={
+                        plan ? (
+                            <>
+                                <code className="mr-3 rounded bg-muted px-1.5 py-0.5 text-xs">
+                                    {plan.code}
+                                </code>
+                                {plan.description}
+                            </>
+                        ) : (
+                            t("billing.planHelp")
+                        )
+                    }
+                    refresh={refresh}
+                    action={
+                        write && (
+                            <Button className="min-h-10 px-4" onClick={() => setEditing(true)}>
+                                {plan ? (
+                                    <Pencil size={15} aria-hidden="true" />
+                                ) : (
+                                    <Plus size={17} aria-hidden="true" />
+                                )}
+                                {t(plan ? "billing.editPlan" : "billing.createPlan")}
+                            </Button>
+                        )
+                    }
+                />
+            )}
+            {plan && <PlanDetails plan={plan} refresh={refresh} />}
+            {!id && <PlanList rows={rows} />}
+            {editing && write && (
+                <CatalogEditor
+                    kind="plan"
+                    plan={plan}
+                    refresh={refresh}
+                    close={() => setEditing(false)}
+                />
+            )}
+        </section>
+    );
+}
+
+function PlanList({ rows }: { rows: Plan[] }) {
+    const { t } = useI18n();
+    const [search, setSearch] = useState("");
+    const [status, setStatus] = useState<Plan["status"] | "">("");
+    const query = search.trim().toLowerCase();
+    const filtered = rows.filter(
+        (p) =>
+            (!status || p.status === status) &&
+            [p.name, p.code, p.description].some((v) => v?.toLowerCase().includes(query)),
+    );
+    if (!rows.length) return <EmptyCatalog message={t("billing.noPlans")} />;
+    return (
+        <>
+            <div className="flex flex-col justify-between gap-3 @xl:flex-row @xl:items-center">
+                <CatalogSearch
+                    label={t("billing.searchPlans")}
+                    value={search}
+                    onChange={setSearch}
+                />
+                <div
+                    role="group"
+                    aria-label={t("admin.status")}
+                    className="flex rounded-lg bg-muted p-1 text-xs font-medium @sm:text-sm"
+                >
+                    {(["", "PUBLISHED", "DRAFT"] as const).map((value) => (
+                        <button
+                            key={value}
+                            type="button"
+                            aria-pressed={status === value}
+                            onClick={() => setStatus(value)}
+                            className={cn(
+                                "flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-md px-2 @sm:px-3 @xl:flex-none",
+                                status === value
+                                    ? "bg-card shadow-sm"
+                                    : "text-muted-foreground hover:text-foreground",
+                            )}
+                        >
+                            {t(
+                                value === ""
+                                    ? "list.all"
+                                    : value === "DRAFT"
+                                      ? "billing.draft"
+                                      : "billing.published",
+                            )}
+                            <span className="hidden text-xs text-muted-foreground tabular-nums @sm:inline">
+                                {value
+                                    ? rows.filter((p) => p.status === value).length
+                                    : rows.length}
+                            </span>
+                        </button>
+                    ))}
+                </div>
+            </div>
+            {filtered.length ? (
+                <div className="grid gap-4 @xl:grid-cols-2 @4xl:grid-cols-3">
+                    {filtered.map((p) => (
+                        <PlanCard key={p.id} plan={p} />
+                    ))}
+                </div>
+            ) : (
+                <EmptyCatalog
+                    message={t("admin.nothingFound")}
+                    reset={() => {
+                        setStatus("");
+                        setSearch("");
+                    }}
+                />
+            )}
+        </>
+    );
+}
+
+function DefinitionIcon({ name }: { name: string }) {
+    const Icon =
+        name === "max_cards"
+            ? CreditCard
+            : name === "max_members"
+              ? Users
+              : name === "max_wallets"
+                ? Wallet
+                : SlidersHorizontal;
+    return (
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-leaf/10 text-brand-leaf">
+            <Icon size={17} aria-hidden="true" />
+        </span>
     );
 }
 
@@ -176,337 +383,166 @@ export function Definitions({ refresh }: Refresh) {
     const { can } = useAdminAccess();
     const { t } = useI18n();
     const result = useAdminRead<Definition[]>("/admin/entitlements");
-    const [selected, select] = useState<string>();
+    const [editor, setEditor] = useState<Definition | "new">();
     const rows = result.currentData;
     if (!rows) return <ReadState {...result} />;
-    const item = rows.find((d) => d.id === selected);
     const write = can("admin.entitlements.write");
     return (
-        <div className="grid items-start gap-5 lg:grid-cols-2">
-            <section className={panel}>
-                <p className="text-muted-foreground">{t("billing.definitionHelp")}</p>
-                {write && (
-                    <Button size="small" variant="secondary" onClick={() => select(undefined)}>
-                        {t("billing.newDefinition")}
-                    </Button>
-                )}
-                {!rows.length && <p>{t("billing.noDefinitions")}</p>}
-                {rows.map((d) => (
-                    <div key={d.id} className="border-t pt-3">
-                        <button
-                            className={linkStyle}
-                            aria-pressed={selected === d.id}
-                            onClick={() => select(d.id)}
-                        >
-                            {d.key}
-                        </button>
-                        <span className="ml-3 text-xs text-muted-foreground">{d.type}</span>
-                        <p className={secondaryStyle}>{d.description}</p>
-                    </div>
-                ))}
-            </section>
-            <div className="space-y-5">
-                {write && (
-                    <DetailsForm
-                        key={selected ?? "new"}
-                        definition={item}
-                        kind="definition"
-                        refresh={refresh}
-                    />
-                )}
-                {item && can("admin.actions.read") && <ActionHistory key={item.id} id={item.id} />}
-            </div>
-        </div>
-    );
-}
-
-function Prices({ plan, refresh }: Refresh & { plan: Plan }) {
-    const { t, amount } = useRecordFormat();
-    const { can } = useAdminAccess();
-    const { review, busy, dialog } = useBillingAction(refresh);
-    const path = "/admin/plans/" + plan.id;
-    const result = useAdminRead<Price[]>(path + "/prices");
-    const write =
-        can("admin.plans.write") &&
-        plan.code !== "free" &&
-        plan.code.toLowerCase() !== "enterprise";
-    const rows = result.currentData;
-    if (!rows) return <ReadState {...result} />;
-    function priceLabel(p: Pick<Price, "unitAmount" | "currency" | "intervalCount" | "interval">) {
-        return (
-            amount({ amount: p.unitAmount, currency: p.currency }) +
-            " · " +
-            p.intervalCount +
-            " × " +
-            t(`admin.${p.interval}`)
-        );
-    }
-    function submit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        const body = {
-            currency: String(data.get("currency")).toLowerCase(),
-            unitAmount: Number(data.get("unitAmount")),
-            interval: data.get("interval") as Price["interval"],
-            intervalCount: Number(data.get("intervalCount")),
-            active: true,
-        };
-        review({
-            method: "POST",
-            url: path + "/prices",
-            body,
-            title: t("billing.addPrice"),
-            target: plan.name + " · " + plan.id,
-            impact: (
-                <>
-                    <strong>{priceLabel(body)}</strong>
-                    <p>{t("billing.priceHelp")}</p>
-                </>
-            ),
-        });
-    }
-    return (
-        <section className={panel}>
-            <h2 className="text-base font-semibold">{t("billing.prices")}</h2>
-            {!rows.length && <p>{t("billing.noPrices")}</p>}
-            {rows.map((p) => {
-                const primary = plan.defaultPrice?.id === p.id;
-                const target = plan.name + " · " + priceLabel(p) + " · " + p.id;
-                return (
-                    <div
-                        key={p.id}
-                        className="flex flex-wrap items-center justify-between gap-3 border-t pt-3"
-                    >
-                        <div>
-                            <strong>{priceLabel(p)}</strong>
-                            <span className="ml-2 text-xs text-muted-foreground">
-                                {t(
-                                    primary
-                                        ? "billing.default"
-                                        : p.active
-                                          ? "billing.active"
-                                          : "billing.inactive",
-                                )}
-                            </span>
-                            <span className={secondaryStyle}>{p.stripePriceId ?? p.id}</span>
-                        </div>
-                        {write && !primary && p.stripePriceId && (
-                            <div className="flex flex-wrap gap-2">
-                                {p.active && (
-                                    <Button
-                                        size="small"
-                                        disabled={busy}
-                                        variant="secondary"
-                                        onClick={() =>
-                                            review({
-                                                url: path + "/set-default-price",
-                                                method: "PATCH",
-                                                body: { priceId: p.id },
-                                                title: t("billing.setDefault"),
-                                                target,
-                                                impact: t("billing.priceImpact"),
-                                            })
-                                        }
-                                    >
-                                        {t("billing.setDefault")}
-                                    </Button>
-                                )}
-                                <Button
-                                    size="small"
-                                    disabled={busy}
-                                    variant="secondary"
-                                    onClick={() =>
-                                        review({
-                                            url: "/admin/plans/prices/" + p.id,
-                                            method: "PATCH",
-                                            body: { active: !p.active },
-                                            title: t(
-                                                p.active ? "billing.disable" : "billing.enable",
-                                            ),
-                                            target,
-                                            impact: t("billing.priceImpact"),
-                                        })
-                                    }
-                                >
-                                    {t(p.active ? "billing.disable" : "billing.enable")}
-                                </Button>
-                            </div>
-                        )}
-                    </div>
-                );
-            })}
-            {write && (
-                <form className="space-y-3 border-t pt-4" onSubmit={submit}>
-                    <p className="text-muted-foreground">{t("billing.priceHelp")}</p>
-                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                        <label>
-                            {t("billing.minor")}
-                            <input
-                                className={listFieldClass}
-                                name="unitAmount"
-                                type="number"
-                                min="1"
-                                max="9007199254740991"
-                                required
-                            />
-                        </label>
-                        <label>
-                            {t("billing.currency")}
-                            <input
-                                className={listFieldClass}
-                                name="currency"
-                                defaultValue={plan.defaultPrice?.currency ?? "usd"}
-                                pattern="[a-zA-Z]{3}"
-                                required
-                            />
-                        </label>
-                        <label>
-                            {t("billing.every")}
-                            <input
-                                className={listFieldClass}
-                                type="number"
-                                name="intervalCount"
-                                min="1"
-                                defaultValue="1"
-                                required
-                            />
-                        </label>
-                        <label>
-                            {t("billing.interval")}
-                            <select className={listFieldClass} name="interval">
-                                <option value="month">{t("admin.month")}</option>
-                                <option value="year">{t("admin.year")}</option>
-                            </select>
-                        </label>
-                    </div>
-                    <Button type="submit" disabled={busy}>
-                        {t("billing.addPrice")}
-                    </Button>
-                </form>
-            )}
-            {dialog}
-        </section>
-    );
-}
-
-function Impact({ plan, refresh }: Refresh & { plan: Plan }) {
-    const { t } = useI18n();
-    const { can } = useAdminAccess();
-    const { review, busy, dialog } = useBillingAction(refresh);
-    const query = "?planId=" + plan.id;
-    const result = useAdminRead<{
-        total: number;
-        items: { id: string; accountId: string; company: string }[];
-    }>("/admin/billing/subscriptions" + query + "&pageSize=5");
-    const page = result.currentData;
-    if (!page) return <ReadState {...result} />;
-    const preview = (
-        <>
-            <p>{t("billing.affected", { count: String(page.total) })}</p>
-            <p>{page.items.map((row) => row.company || row.accountId).join(", ")}</p>
-        </>
-    );
-    return (
-        <section className={panel}>
-            {preview}
-            <Link className={linkStyle} to={"/admin/subscriptions" + query}>
-                {t("billing.viewSubscriptions")}
-            </Link>
-            {plan.status === "DRAFT" && can("admin.plans.write") && (
-                <div>
-                    {plan.canPublish ? (
-                        <Button
-                            disabled={busy}
-                            onClick={() =>
-                                review({
-                                    title: t("billing.publish"),
-                                    target: plan.name + " · " + plan.id,
-                                    url: "/admin/plans/" + plan.id + "/publish",
-                                    method: "PATCH",
-                                    impact: (
-                                        <>
-                                            {preview}
-                                            <p>{t("billing.publishImpact")}</p>
-                                        </>
-                                    ),
-                                })
-                            }
-                        >
-                            {t("billing.publish")}
+        <section className="@container space-y-6">
+            <CatalogHeader
+                title={t("billing.definitions")}
+                description={t("billing.entitlementHelp")}
+                refresh={refresh}
+                action={
+                    write && (
+                        <Button className="min-h-10 px-4" onClick={() => setEditor("new")}>
+                            <Plus size={17} aria-hidden="true" />
+                            {t("billing.createDefinition")}
                         </Button>
-                    ) : (
-                        <p>{t("billing.needPrice")}</p>
-                    )}
-                </div>
-            )}
-            {dialog}
-        </section>
-    );
-}
-
-export function Plans({ id, refresh }: Refresh & { id?: string }) {
-    const { can } = useAdminAccess();
-    const { t, amount } = useRecordFormat();
-    const result = useAdminRead<Plan[]>("/admin/plans");
-    const rows = result.currentData;
-    if (!rows) return <ReadState {...result} />;
-    const plan = rows.find((p) => p.id === id);
-    if (!id)
-        return (
-            <>
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                    {rows.map((p) => (
-                        <Link
-                            className={panel + " hover:border-brand-leaf"}
-                            key={p.id}
-                            to={"/admin/plans/" + p.id}
-                        >
-                            <div className="flex items-start justify-between gap-3">
-                                <strong className="text-lg">{p.name}</strong>
-                                <span className="rounded-full bg-muted px-3 py-1 text-xs">
-                                    {t(
-                                        p.status === "DRAFT"
-                                            ? "billing.draft"
-                                            : "billing.published",
-                                    )}
-                                </span>
-                            </div>
-                            <p className="text-muted-foreground">
-                                {p.code} · {p.description}
-                            </p>
-                            {p.defaultPrice && (
-                                <p className="font-medium">
-                                    {amount({
-                                        amount: p.defaultPrice.unitAmount,
-                                        currency: p.defaultPrice.currency,
-                                    })}{" "}
-                                    · {p.defaultPrice.intervalCount} ×{" "}
-                                    {t(`admin.${p.defaultPrice.interval}`)}
-                                </p>
-                            )}
-                        </Link>
-                    ))}
-                </div>
-                {can("admin.plans.write") && <DetailsForm kind="plan" refresh={refresh} />}
-            </>
-        );
-    if (!plan) return <p role="alert">{t("billing.missing")}</p>;
-    return (
-        <>
-            <h2 className="text-xl font-semibold">
-                {plan.name} · {t(plan.status === "DRAFT" ? "billing.draft" : "billing.published")}
-            </h2>
-            {can("admin.subscriptions.read") && <Impact plan={plan} refresh={refresh} />}
-            {can("admin.plans.write") && <DetailsForm plan={plan} kind="plan" refresh={refresh} />}
-            <Prices plan={plan} refresh={refresh} />
-            {can("admin.entitlements.read") && (
-                <Assignments
-                    planId={plan.id}
-                    target={plan.name + " · " + plan.id}
+                    )
+                }
+            />
+            <DefinitionList rows={rows} onEdit={write ? setEditor : undefined} />
+            {write && editor && (
+                <CatalogEditor
+                    kind="definition"
+                    definition={editor === "new" ? undefined : editor}
                     refresh={refresh}
+                    close={() => setEditor(undefined)}
                 />
             )}
-            {can("admin.actions.read") && <ActionHistory id={plan.id} />}
+        </section>
+    );
+}
+
+function DefinitionList({
+    rows,
+    onEdit,
+}: {
+    rows: Definition[];
+    onEdit?: (definition: Definition) => void;
+}) {
+    const { can } = useAdminAccess();
+    const { t } = useI18n();
+    const [history, setHistory] = useState<string>();
+    const [search, setSearch] = useState("");
+    const [category, setCategory] = useState("");
+    const audit = can("admin.actions.read");
+    const categories = [...new Set(rows.map((d) => d.type))].sort();
+    const query = search.trim().toLowerCase();
+    const filtered = rows.filter(
+        (d) =>
+            (!category || category === d.type) &&
+            [d.key, d.type, d.description].some((v) => v?.toLowerCase().includes(query)),
+    );
+    const columns = cn(
+        "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 @3xl:px-5",
+        onEdit || audit
+            ? "@3xl:grid-cols-[1.3fr_0.7fr_2fr_5rem]"
+            : "@3xl:grid-cols-[1.3fr_0.7fr_2fr]",
+    );
+    const iconButton =
+        "grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-brand-leaf";
+    if (!rows.length) return <EmptyCatalog message={t("billing.noDefinitions")} />;
+    return (
+        <>
+            <div className="flex flex-col justify-between gap-3 @xl:flex-row">
+                <CatalogSearch
+                    label={t("billing.searchDefinitions")}
+                    value={search}
+                    onChange={setSearch}
+                />
+                <select
+                    className={cn(listFieldClass, "min-h-10 bg-card @xl:max-w-52")}
+                    value={category}
+                    aria-label={t("billing.type")}
+                    onChange={(e) => setCategory(e.target.value)}
+                >
+                    <option value="">{t("billing.allCategories")}</option>
+                    {categories.map((type) => (
+                        <option key={type}>{type}</option>
+                    ))}
+                </select>
+            </div>
+            {filtered.length ? (
+                <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+                    <div
+                        className={cn(
+                            columns,
+                            "hidden bg-muted/60 py-3 text-xs font-semibold text-muted-foreground @3xl:grid",
+                        )}
+                    >
+                        <span>{t("billing.key")}</span>
+                        <span>{t("billing.type")}</span>
+                        <span>{t("billing.description")}</span>
+                        {(onEdit || audit) && (
+                            <span className="text-right">{t("common.actions")}</span>
+                        )}
+                    </div>
+                    <ul className="divide-y @3xl:border-t">
+                        {filtered.map((d) => (
+                            <li key={d.id} className="text-sm wrap-anywhere">
+                                <div className={cn(columns, "py-4 hover:bg-muted/30")}>
+                                    <div className="flex items-center gap-3">
+                                        <DefinitionIcon name={d.key} />
+                                        <code className="text-[13px] font-semibold">{d.key}</code>
+                                    </div>
+                                    <span className="col-start-1 w-fit max-w-full rounded-md bg-muted px-2 py-1 text-xs font-medium @3xl:col-start-auto">
+                                        {d.type}
+                                    </span>
+                                    <p className="col-span-2 whitespace-pre-line text-muted-foreground @3xl:col-span-1">
+                                        {d.description || "—"}
+                                    </p>
+                                    {(onEdit || audit) && (
+                                        <div className="col-start-2 row-span-2 row-start-1 flex justify-end gap-1 @3xl:col-start-auto @3xl:row-auto">
+                                            {audit && (
+                                                <button
+                                                    className={iconButton}
+                                                    title={t("admin.history")}
+                                                    aria-label={t("admin.history") + " · " + d.key}
+                                                    aria-expanded={history === d.id}
+                                                    onClick={() =>
+                                                        setHistory(
+                                                            history === d.id ? undefined : d.id,
+                                                        )
+                                                    }
+                                                >
+                                                    <History size={17} aria-hidden="true" />
+                                                </button>
+                                            )}
+                                            {onEdit && (
+                                                <button
+                                                    className={iconButton}
+                                                    title={t("billing.editDefinition")}
+                                                    aria-label={
+                                                        t("billing.editDefinition") + " · " + d.key
+                                                    }
+                                                    onClick={() => onEdit(d)}
+                                                >
+                                                    <Pencil size={16} aria-hidden="true" />
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                                {audit && history === d.id && (
+                                    <div className="bg-muted/40 p-5">
+                                        <ActionHistory id={d.id} />
+                                    </div>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            ) : (
+                <EmptyCatalog
+                    message={t("admin.nothingFound")}
+                    reset={() => {
+                        setCategory("");
+                        setSearch("");
+                    }}
+                />
+            )}
         </>
     );
 }
