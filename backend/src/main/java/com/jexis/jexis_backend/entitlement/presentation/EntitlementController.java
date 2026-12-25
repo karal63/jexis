@@ -1,5 +1,8 @@
 package com.jexis.jexis_backend.entitlement.presentation;
 
+import com.jexis.jexis_backend.admin.AdminActionController.Reason;
+import com.jexis.jexis_backend.auth.application.security.StepUpService.Purpose;
+import com.jexis.jexis_backend.auth.infrastructure.security.RequireStepUp;
 import java.util.List;
 import java.util.UUID;
 
@@ -29,7 +32,9 @@ public class EntitlementController {
 
     @PostMapping
     @PreAuthorize("@adminAuthorization.has('ENTITLEMENTS_WRITE')")
-    public Entitlement create(@Valid @RequestBody CreateEntitlementDto dto) {
+    @RequireStepUp(Purpose.ADMIN_ACTION)
+    public Entitlement create(@Valid @RequestBody CreateEntitlementDto dto,
+            @RequestParam(required = false) Reason reason) {
         return createEntitlementUseCase.execute(dto);
     }
 
@@ -41,14 +46,17 @@ public class EntitlementController {
 
     @PutMapping("/{id}")
     @PreAuthorize("@adminAuthorization.has('ENTITLEMENTS_WRITE')")
-    public Entitlement update(@PathVariable UUID id, @Valid @RequestBody UpdateEntitlementDto dto) {
+    @RequireStepUp(Purpose.ADMIN_ACTION)
+    public Entitlement update(@PathVariable UUID id, @Valid @RequestBody UpdateEntitlementDto dto,
+            @RequestParam(required = false) Reason reason) {
         return updateEntitlementUseCase.execute(id, dto);
     }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("@adminAuthorization.has('ENTITLEMENTS_WRITE')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable UUID id) {
+    @RequireStepUp(Purpose.ADMIN_ACTION)
+    public void delete(@PathVariable UUID id, @RequestParam(required = false) Reason reason) {
         deleteEntitlementUseCase.execute(id);
     }
 }

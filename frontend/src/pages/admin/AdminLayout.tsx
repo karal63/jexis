@@ -1,6 +1,10 @@
 import {
     ArrowLeft,
     Building2,
+    CalendarClock,
+    ReceiptText,
+    Package,
+    SlidersHorizontal,
     Leaf,
     LogOut,
     ShieldCheck,
@@ -81,6 +85,22 @@ function AdminSidebar({ collapsed }: { collapsed: boolean }) {
                 {can("admin.users.read") && navigationLink("/admin/users", t("admin.users"), Users)}
                 {can("admin.companies.read") &&
                     navigationLink("/admin/companies", t("admin.companies"), Building2)}
+                {can("admin.subscriptions.read") &&
+                    navigationLink(
+                        "/admin/subscriptions",
+                        t("billing.allSubscriptions"),
+                        CalendarClock,
+                    )}
+                {can("admin.invoices.read") &&
+                    navigationLink("/admin/invoices", t("billing.allInvoices"), ReceiptText)}
+                {can("admin.plans.read") &&
+                    navigationLink("/admin/plans", t("billing.plans"), Package)}
+                {can("admin.entitlements.read") &&
+                    navigationLink(
+                        "/admin/entitlements",
+                        t("billing.definitions"),
+                        SlidersHorizontal,
+                    )}
                 {financeSections.length > 0 && (
                     <div className="flex flex-col gap-1 border-y border-border py-2">
                         {financeSections.map((section) => {

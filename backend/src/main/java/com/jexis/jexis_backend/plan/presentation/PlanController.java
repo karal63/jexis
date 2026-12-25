@@ -1,5 +1,8 @@
 package com.jexis.jexis_backend.plan.presentation;
 
+import com.jexis.jexis_backend.admin.AdminActionController.Reason;
+import com.jexis.jexis_backend.auth.application.security.StepUpService.Purpose;
+import com.jexis.jexis_backend.auth.infrastructure.security.RequireStepUp;
 import java.util.List;
 import java.util.UUID;
 
@@ -35,7 +38,9 @@ public class PlanController {
 
     @PostMapping
     @PreAuthorize("@adminAuthorization.has('PLANS_WRITE')")
-    public Plan create(@Valid @RequestBody CreatePlanDto dto) {
+    @RequireStepUp(Purpose.ADMIN_ACTION)
+    public Plan create(@Valid @RequestBody CreatePlanDto dto,
+            @RequestParam(required = false) Reason reason) {
         return createPlanUseCase.execute(dto);
     }
 
@@ -48,25 +53,33 @@ public class PlanController {
 
     @DeleteMapping("/{id}")
     @PreAuthorize("@adminAuthorization.has('PLANS_WRITE')")
-    public void delete(@PathVariable UUID id) {
+    @RequireStepUp(Purpose.ADMIN_ACTION)
+    public void delete(@PathVariable UUID id,
+            @RequestParam(required = false) Reason reason) {
         deletePlanUseCase.execute(id);
     }
 
     @PatchMapping("/{id}")
     @PreAuthorize("@adminAuthorization.has('PLANS_WRITE')")
-    public Plan update(@PathVariable UUID id, @Valid @RequestBody UpdatePlanDto dto) {
+    @RequireStepUp(Purpose.ADMIN_ACTION)
+    public Plan update(@PathVariable UUID id, @Valid @RequestBody UpdatePlanDto dto,
+            @RequestParam(required = false) Reason reason) {
         return updatePlanUseCase.execute(id, dto);
     }
 
     @PatchMapping("/{id}/publish")
     @PreAuthorize("@adminAuthorization.has('PLANS_WRITE')")
-    public Plan publish(@PathVariable UUID id) {
+    @RequireStepUp(Purpose.ADMIN_ACTION)
+    public Plan publish(@PathVariable UUID id,
+            @RequestParam(required = false) Reason reason) {
         return publishPlanUseCase.execute(id);
     }
 
     @PatchMapping("/{planId}/set-default-price")
     @PreAuthorize("@adminAuthorization.has('PLANS_WRITE')")
-    public void setDefaultPrice(@PathVariable UUID planId, @Valid @RequestBody SetDefaultPriceDto dto) {
+    @RequireStepUp(Purpose.ADMIN_ACTION)
+    public void setDefaultPrice(@PathVariable UUID planId, @Valid @RequestBody SetDefaultPriceDto dto,
+            @RequestParam(required = false) Reason reason) {
         setDefaultPriceUseCase.execute(planId, dto);
     }
 
@@ -78,7 +91,9 @@ public class PlanController {
 
     @PostMapping("/{id}/entitlements")
     @PreAuthorize("@adminAuthorization.has('ENTITLEMENTS_WRITE')")
-    public List<PlanEntitlement> savePlanEntitlements(@PathVariable UUID id, @Valid @RequestBody List<SavePlanEntitlementDto> dtos) {
+    @RequireStepUp(Purpose.ADMIN_ACTION)
+    public List<PlanEntitlement> savePlanEntitlements(@PathVariable UUID id, @Valid @RequestBody List<SavePlanEntitlementDto> dtos,
+            @RequestParam(required = false) Reason reason) {
         return savePlanEntitlementsUseCase.execute(id, dtos);
     }
 
@@ -90,7 +105,9 @@ public class PlanController {
 
     @PostMapping("/{id}/prices")
     @PreAuthorize("@adminAuthorization.has('PLANS_WRITE')")
-    public Price createPrice(@PathVariable UUID id, @Valid @RequestBody CreatePriceDto dto) {
+    @RequireStepUp(Purpose.ADMIN_ACTION)
+    public Price createPrice(@PathVariable UUID id, @Valid @RequestBody CreatePriceDto dto,
+            @RequestParam(required = false) Reason reason) {
         return createPriceUseCase.execute(id, dto);
     }
 
@@ -102,7 +119,9 @@ public class PlanController {
 
     @PatchMapping("/prices/{priceId}")
     @PreAuthorize("@adminAuthorization.has('PLANS_WRITE')")
-    public Price updatePrice(@PathVariable UUID priceId, @Valid @RequestBody UpdatePriceDto dto) {
+    @RequireStepUp(Purpose.ADMIN_ACTION)
+    public Price updatePrice(@PathVariable UUID priceId, @Valid @RequestBody UpdatePriceDto dto,
+            @RequestParam(required = false) Reason reason) {
         return updatePriceUseCase.execute(priceId, dto);
     }
 

@@ -41,6 +41,33 @@ Apply Flyway V29 before deploying the financial console. The migration adds thre
 
 **Reconciliation** narrows the queue to uncertain withdrawals at least 23 hours old, mismatched amounts or currencies and dispute requests marked for provider review. Check the saved command ID, connected account, financial account, destination and events against Stripe. Do not start a new withdrawal to retry an uncertain request. See [outbound transfer retries](outbound-transfer-retries.md) and [dispute review](card-disputes.md). Neither queue sends a payment, changes a case or acknowledges a provider outcome.
 
+## Billing and product management
+
+Use **All subscriptions** or **All invoices** to search across companies. Search by company name, local UUID or Stripe reference. Subscriptions also match plan names and invoices match invoice numbers. Filter by status and inclusive creation dates. Open a row to review the company and billing references. The company tabs link to the same details.
+
+### Investigate a payment
+
+1. Open a failed billing entry in **Action required**. Compare the balance, first recorded failure, subscription status and Stripe reference. An open invoice alone does not establish a payment failure. Older invoices may have unknown balances.
+2. Check the subscription, its billing user and the other invoices. Confirm the customer authorized a retry and the amount is correct. **Retry payment** can charge the saved payment method. Only the latest open invoice with a known positive balance on a single paid subscription in payment recovery qualifies.
+3. Review the amount and target, select a reason and verify with a password and authenticator code. The backend checks the local record and live Stripe subscription, invoice, currency and remaining amount. A submitted retry returns 202. Refresh after the [invoice webhook](invoices.md) confirms the outcome.
+
+### Manage subscriptions and capacity
+
+Local free subscriptions have no Stripe scheduling actions. For an eligible Stripe subscription, choose a lower recurring price or an eligible interval change for the next period. Review current usage against the proposed limits. You can also cancel at period end, restore renewal or remove an existing scheduled change. Remove a conflicting schedule before scheduling another change. Immediate paid upgrades remain in customer checkout.
+
+The usage bars show the current company decision. The override editor shows the selected subscription's inherited, override and resulting values. Clear a field to restore inheritance. An existing resource can remain above a reduced limit. Further additions are blocked until space is available. The [limit checker](account-resource-limits.md) evaluates each resource separately.
+
+### Configure the catalog
+
+1. In **Entitlements**, create definitions with a stable key, category and description. An assigned definition cannot be deleted. Resource limits use nonnegative whole numbers. Zero permits no additions.
+2. In **Plans and prices**, create a draft, open it and add recurring prices in minor units. Check the formatted price, currency and interval. The first active price becomes the default. Change an amount by adding a price, switching the default and deactivating the previous price when appropriate. Existing subscriptions retain their agreed price. Free pricing is protected.
+3. Set the plan's entitlements. Review the linked subscriptions before changing a published plan. Clearing an assignment removes the inherited value for every subscription without an override. Publish the draft when the default price and limits are ready.
+4. Use the subscription editor for a one-company exception. If another operator changed the assignments or inherited values, refresh and review the new values before saving.
+
+Every catalog and billing write requires fresh verification. The console records the selected reason with the platform audit event. A provider timeout or local commit failure can leave Stripe and Jexis out of sync. For an unconfirmed outcome, compare Stripe and the action history before retrying. Check for an existing product, price or schedule after a partial provider failure.
+
+Deploy the backend and frontend together. No migration beyond V30 is needed. Verify Stripe-backed writes and signed webhook delivery in test mode before production use.
+
 ## Administrative actions
 
 Apply Flyway V30 and upgrade every backend replica before using suspension. Older versions can still issue sessions to suspended users. Existing users start with suspension off.
@@ -79,6 +106,8 @@ All API paths below are relative to `/api`. The current session, activation, enr
 | Combined financial activity | `admin.financial-activity.read` |
 | Action required and reconciliation | `admin.action-required.read` and `admin.reconciliation.read` respectively |
 | Dispute draft or submission | `admin.disputes.submit` |
+| Retry an invoice payment | `admin.invoices.retry` |
+| Review available changes and manage subscription schedules | `admin.subscriptions.write` |
 | Invoice and subscription directories | `admin.invoices.read` and `admin.subscriptions.read` respectively |
 | Plans and prices | `admin.plans.read` for reads and `admin.plans.write` for changes |
 | Entitlements including plan and subscription assignments | `admin.entitlements.read` for reads and `admin.entitlements.write` for changes |
@@ -102,8 +131,13 @@ The following read endpoints use the same private search header and pagination c
 | `/admin/members` | Exact `accountId`, `userId` and `recordId` filters combine with role and search |
 | `/admin/accounts/{accountId}/invitations` | Email search or exact `recordId` |
 | `/admin/accounts/{accountId}/subscriptions`, `/admin/accounts/{accountId}/invoices` | Company history or exact `recordId` |
+| `/admin/billing/subscriptions` | Optional `accountId`, `recordId`, `planId`, `status`, `from`, `to` and private search |
+| `/admin/billing/invoices` | Optional `accountId`, `recordId`, `subscriptionId`, `status`, `from`, `to` and private search |
+| `/admin/accounts/{accountId}/subscriptions/{id}/options` | Eligible recurring prices for a future change |
 | `/admin/accounts/{accountId}/activity` | Company events, newest first |
 | `/admin/search` | Requires 2–320 characters in `X-Jexis-Search`. Returns a bounded array of masked summaries. |
+
+Billing commands use `POST /admin/accounts/{accountId}/subscriptions/{id}/schedule` or `POST /admin/accounts/{accountId}/invoices/{id}/retry`. Pass the reason as a query parameter. Schedule operations are `SCHEDULE`, `RELEASE`, `CANCEL` and `RENEW`. Include the displayed price ID, update time, period end and schedule ID, plus the next price ID when applicable. Invoice retries require the subscription ID, remaining minor units and currency. The proof covers the resolved target, request body and reason.
 
 All financial directories accept exact `accountId` and `recordId` filters. Details use the same masked response with `recordId` set. A mismatched scope returns an empty page. Search uses the private header and matches literal text. Admin authorizations and subscriptions now use one-based request and response pages. Clients that sent page zero must send page one. Customer endpoints keep their existing pagination.
 

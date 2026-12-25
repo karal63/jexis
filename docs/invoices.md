@@ -20,13 +20,17 @@ response pages and flat invoice summaries. Clients should read `subscriptionId`
 instead of traversing a nested subscription. The admin response retains `total`
 and `pages` aliases.
 
-Each summary includes the local invoice and subscription IDs, invoice number,
+Customer summaries include the local invoice and subscription IDs, invoice number,
 creation time, currency, status, amounts due, paid and remaining, and any Stripe
 hosted invoice and PDF URLs. Amounts use the currency's minor units. New invoices
 use Stripe's creation time in UTC. V21 preserves the stored timestamp and payment
 data of older invoices. Their invoice number, amount due and remaining balance
 are unknown until Stripe supplies them on a subsequent sync. The migration does
 not contact Stripe.
+
+## Administrator access
+
+The [billing console](admin-workspace.md#billing-and-product-management) uses a separate directory with company, subscription and failure information. Both admin invoice lists omit hosted links and PDFs. Only the dedicated retry permission allows an operator to request a payment attempt with fresh verification. The invoice stays open locally until webhook confirmation.
 
 ## Stripe delivery
 

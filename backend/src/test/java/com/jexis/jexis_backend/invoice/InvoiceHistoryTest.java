@@ -39,7 +39,7 @@ class InvoiceHistoryTest {
         var page = PageRequest.of(1, 20, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         var start = LocalDateTime.of(2026, 12, 1, 0, 0);
         var invoice = new InvoiceResponseDto(UUID.randomUUID(), UUID.randomUUID(), "TEST-001", start,
-                4900L, 4900L, 0L, "usd", InvoiceStatus.PAID, null, null);
+                4900L, 4900L, 0L, "usd", InvoiceStatus.PAID, "private_pdf", "private_url");
         var result = new PageImpl<>(List.of(invoice), page, 21);
         when(invoices.findForAccount(accountId, InvoiceStatus.PAID, start, start.plusDays(1), page)).thenReturn(result);
         when(invoices.listAll(page)).thenReturn(result);
@@ -47,6 +47,7 @@ class InvoiceHistoryTest {
         mvc.perform(get("/accounts/{id}/invoices", accountId).param("status", "PAID")
                         .param("from", "2026-12-01").param("to", "2026-12-01").param("page", "2"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].invoicePdf").value("private_pdf"))
                 .andExpect(jsonPath("$.items[0].invoiceNumber").value("TEST-001"))
                 .andExpect(jsonPath("$.items[0].subscription").doesNotExist())
                 .andExpect(jsonPath("$.items[0].stripeInvoiceId").doesNotExist())
@@ -55,6 +56,8 @@ class InvoiceHistoryTest {
                 .andExpect(jsonPath("$.totalPages").value(2))
                 .andExpect(jsonPath("$.page").value(2));
         mvc.perform(get("/admin/invoices").param("page", "2"))
+                .andExpect(jsonPath("$.items[0].invoicePdf").doesNotExist())
+                .andExpect(jsonPath("$.items[0].hostedInvoiceUrl").doesNotExist())
                 .andExpect(jsonPath("$.page").value(2))
                 .andExpect(jsonPath("$.totalItems").value(21))
                 .andExpect(jsonPath("$.total").value(21));

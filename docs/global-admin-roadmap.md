@@ -111,14 +111,14 @@ Use the existing user and company pages. Apply [Milestone 4 controls](admin-work
 
 ## Milestone 6 — Billing and product configuration
 
-This work can follow milestone 2 directly if billing support is the first business need.
+Implemented in the [billing and product management workspace](admin-workspace.md#billing-and-product-management).
 
-- [ ] Start with `/admin/subscriptions` and `/admin/invoices`. Add company, status and date filters. Distinguish local free subscriptions from Stripe subscriptions and show cancellation dates and scheduled changes.
-- [ ] Add plan, price and entitlement editors using `/admin/plans` and `/admin/entitlements`. Preview affected companies before publication. Preserve [free-plan protections](free-subscriptions.md).
-- [ ] Add subscription overrides. Show inherited, overridden and resulting values together. The current assignment endpoints replace the full list. Preserve unchanged entries and detect conflicting edits before saving.
-- [ ] Add tests for expired or ambiguous subscriptions, over-limit downgrades, omitted entitlements, protected free-plan mutations and partial provider failures.
-
-**Done when** — An operator can explain a billing problem, preview a single-company limit change and verify that other companies and unrelated entitlements remain unchanged.
+- [x] Search subscription and invoice directories by company, status and date. Show local free access, Stripe references, scheduled changes and cancellation dates.
+- [x] Investigate failed payments and submit a verified retry for an eligible invoice.
+- [x] Create and edit plans, manage prices and entitlement definitions, review subscriptions and publish plans. Preserve [free-plan protections](free-subscriptions.md).
+- [x] Assign plan values and subscription overrides. Preview capacity, preserve unrelated values and reject conflicting saves.
+- [x] Schedule next-period changes and manage renewal.
+- [x] Test eligibility boundaries, over-limit previews, omitted entitlements, protected free-plan mutations, provider failures and company isolation.
 
 ## Milestone 7 — Reporting and operations
 

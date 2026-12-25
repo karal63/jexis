@@ -2,6 +2,8 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
 import AdminGuard, { RequireAdminPermission } from "@/features/admin/AdminGuard";
 import { catalog, sections } from "@/features/admin/finance/catalog";
+import Billing from "./Billing";
+import { billingSections } from "@/features/admin/billing/sections";
 import Finance from "./Finance";
 import AdminLayout from "./AdminLayout";
 import CompaniesDirectory from "./CompaniesDirectory";
@@ -38,6 +40,29 @@ export default function AdminRoutes() {
                             />
                         </Route>
                     </Route>
+                    {(Object.keys(billingSections) as (keyof typeof billingSections)[]).map(
+                        (section) => (
+                            <Route
+                                key={section}
+                                path={section}
+                                element={
+                                    <RequireAdminPermission
+                                        permission={billingSections[section].permission}
+                                    />
+                                }
+                            >
+                                <Route element={<AdminTableState key={section} />}>
+                                    <Route index element={<Billing section={section} />} />
+                                    {section !== "entitlements" && (
+                                        <Route
+                                            path=":billingId"
+                                            element={<Billing section={section} />}
+                                        />
+                                    )}
+                                </Route>
+                            </Route>
+                        ),
+                    )}
                     {sections.map((section) => (
                         <Route
                             key={section}

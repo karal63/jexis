@@ -14,6 +14,10 @@ Before deploying enforcement:
 
 No production data or plan values are automatically modified by this change. Existing resources remain after a downgrade, but additions are denied until capacity is available. Account onboarding alone can initialize its first owner without a subscription.
 
+## Editing assignments in the admin console
+
+Use [Billing and product management](admin-workspace.md#billing-and-product-management) to review current values before saving. The console uses `PATCH /admin/plans/{id}/entitlements` and `PATCH /admin/accounts/{accountId}/subscriptions/{id}/entitlements` with a reason and fresh verification. Both accept `expected` and `changes` maps keyed by entitlement UUID. Send the original assignments in `expected`. Omit unchanged entries from `changes` and use an explicit JSON null to remove an entry. Subscription edits also send the original `planId` and `inherited` map. A stale snapshot returns 409. The older POST endpoints still replace the full list and now require step-up verification.
+
 ## API
 
 `GET /accounts/{accountId}/limits/cards?additionalQuantity=2`

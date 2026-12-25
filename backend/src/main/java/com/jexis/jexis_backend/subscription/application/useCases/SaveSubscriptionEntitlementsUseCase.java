@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.subscription.application.useCases;
 
+import com.jexis.jexis_backend.entitlement.domain.entities.AssignmentValue;
 import com.jexis.jexis_backend.entitlement.application.useCases.GetEntitlementUseCase;
 import com.jexis.jexis_backend.entitlement.domain.entities.Entitlement;
 import com.jexis.jexis_backend.subscription.application.dto.SaveSubscriptionEntitlementDto;
@@ -25,6 +26,7 @@ public class SaveSubscriptionEntitlementsUseCase {
 
     @Transactional
     public List<SubscriptionEntitlement> execute(UUID subscriptionId, List<SaveSubscriptionEntitlementDto> dtos) {
+        subscriptionEntitlementRepository.lockParent(subscriptionId);
         Subscription subscription = getSubscriptionUseCase.execute(subscriptionId);
 
         List<SubscriptionEntitlement> existingList = subscriptionEntitlementRepository.findBySubscriptionId(subscriptionId);
@@ -39,6 +41,8 @@ public class SaveSubscriptionEntitlementsUseCase {
                 .map(SaveSubscriptionEntitlementDto::entitlementId)
                 .collect(Collectors.toSet());
 
+        if (dtoEntitlementIds.size() != dtos.size()) throw new AssignmentValue.InvalidValue();
+
         List<SubscriptionEntitlement> toDelete = existingList.stream()
                 .filter(se -> !dtoEntitlementIds.contains(se.getEntitlement().getId()))
                 .toList();
@@ -51,10 +55,12 @@ public class SaveSubscriptionEntitlementsUseCase {
         for (SaveSubscriptionEntitlementDto dto : dtos) {
             SubscriptionEntitlement subscriptionEntitlement = existingMap.get(dto.entitlementId());
             if (subscriptionEntitlement != null) {
+                AssignmentValue.validate(subscriptionEntitlement.getEntitlement(), dto.value());
                 subscriptionEntitlement.setValue(dto.value());
                 toSave.add(subscriptionEntitlement);
             } else {
                 Entitlement entitlement = getEntitlementUseCase.execute(dto.entitlementId());
+                AssignmentValue.validate(entitlement, dto.value());
                 SubscriptionEntitlement newSubscriptionEntitlement = new SubscriptionEntitlement(subscription, entitlement, dto.value());
                 toSave.add(newSubscriptionEntitlement);
             }

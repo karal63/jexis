@@ -85,7 +85,7 @@ public class Plan {
     }
 
     public boolean isPublishable() {
-        return this.defaultPrice != null || isEnterprisePlan();
+        return isEnterprisePlan() || (defaultPrice != null && defaultPrice.isActive());
     }
 
     public boolean isPubliclyAvailable() {

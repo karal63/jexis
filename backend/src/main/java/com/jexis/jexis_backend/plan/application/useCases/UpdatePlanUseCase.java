@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.plan.application.useCases;
 
+import com.jexis.jexis_backend.admin.BillingConflict;
 import com.jexis.jexis_backend.plan.domain.exceptions.ProtectedFreePlanException;
 import com.jexis.jexis_backend.plan.application.dto.UpdatePlanDto;
 import com.jexis.jexis_backend.plan.domain.entities.Plan;
@@ -28,6 +29,8 @@ public class UpdatePlanUseCase {
             throw new ProtectedFreePlanException();
         }
 
+        if (dto.getCode() != null && !dto.getCode().equals(plan.getCode())
+                && planRepository.findByCode(dto.getCode()).isPresent()) throw new BillingConflict();
         if (dto.getName() != null) {
             plan.setName(dto.getName());
             changed = true;

@@ -27,14 +27,19 @@ const reasons = [
 ] as const;
 type Entry = {
     id: string;
-    action: Action;
+    action:
+        | Action
+        | "admin.subscriptions.write"
+        | "admin.invoices.retry"
+        | "admin.entitlements.write"
+        | "admin.plans.write";
     actorId: string;
     createdAt: string;
-    operatorReason: (typeof reasons)[number];
-    outcome: "SUCCESS" | "DENIED" | "FAILED" | "UNCERTAIN";
+    operatorReason: (typeof reasons)[number] | "CATALOG_UPDATE" | "BILLING_CORRECTION";
+    outcome: "SUCCESS" | "DENIED" | "FAILED" | "UNCERTAIN" | "ACCEPTED";
 };
 
-function ActionHistory({ id }: { id: string }) {
+export function ActionHistory({ id }: { id: string }) {
     const { t, date } = useRecordFormat();
     return (
         <section className="space-y-3">

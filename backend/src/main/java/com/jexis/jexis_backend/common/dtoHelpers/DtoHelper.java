@@ -451,7 +451,7 @@ public class DtoHelper {
     }
 
     public SubscriptionAdminResponseDto toSubscriptionAdminDto(Subscription subscription) {
-        var summary = toSubscriptionDtoWithOptionalPaymentMethod(subscription);
+        var summary = toSubscriptionDto(subscription, null);
         return new SubscriptionAdminResponseDto(summary.id(), toUserAdminDto(summary.user()),
                 toAccountAdminDto(summary.account()), summary.plan(), summary.price(), summary.paymentMethod(),
                 summary.status(), summary.currentPeriodStart(), summary.currentPeriodEnd(), summary.cancelAtPeriodEnd(),

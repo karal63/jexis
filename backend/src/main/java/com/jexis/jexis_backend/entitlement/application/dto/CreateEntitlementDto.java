@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.entitlement.application.dto;
 
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
 import lombok.Setter;
@@ -8,10 +9,13 @@ import lombok.Setter;
 @Setter
 public class CreateEntitlementDto {
     @NotBlank
+    @Size(max = 255)
     private String key;
 
     @NotBlank
+    @Size(max = 255)
     private String type;
 
+    @Size(max = 255)
     private String description;
 }

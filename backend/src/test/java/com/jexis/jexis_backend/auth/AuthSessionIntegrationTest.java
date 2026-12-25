@@ -18,6 +18,10 @@ import com.jexis.jexis_backend.audit.infrastructure.AuditLogRepository;
 import com.jexis.jexis_backend.plan.domain.entities.Plan;
 import com.jexis.jexis_backend.plan.domain.entities.Price;
 import com.jexis.jexis_backend.plan.infrastructure.PlanRepository;
+import com.jexis.jexis_backend.entitlement.domain.entities.Entitlement;
+import com.jexis.jexis_backend.entitlement.infrastructure.EntitlementRepository;
+import com.jexis.jexis_backend.plan.domain.entities.PlanEntitlement;
+import com.jexis.jexis_backend.plan.infrastructure.PlanEntitlementRepository;
 import com.jexis.jexis_backend.plan.infrastructure.PriceRepository;
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
 import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
@@ -586,7 +590,12 @@ class AuthSessionIntegrationTest {
     }
 
     private Map<String, String> actionProof(String path, String admin, Enrollment enrollment) throws Exception {
-        var prompt = request("POST", path, admin, REASON);
+        return actionProof("POST", path, admin, enrollment, REASON);
+    }
+
+    private Map<String, String> actionProof(String method, String path, String admin, Enrollment enrollment,
+                                             String body) throws Exception {
+        var prompt = request(method, path, admin, body);
         assertThat(prompt.statusCode()).as(prompt.body()).isEqualTo(403);
         assertThat(prompt.body()).contains("STEP_UP_REQUIRED", "ADMIN_ACTION");
         var grant = mfa(admin, "/me/2fa/step-up", Map.of(
@@ -797,6 +806,49 @@ class AuthSessionIntegrationTest {
     @Autowired SubscriptionRepository subscriptions;
     @Autowired InvoiceRepository invoices;
 
+    @Test void verifiedOverrideIsScopedToOneSubscriptionAndCannotOverwriteNewerValues(
+            @Autowired EntitlementRepository definitions, @Autowired PlanEntitlementRepository assignments) throws Exception {
+        var enrollment = enroll();
+        var admin = actionAdmin(enrollment);
+        var owner = user();
+        var company = accounts.save(new Account(owner.getEmail(), "acct_" + UUID.randomUUID(), owner));
+        var unrelated = accounts.save(new Account(owner.getEmail(), "acct_" + UUID.randomUUID(), owner));
+        var plan = plans.save(new Plan(null, "Test product", UUID.randomUUID().toString(), null, true, null));
+        var price = prices.save(new Price(plan, null, "usd", 200L, "month", 1, true));
+        plan.setDefaultPrice(price);
+        plans.save(plan);
+        var cards = definitions.save(new Entitlement("max_cards", "limit", null));
+        assignments.save(new PlanEntitlement(plan, cards, "10"));
+        var sub = subscriptions.save(new Subscription(owner, company, plan, price, "sub_" + company.getId(),
+                SubscriptionStatus.ACTIVE, LocalDateTime.now().minusDays(1), null, false));
+        subscriptions.save(new Subscription(owner, unrelated, plan, price, "sub_" + unrelated.getId(),
+                SubscriptionStatus.ACTIVE, LocalDateTime.now().minusDays(1), null, false));
+
+        String path = "/admin/accounts/" + company.getId() + "/subscriptions/" + sub.getId()
+                + "/entitlements?reason=CUSTOMER_REQUEST";
+        String body = json.writeValueAsString(Map.of("planId", plan.getId(), "expected", Map.of(),
+                "inherited", Map.of(cards.getId(), "10"), "changes", Map.of(cards.getId(), "3")));
+        var customer = cookie(sessions.create(owner.getId()));
+        assertThat(request("PATCH", path, customer, body).statusCode()).isEqualTo(403);
+        assertThat(request("GET", "/admin/billing/subscriptions", customer, null).statusCode()).isEqualTo(403);
+        assertThat(request("GET", "/admin/plans", admin, null).body()).contains("defaultPrice", price.getId().toString());
+        assertThat(request("GET", "/admin/plans/" + plan.getId() + "/entitlements", admin, null).body())
+                .contains("max_cards", cards.getId().toString());
+        var proof = actionProof("PATCH", path, admin, enrollment, body);
+        var saved = request("PATCH", path, admin, body, proof);
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+        assertThat(request("GET", "/admin/accounts/" + company.getId() + "/limits", admin, null).body())
+                .contains("\"limit\":3", "SUBSCRIPTION");
+        assertThat(request("GET", "/admin/accounts/" + unrelated.getId() + "/limits", admin, null).body())
+                .contains("\"limit\":10").doesNotContain("SUBSCRIPTION");
+        assertThat(request("GET", "/admin/actions/" + sub.getId(), admin, null).body())
+                .contains("admin.entitlements.write", "CUSTOMER_REQUEST", "SUCCESS");
+        var second = enroll();
+        var reviewer = actionAdmin(second);
+        var stale = request("PATCH", path, reviewer, body, actionProof("PATCH", path, reviewer, second, body));
+        assertThat(stale.statusCode()).as(stale.body()).isEqualTo(409);
+    }
+
     @Test void companyBillingActivityLimitsAndSearchUseOnlyPermittedSummaries() throws Exception {
         var verified = verifiedAdmin();
         var owner = user();
@@ -827,6 +879,12 @@ class AuthSessionIntegrationTest {
                     "private_label", Map.of(), Map.of("name", "private_value")));
         }
         assertThat(request("GET", path + "/limits", verified, null).body()).contains("LIMIT_NOT_CONFIGURED");
+        for (var section : List.of("subscriptions", "invoices")) {
+            var directory = request("GET", "/admin/billing/" + section + "?accountId=" + company.getId(), verified, null);
+            assertThat(directory.statusCode()).as(directory.body()).isEqualTo(200);
+            assertThat(directory.body()).contains(company.getId().toString(), "\"total\":1")
+                    .doesNotContain(unrelated.getId().toString(), "private_url", "private_pdf", "pm_private");
+        }
         for (var section : List.of("activity", "subscriptions", "invoices")) {
             var result = request("GET", path + "/" + section, verified, null);
             assertThat(result.statusCode()).as(result.body()).isEqualTo(200);

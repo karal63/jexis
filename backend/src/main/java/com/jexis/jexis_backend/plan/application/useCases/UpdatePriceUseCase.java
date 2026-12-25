@@ -1,7 +1,7 @@
 package com.jexis.jexis_backend.plan.application.useCases;
 
+import com.jexis.jexis_backend.admin.BillingConflict;
 import com.jexis.jexis_backend.plan.domain.exceptions.ProtectedFreePlanException;
-import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -30,6 +30,10 @@ public class UpdatePriceUseCase {
         if (price.getPlan() != null && price.getPlan().isFreePlan() && Boolean.FALSE.equals(dto.getActive())) {
             throw new ProtectedFreePlanException();
         }
+
+        if (Boolean.FALSE.equals(dto.getActive()) && price.getPlan() != null
+                && price.getPlan().getDefaultPrice() != null
+                && id.equals(price.getPlan().getDefaultPrice().getId())) throw new BillingConflict();
 
         if (dto.getActive() != null) {
             price.setActive(dto.getActive());

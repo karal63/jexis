@@ -1,6 +1,7 @@
 package com.jexis.jexis_backend.entitlement.application.useCases;
 
 import java.util.UUID;
+import com.jexis.jexis_backend.admin.BillingConflict;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +22,8 @@ public class UpdateEntitlementUseCase {
     public Entitlement execute(UUID id, UpdateEntitlementDto dto) {
         Entitlement entitlement = entitlementRepository.findById(id)
                 .orElseThrow(EntitlementNotFoundException::new);
+        if (!entitlement.getKey().equals(dto.getKey()) && (!entitlement.getPlanEntitlements().isEmpty()
+                || !entitlement.getSubscriptionEntitlements().isEmpty())) throw new BillingConflict();
 
         entitlement.setKey(dto.getKey());
         entitlement.setType(dto.getType());

@@ -794,3 +794,374 @@ describe("financial investigation", () => {
         expect(screen.getByTestId("path").textContent).toBe(path);
     });
 });
+
+describe("product management", () => {
+    it("combines status and search filters without exposing write actions", async () => {
+        const browser = userEvent.setup();
+        const { requests } = mount(
+            "/admin/plans",
+            () => json([...grants, "admin.plans.read"]),
+            () =>
+                json([
+                    { id: "free", code: "free", name: "Free", status: "PUBLISHED" },
+                    { id: "team", code: "team", name: "Growth", status: "DRAFT" },
+                ]),
+        );
+        await screen.findByRole("link", { name: /Growth/ });
+        expect(screen.queryByRole("button", { name: "Create plan" })).toBeNull();
+        await browser.click(screen.getByRole("button", { name: /^Draft/ }));
+        expect(screen.queryByRole("link", { name: /Free/ })).toBeNull();
+        const search = screen.getByRole("searchbox", { name: "Search plans" });
+        await browser.type(search, "TEAM");
+        expect(screen.getByRole("link", { name: /Growth/ })).toBeVisible();
+        await browser.type(search, "s");
+        await browser.click(screen.getByRole("button", { name: "Clear filters" }));
+        expect(screen.getByRole("link", { name: /Free/ })).toBeVisible();
+        expect(search).toHaveValue("");
+        expect(requests).toHaveLength(1);
+    });
+
+    it("opens one entitlement editor, restores a canceled review and confirms the update", async () => {
+        const browser = userEvent.setup();
+        const cards = { id: "cards", key: "max_cards", type: "limit", description: "Cards" };
+        const { requests } = mount(
+            "/admin/entitlements",
+            () => json([...grants, "admin.entitlements.read", "admin.entitlements.write"]),
+            () => json([cards, { id: "export", key: "data_export", type: "feature" }]),
+        );
+        const create = await screen.findByRole("button", { name: "Create entitlement" });
+        expect(screen.queryByRole("dialog")).toBeNull();
+        await browser.click(create);
+        expect(screen.getByLabelText("Key")).toHaveValue("");
+        expect(screen.queryByRole("button", { name: "Delete definition" })).toBeNull();
+        await browser.keyboard("{Escape}");
+        await browser.selectOptions(screen.getByRole("combobox", { name: "Category" }), "limit");
+        expect(screen.queryByText("data_export")).toBeNull();
+        await browser.click(screen.getByRole("button", { name: /Edit entitlement · max_cards/ }));
+        expect(screen.getByLabelText("Key")).toHaveAttribute("readonly");
+        await browser.type(screen.getByLabelText("Description"), " per company");
+        await browser.click(screen.getByRole("button", { name: "Review changes" }));
+        expect(screen.queryByRole("dialog")).toBeNull();
+        await browser.click(
+            within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }),
+        );
+        expect(screen.getByLabelText("Description")).toHaveValue("Cards per company");
+        expect(requests.every((req) => req.method === "GET")).toBe(true);
+        await browser.click(screen.getByRole("button", { name: "Review changes" }));
+        const review = within(screen.getByRole("alertdialog"));
+        await browser.selectOptions(review.getByRole("combobox"), "CATALOG_UPDATE");
+        await browser.click(review.getByRole("button", { name: "Edit entitlement" }));
+        await screen.findByRole("button", { name: "Create entitlement" });
+        const update = requests.find((req) => req.method === "PUT")!;
+        expect(update.url).toContain("/admin/entitlements/cards?reason=CATALOG_UPDATE");
+        expect(await update.json()).toEqual({
+            key: "max_cards",
+            type: "limit",
+            description: "Cards per company",
+        });
+    });
+
+    it("lets read-only admins search entitlements and inspect history independently", async () => {
+        const browser = userEvent.setup();
+        const { requests } = mount(
+            "/admin/entitlements",
+            () => json([...grants, "admin.entitlements.read", "admin.actions.read"]),
+            (req) =>
+                req.url.includes("/actions/")
+                    ? json({ items: [], total: 0, page: 1, pages: 0, pageSize: 20 })
+                    : json([
+                          {
+                              id: "cards",
+                              key: "max_cards",
+                              type: "limit",
+                              description: "Payment cards",
+                          },
+                          { id: "wallets", key: "max_wallets", type: "limit" },
+                      ]),
+        );
+        await browser.type(
+            await screen.findByRole("searchbox", { name: "Search entitlements" }),
+            "payment",
+        );
+        expect(screen.queryByText("max_wallets")).toBeNull();
+        expect(
+            screen.queryByRole("button", { name: /Create entitlement|Edit entitlement/ }),
+        ).toBeNull();
+        const history = screen.getByRole("button", {
+            name: /Administrative action history · max_cards/,
+        });
+        await browser.click(history);
+        await screen.findByRole("heading", { name: "Administrative action history" });
+        expect(requests.at(-1)?.url).toContain("/admin/actions/cards?");
+        await browser.click(history);
+        expect(history).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("confirms a draft before creation and keeps the code stable when editing", async () => {
+        const browser = userEvent.setup();
+        const plan = {
+            id: "new-id",
+            name: "Growth",
+            code: "growth",
+            description: "Team plan",
+            status: "DRAFT",
+        };
+        let created = false;
+        const { requests } = mount(
+            "/admin/plans",
+            () => json([...grants, "admin.plans.read", "admin.plans.write"]),
+            (req) => {
+                if (req.method === "POST") {
+                    created = true;
+                    return json(plan);
+                }
+                if (req.url.endsWith("/prices")) return json([]);
+                return json(created ? [plan] : []);
+            },
+        );
+        await browser.click(await screen.findByRole("button", { name: "Create plan" }));
+        await browser.type(await screen.findByLabelText("Plan name"), plan.name);
+        await browser.type(screen.getByLabelText("Plan code"), plan.code);
+        await browser.type(screen.getByLabelText("Description"), plan.description);
+        await browser.click(screen.getByRole("button", { name: "Review changes" }));
+        const dialog = within(screen.getByRole("alertdialog"));
+        expect(dialog.getByText(/Create a draft plan/)).toBeVisible();
+        await browser.selectOptions(dialog.getByRole("combobox"), "CATALOG_UPDATE");
+        await browser.click(dialog.getByRole("button", { name: "Create plan" }));
+        await browser.click(await screen.findByRole("link", { name: /Growth/ }));
+        await browser.click(await screen.findByRole("button", { name: "Edit plan" }));
+        expect(await screen.findByLabelText("Plan code")).toHaveAttribute("readonly");
+        expect(requests.filter((r) => r.method === "POST")).toHaveLength(1);
+        expect(await requests.find((r) => r.method === "POST")!.json()).toEqual({
+            name: "Growth",
+            code: "growth",
+            description: "Team plan",
+        });
+    });
+    it("formats a recurring price for review in Polish", async () => {
+        const browser = userEvent.setup();
+        mount(
+            "/admin/plans/basic",
+            () => json([...grants, "admin.plans.read", "admin.plans.write"]),
+            (req) =>
+                json(
+                    req.url.endsWith("/prices")
+                        ? []
+                        : [{ id: "basic", name: "Basic", code: "basic", status: "DRAFT" }],
+                ),
+        );
+        const language = await screen.findByRole("combobox", { name: "Language" });
+        await browser.selectOptions(language, "pl");
+        try {
+            await browser.click(await screen.findByRole("button", { name: "Dodaj cenę" }));
+            const amount = await screen.findByLabelText(/Kwota w/);
+            await browser.type(amount, "1381");
+            await browser.click(screen.getByRole("button", { name: "Sprawdź zmiany" }));
+            const dialog = within(screen.getByRole("alertdialog"));
+            expect(dialog.getByText(/13,81.*USD.*miesiąc/)).toBeVisible();
+            await browser.keyboard("{Escape}");
+        } finally {
+            await browser.selectOptions(language, "en");
+        }
+    });
+    it("previews explicit removals, preserves unrelated assignments and gates writes", async () => {
+        const browser = userEvent.setup();
+        const cards = { id: "cards", key: "max_cards", type: "limit" };
+        const wallets = { id: "wallets", key: "max_wallets", type: "limit" };
+        const { requests } = mount(
+            "/admin/plans/basic",
+            () =>
+                json([
+                    ...grants,
+                    "admin.plans.read",
+                    "admin.entitlements.read",
+                    "admin.entitlements.write",
+                ]),
+            (req) => {
+                const path = new URL(req.url).pathname;
+                if (path === "/api/admin/plans")
+                    return json([{ id: "basic", name: "Basic", code: "basic", status: "DRAFT" }]);
+                if (path === "/api/admin/entitlements") return json([cards, wallets]);
+                if (path.endsWith("/prices")) return json([]);
+                return json([
+                    { entitlement: cards, value: "4" },
+                    { entitlement: wallets, value: "2" },
+                ]);
+            },
+        );
+        const field = await screen.findByLabelText("max_cards");
+        expect(screen.queryByRole("button", { name: "Add price" })).toBeNull();
+        await browser.clear(field);
+        await browser.type(field, "-1");
+        const save = screen.getByRole("button", { name: "Save assignments" });
+        expect(save).toBeDisabled();
+        await browser.clear(field);
+        await browser.click(save);
+        const dialog = within(screen.getByRole("alertdialog"));
+        expect(dialog.getByText(/4 → Remove/)).toBeVisible();
+        expect(requests.some((r) => r.method === "PATCH")).toBe(false);
+        await browser.selectOptions(dialog.getByRole("combobox"), "CATALOG_UPDATE");
+        await browser.click(dialog.getByRole("button", { name: "Save assignments" }));
+        await waitFor(() => expect(requests.some((r) => r.method === "PATCH")).toBe(true));
+        const request = requests.find((r) => r.method === "PATCH")!;
+        expect(request.url).toContain("/admin/plans/basic/entitlements?reason=CATALOG_UPDATE");
+        expect(await request.json()).toEqual({
+            expected: { cards: "4", wallets: "2" },
+            changes: { cards: null },
+        });
+    });
+});
+
+describe("billing investigation", () => {
+    const subscription = {
+        id: "sub-1",
+        accountId: "account-1",
+        company: "North Wind",
+        billingUserId: "owner",
+        plan: "Pro",
+        planId: "pro",
+        priceId: "monthly",
+        amount: 1500,
+        currency: "usd",
+        cadence: "month",
+        intervalCount: 1,
+        status: "ACTIVE",
+        periodStart: "2026-01-01T00:00:00",
+        periodEnd: "2099-01-01T00:00:00",
+        stripeSubscriptionId: "sub_pro",
+        stripeScheduleId: null,
+        updatedAt: "2026-01-01T00:00:00",
+    };
+    const invoice = {
+        id: "inv-1",
+        accountId: "account-1",
+        company: "North Wind",
+        subscriptionId: "sub-1",
+        subscriptionStatus: "PAST_DUE",
+        invoiceNumber: "INV-404",
+        status: "OPEN",
+        remaining: 1200,
+        currency: "usd",
+        due: 1500,
+        paid: 300,
+        latestOpen: true,
+        createdAt: "2026-03-20T14:00:00",
+        paymentFailedAt: "2026-03-21T14:00:00Z",
+    };
+    const directory = (item: unknown) =>
+        json({ items: [item], page: 1, pageSize: 20, total: 1, pages: 1 });
+    it("opens a failed invoice, confirms the exact amount and links to the subscription", async () => {
+        const browser = userEvent.setup();
+        const { requests } = mount(
+            "/admin/invoices",
+            () =>
+                json([
+                    ...grants,
+                    "admin.invoices.read",
+                    "admin.invoices.retry",
+                    "admin.subscriptions.read",
+                ]),
+            (req) =>
+                req.method === "POST" ? new Response(null, { status: 202 }) : directory(invoice),
+        );
+        await browser.click(await screen.findByRole("link", { name: "INV-404" }));
+        expect(await screen.findByRole("heading", { name: "Failed billing" })).toBeVisible();
+        expect(screen.getByRole("link", { name: "sub-1" })).toHaveAttribute(
+            "href",
+            "/admin/subscriptions/sub-1",
+        );
+        await browser.click(screen.getByRole("button", { name: "Retry payment" }));
+        const dialog = within(screen.getByRole("alertdialog"));
+        expect(dialog.getByText(/charge \$12.00/)).toBeVisible();
+        await browser.selectOptions(dialog.getByRole("combobox"), "CUSTOMER_REQUEST");
+        await browser.click(dialog.getByRole("button", { name: "Retry payment" }));
+        const request = requests.find((r) => r.method === "POST")!;
+        expect(request.url).toContain(
+            "/admin/accounts/account-1/invoices/inv-1/retry?reason=CUSTOMER_REQUEST",
+        );
+        expect(await request.json()).toEqual({
+            remaining: 1200,
+            currency: "usd",
+            subscriptionId: "sub-1",
+        });
+    });
+    it("shows over-limit previews and sends only the selected subscription's override", async () => {
+        const browser = userEvent.setup();
+        const cards = { id: "cards", key: "max_cards", type: "limit" };
+        const { requests } = mount(
+            "/admin/subscriptions/sub-1",
+            () =>
+                json([
+                    ...grants,
+                    "admin.subscriptions.read",
+                    "admin.subscriptions.write",
+                    "admin.companies.read",
+                    "admin.entitlements.read",
+                    "admin.entitlements.write",
+                ]),
+            (req) => {
+                const path = new URL(req.url).pathname;
+                if (path.endsWith("/options"))
+                    return json([
+                        {
+                            plan: "Basic",
+                            planId: "basic",
+                            priceId: "lower",
+                            amount: 500,
+                            currency: "usd",
+                            cadence: "month",
+                            intervalCount: 1,
+                        },
+                    ]);
+                if (path.endsWith("/limits"))
+                    return json([
+                        {
+                            resource: "CARDS",
+                            source: "PLAN",
+                            decision: { used: 4, limit: 10, remaining: 6, allowed: true },
+                        },
+                    ]);
+                if (path.endsWith("/plans/basic/entitlements"))
+                    return json([{ entitlement: cards, value: "2" }]);
+                if (path.endsWith("/plans/pro/entitlements"))
+                    return json([{ entitlement: cards, value: "10" }]);
+                if (path.endsWith("/subscriptions/sub-1/entitlements")) return json([]);
+                if (path.endsWith("/admin/entitlements")) return json([cards]);
+                return directory(subscription);
+            },
+        );
+        const select = await screen.findByLabelText(/Next plan and price/);
+        await browser.selectOptions(select, "lower");
+        expect(await screen.findByText("4 / 2")).toBeVisible();
+        expect(screen.getByText("No capacity for additions")).toBeVisible();
+        await browser.selectOptions(select, "");
+        await browser.type(await screen.findByLabelText("max_cards"), "3");
+        expect(await screen.findByText("4 / 3")).toBeVisible();
+        await browser.click(screen.getByRole("button", { name: "Save overrides" }));
+        const dialog = within(screen.getByRole("alertdialog"));
+        await browser.selectOptions(dialog.getByRole("combobox"), "CUSTOMER_REQUEST");
+        await browser.click(dialog.getByRole("button", { name: "Save overrides" }));
+        const request = requests.find((r) => r.method === "PATCH")!;
+        expect(request.url).toContain("/accounts/account-1/subscriptions/sub-1/entitlements");
+        expect(await request.json()).toEqual({
+            expected: {},
+            planId: "pro",
+            inherited: { cards: "10" },
+            changes: { cards: "3" },
+        });
+    });
+    it("hides retry for paid invoices", async () => {
+        mount(
+            "/admin/invoices/inv-1",
+            () => json([...grants, "admin.invoices.read", "admin.invoices.retry"]),
+            () => directory({ ...invoice, status: "PAID", latestOpen: false }),
+        );
+        expect(await screen.findByText("INV-404")).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Retry payment" })).toBeNull();
+    });
+    it("does not fetch an invoice without its grant", async () => {
+        const { requests } = mount("/admin/invoices/inv-1", () => json(grants));
+        expect(await screen.findByRole("alert")).toBeVisible();
+        expect(requests).toHaveLength(0);
+    });
+});

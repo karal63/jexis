@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.plan.application.useCases;
 
+import com.jexis.jexis_backend.admin.BillingConflict;
 import com.jexis.jexis_backend.plan.domain.exceptions.ProtectedFreePlanException;
 import com.jexis.jexis_backend.stripe.application.useCases.plan.product.CreateStripeProductUseCase;
 import com.jexis.jexis_backend.plan.domain.enums.PlanStatus;
@@ -24,6 +25,7 @@ public class CreatePlanUseCase {
         if (Plan.FREE_CODE.equals(dto.getCode())) {
             throw new ProtectedFreePlanException();
         }
+        if (planRepository.findByCode(dto.getCode()).isPresent()) throw new BillingConflict();
         Product stripeProduct = createStripeProductUseCase.execute(dto);
         Plan plan = new Plan(
                 stripeProduct.getId(),

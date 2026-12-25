@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.plan.application.useCases;
 
+import com.jexis.jexis_backend.entitlement.domain.entities.AssignmentValue;
 import com.jexis.jexis_backend.entitlement.application.useCases.GetEntitlementUseCase;
 import com.jexis.jexis_backend.entitlement.domain.entities.Entitlement;
 import com.jexis.jexis_backend.plan.application.dto.SavePlanEntitlementDto;
@@ -28,6 +29,7 @@ public class SavePlanEntitlementsUseCase {
 
     @Transactional
     public List<PlanEntitlement> execute(UUID planId, List<SavePlanEntitlementDto> dtos) {
+        planEntitlementRepository.lockParent(planId);
         Plan plan = planRepository.findById(planId).orElseThrow(PlanNotFoundException::new);
 
         List<PlanEntitlement> existingList = planEntitlementRepository.findByPlanId(planId);
@@ -42,6 +44,8 @@ public class SavePlanEntitlementsUseCase {
                 .map(SavePlanEntitlementDto::entitlementId)
                 .collect(Collectors.toSet());
 
+        if (dtoEntitlementIds.size() != dtos.size()) throw new AssignmentValue.InvalidValue();
+
         List<PlanEntitlement> toDelete = existingList.stream()
                 .filter(pe -> !dtoEntitlementIds.contains(pe.getEntitlement().getId()))
                 .toList();
@@ -54,10 +58,12 @@ public class SavePlanEntitlementsUseCase {
         for (SavePlanEntitlementDto dto : dtos) {
             PlanEntitlement planEntitlement = existingMap.get(dto.entitlementId());
             if (planEntitlement != null) {
+                AssignmentValue.validate(planEntitlement.getEntitlement(), dto.value());
                 planEntitlement.setValue(dto.value());
                 toSave.add(planEntitlement);
             } else {
                 Entitlement entitlement = getEntitlementUseCase.execute(dto.entitlementId());
+                AssignmentValue.validate(entitlement, dto.value());
                 PlanEntitlement newPlanEntitlement = new PlanEntitlement(plan, entitlement, dto.value());
                 toSave.add(newPlanEntitlement);
             }
