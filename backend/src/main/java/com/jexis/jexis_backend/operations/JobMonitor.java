@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -17,6 +18,8 @@ import org.springframework.util.ClassUtils;
 @Component
 @RequiredArgsConstructor
 @Slf4j
+// The H2 test profile builds only the entity schema, without PostgreSQL monitoring tables.
+@ConditionalOnProperty(name = "spring.datasource.driver-class-name", havingValue = "org.postgresql.Driver", matchIfMissing = true)
 @Order(100) // Include transaction commit failures and write outside the job transaction.
 public class JobMonitor {
     private final JdbcClient db;

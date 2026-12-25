@@ -22,7 +22,7 @@ type Job = {
 };
 type Snapshot = {
     checkedAt: string;
-    alerts: ("WEBHOOK" | "JOB" | "BROKER" | "DELIVERY" | "BACKLOG")[];
+    alerts: ("WEBHOOK" | "JOB" | "BROKER" | "DELIVERY" | "BACKLOG" | "LONG_RUNNING")[];
     recentWebhookFailures: number;
     jobs: Job[];
     outbox: { pending: number; retrying: number; oldest: string | null };

@@ -235,6 +235,8 @@ export const pl: Record<
         "W ciągu ostatnich 15 minut nie udało się przetworzyć zdarzeń Stripe. Sprawdź identyfikatory poniżej.",
     "operations.alert.JOB":
         "Zadanie w tle nie powiodło się przy ostatnim uruchomieniu lub w ciągu ostatnich 15 minut.",
+    "operations.alert.LONG_RUNNING":
+        "Zadanie w tle trwa ponad 15 minut. Sprawdź proces i czas ostatniego uruchomienia.",
     "operations.alert.BROKER":
         "Nie można odczytać co najmniej jednej kolejki RabbitMQ. Sprawdź połączenie z brokerem.",
     "operations.alert.DELIVERY":

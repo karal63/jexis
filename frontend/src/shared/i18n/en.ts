@@ -228,6 +228,8 @@ export const en = {
     "operations.alert.WEBHOOK":
         "Stripe webhook processing failed in the last 15 minutes. Check the event IDs below.",
     "operations.alert.JOB": "A background job failed on its latest run or in the last 15 minutes.",
+    "operations.alert.LONG_RUNNING":
+        "A background job has been running for over 15 minutes. Check the worker and its last start time.",
     "operations.alert.BROKER":
         "Could not read one or more RabbitMQ queues. Check broker connectivity.",
     "operations.alert.DELIVERY":

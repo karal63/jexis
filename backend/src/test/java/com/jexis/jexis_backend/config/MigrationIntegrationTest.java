@@ -102,6 +102,7 @@ class MigrationIntegrationTest {
         var failure = new IllegalStateException("private");
         new StripeWebhooks(db).failed(event, failure);
         assertThat(operations.webhookFailures(1, 10).items()).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo("1");
             assertThat(item.eventId()).isEqualTo("evt_test");
             assertThat(item.eventType()).isEqualTo("invoice.paid");
             assertThat(item.failedAt()).isNotNull();
@@ -122,6 +123,8 @@ class MigrationIntegrationTest {
         job.expireDue();
         assertThat(operations.overview().jobs()).anyMatch(j -> j.status().equals("SUCCESS")
                 && j.failures() == 1 && j.lastFailureAt() != null && j.finishedAt() != null);
+        jdbc.update("UPDATE job_monitor SET status='RUNNING', started_at=now()-interval '16 minutes', finished_at=null");
+        assertThat(operations.overview().alerts()).contains("LONG_RUNNING");
     }
 
     @Test
@@ -170,6 +173,19 @@ class MigrationIntegrationTest {
         assertThat(report.current().plans()).containsEntry("Enterprise (enterprise)", 1L);
         assertThat(report.current().mrr().get("EUR")).isEqualByComparingTo("1000");
         assertThat(report.current().revenue().get("EUR")).isEqualByComparingTo("24000");
+        // Later plan changes must restore the previous price even if status did not change.
+        jdbc.update("""
+                INSERT INTO audit_logs(id,account_id,actor_name,actor_type,action,resource_type,resource_id,
+                                            resource_name,changes,created_at)
+                SELECT gen_random_uuid(),s.account_id,'Stripe','STRIPE','SUBSCRIPTION_CHANGED','SUBSCRIPTION',s.id,
+                    'Plan',jsonb_build_object('priceId',jsonb_build_object('before',s.price_id)),'2025-05-03 00:00Z'
+                FROM subscriptions s
+                """);
+        jdbc.update("UPDATE subscriptions SET price_id=p.default_price_id, plan_id=p.id FROM plans p WHERE p.code='free'");
+        var changed = analytics.overview(day.plusDays(1), day.plusDays(1));
+        assertThat(changed.previous().mrr()).isEqualTo(report.current().mrr());
+        assertThat(changed.current().subscriptions().payingCustomers()).isZero();
+        assertThat(changed.current().plans()).containsEntry("Free (free)", 1L);
     }
 
     @Test

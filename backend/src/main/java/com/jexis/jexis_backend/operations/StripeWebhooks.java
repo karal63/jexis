@@ -1,6 +1,7 @@
 package com.jexis.jexis_backend.operations;
 
 import com.stripe.model.Event;
+import com.stripe.exception.StripeException;
 import com.stripe.net.Webhook;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,9 @@ public class StripeWebhooks {
     // response even when monitoring is unavailable. Exceptions may contain credentials.
     public void failed(Event event, Exception failure) {
         String reason = failure.getClass().getSimpleName();
+        if (failure.getCause() instanceof StripeException stripe) {
+            reason = stripe.getClass().getSimpleName() + " (HTTP " + stripe.getStatusCode() + ")";
+        }
         log.error("Stripe webhook processing failed: type={}, event={}, reason={}", event.getType(), event.getId(), reason);
         try {
             db.sql("""

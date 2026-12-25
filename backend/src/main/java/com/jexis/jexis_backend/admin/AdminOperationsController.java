@@ -30,7 +30,7 @@ public class AdminOperationsController {
     public record Outbox(long pending, long retrying, OffsetDateTime oldest) {}
     public record Job(String job, String status, OffsetDateTime startedAt, OffsetDateTime finishedAt,
                       long failures, OffsetDateTime lastFailureAt, String reason) {}
-    public record Failure(long id, String eventId, String eventType, OffsetDateTime failedAt, String reason) {}
+    public record Failure(String id, String eventId, String eventType, OffsetDateTime failedAt, String reason) {}
 
     @GetMapping
     @PreAuthorize("@adminAuthorization.has('OPERATIONS_READ')")
@@ -51,6 +51,8 @@ public class AdminOperationsController {
         if (failures > 0) alerts.add("WEBHOOK");
         if (jobs.stream().anyMatch(j -> j.status().equals("FAILED") ||
                 j.lastFailureAt() != null && !j.lastFailureAt().isBefore(since))) alerts.add("JOB");
+        if (jobs.stream().anyMatch(j -> j.status().equals("RUNNING") && j.startedAt().isBefore(since)))
+            alerts.add("LONG_RUNNING");
         if (queued == null || dead == null) alerts.add("BROKER");
         if (dead != null && dead > 0) alerts.add("DELIVERY");
         if (outbox.pending() + (queued == null ? 0 : queued) >= 100 ||
@@ -89,8 +91,8 @@ public class AdminOperationsController {
         var request = AdminQuery.page(page, pageSize, Sort.unsorted());
         var total = db.sql("SELECT count(*) FROM stripe_webhook_failures").query(Long.class).single();
         var items = db.sql("""
-                SELECT id, event_id, event_type, failed_at, reason FROM stripe_webhook_failures
-                ORDER BY failed_at DESC, id DESC LIMIT :limit OFFSET :offset
+                SELECT id::text AS id, event_id, event_type, failed_at, reason FROM stripe_webhook_failures
+                ORDER BY failed_at DESC, stripe_webhook_failures.id DESC LIMIT :limit OFFSET :offset
                 """).param("limit", pageSize).param("offset", request.getOffset()).query(Failure.class).list();
         return new AdminPage<>(items, page, pageSize, total, (int) Math.ceil((double) total / pageSize));
     }

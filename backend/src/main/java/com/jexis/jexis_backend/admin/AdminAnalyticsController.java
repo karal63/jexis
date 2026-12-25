@@ -75,7 +75,7 @@ public class AdminAnalyticsController {
         // Undo the first subsequent change to each field independently. A later plan switch
         // or cancellation must not rewrite earlier period-end snapshots.
         var groups = db.sql("""
-                WITH snapshot AS (
+                WITH snapshot AS MATERIALIZED (
                     SELECT s.account_id,
                       coalesce((SELECT changes #>> '{status,before}' FROM audit_logs
                           WHERE account_id = s.account_id AND resource_type = 'SUBSCRIPTION' AND resource_id = s.id
