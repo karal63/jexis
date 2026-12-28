@@ -27,7 +27,7 @@ export function PlanMix({ current, previous }: Report) {
     return (
         <section className={panel} aria-label={t("analytics.plans")}>
             <h2 className="font-display text-lg font-bold">{t("analytics.plans")}</h2>
-            <div className="relative my-2">
+            <div className="group/plan relative my-2">
                 {total ? (
                     <ResponsiveContainer width="100%" height={180}>
                         <PieChart title={t("analytics.plans")} accessibilityLayer>
@@ -69,7 +69,7 @@ export function PlanMix({ current, previous }: Report) {
                 ) : (
                     <div className="mx-auto my-6 size-40 rounded-full border-[22px] border-muted" />
                 )}
-                <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
+                <div className="pointer-events-none absolute inset-0 grid place-content-center text-center group-has-[[role=status]]/plan:opacity-0">
                     <strong className="text-xl tabular-nums">{total.toLocaleString(locale)}</strong>
                     <span className="text-xs text-muted-foreground">{t("team.value.active")}</span>
                 </div>
