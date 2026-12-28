@@ -28,6 +28,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("select u from User u where u.email = :email and u.isDeleted = false")
     Optional<User> findForLogin(@Param("email") String email);
 
+    @Query("""
+            select u from User u where exists
+                (select 1 from User staff join staff.roles r where staff.id = u.id and r in :roles)
+            and (lower(u.publicId) like concat('%', :term, '%') escape '!'
+                or lower(concat(u.firstName, ' ', u.lastName)) like concat('%', :term, '%') escape '!')
+            """)
+    Page<User> findStaff(java.util.Set<UserRole> roles, String term, Pageable page);
+
     Optional<User> findByPublicIdAndIsDeletedFalse(String publicId);
 
     Optional<User> findByEmailAndIsDeletedFalse(String email);

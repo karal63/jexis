@@ -605,6 +605,48 @@ class AuthSessionIntegrationTest {
         return Map.of("X-Jexis-Proof", json.readTree(grant.body()).get("proof").asString());
     }
 
+    private String staffSession(Enrollment e, UserRole... roles) {
+        var user = e.user();
+        user.setIsActivated(true);
+        user.setRoles(List.of(roles));
+        users.saveAndFlush(user);
+        return cookie(sessions.create(user.getId(), null, AuthSessionService.LoginMethod.TOTP));
+    }
+
+    @Test void adminStaffRosterGrantsAndRevokesOnlyStaffRoles() throws Exception {
+        var manager = enroll();
+        var token = staffSession(manager, UserRole.ACCESS_MANAGER);
+        var target = user();
+        target.setIsActivated(true);
+        target.setRoles(List.of(UserRole.USER, UserRole.MODERATOR));
+        users.saveAndFlush(target);
+        var pair = sessions.create(target.getId());
+        var path = "/admin/staff/" + target.getId();
+        assertThat(request("GET", "/admin/users", token, null).statusCode()).isEqualTo(403);
+        assertThat(request("GET", "/admin/staff/roles", token, null).body()).contains("SUPPORT", "admin.staff.manage");
+        assertThat(request("GET", path, token, null).statusCode()).isEqualTo(404);
+        var candidate = request("GET", "/admin/staff/candidate", token, null, Map.of("X-Jexis-Search", target.getPublicId()));
+        assertThat(candidate.body()).contains(target.getPublicId()).doesNotContain(target.getEmail());
+        var body = json.writeValueAsString(Map.of("revision", 0, "roles", List.of("SUPPORT", "OPERATIONS"),
+                "reason", "ONBOARDING"));
+        var url = path + "/roles";
+        var proof = actionProof("PUT", url, token, manager, body);
+        var result = request("PUT", url, token, body, proof);
+        assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
+        assertThat(stored(pair).getRevokedAt()).isNotNull();
+        assertThat(request("GET", "/admin/staff?role=SUPPORT", token, null).body()).contains(target.getPublicId());
+        assertThat(request("GET", path, token, null).body()).contains("admin.operations.read", "SUPPORT");
+        var second = enroll();
+        var other = staffSession(second, UserRole.ACCESS_MANAGER);
+        var remove = json.writeValueAsString(Map.of("revision", 1, "roles", List.of(), "reason", "OFFBOARDING"));
+        var removed = request("PUT", url, other, remove, actionProof("PUT", url, other, second, remove));
+        assertThat(removed.statusCode()).as(removed.body()).isEqualTo(200);
+        assertThat(users.findById(target.getId()).orElseThrow().getRoles())
+                .containsExactlyInAnyOrder(UserRole.USER, UserRole.MODERATOR);
+        assertThat(request("GET", "/admin/staff/history?userId=" + target.getId(), other, null).body())
+                .contains("ONBOARDING", "OFFBOARDING", "OPERATIONS,SUPPORT").doesNotContain(target.getEmail());
+    }
+
     @Test void adminSuspensionRequiresBoundProofAndReactivationPreservesActivation() throws Exception {
         var e = enroll();
         var admin = actionAdmin(e);

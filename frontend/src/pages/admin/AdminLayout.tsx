@@ -10,6 +10,8 @@ import {
     Leaf,
     ShieldCheck,
     Users,
+    UserCog,
+    History,
     type LucideIcon,
 } from "lucide-react";
 import AdminProfileMenu from "./AdminProfileMenu";
@@ -33,6 +35,7 @@ function AdminSidebar({ collapsed }: { collapsed: boolean }) {
             <NavLink
                 key={to}
                 to={to}
+                end={to === "/admin/staff"}
                 title={collapsed ? label : undefined}
                 className={({ isActive }) =>
                     cn(
@@ -114,6 +117,10 @@ function AdminSidebar({ collapsed }: { collapsed: boolean }) {
                         })}
                     </div>
                 )}
+                {can("admin.staff.read") &&
+                    navigationLink("/admin/staff", t("staff.title"), UserCog)}
+                {can("admin.staff.history.read") &&
+                    navigationLink("/admin/staff/history", t("staff.history"), History)}
                 {navigationLink("/app", t("admin.return"), ArrowLeft)}
             </nav>
             <div className="shrink-0 border-t pt-3">
