@@ -46,7 +46,8 @@ export default function SettingsPage() {
         typeof previousPage === "string" &&
         (previousPage === "/app" ||
             previousPage.startsWith("/app/") ||
-            previousPage.startsWith("/app?")) &&
+            previousPage.startsWith("/app?") ||
+            previousPage.startsWith("/admin/")) &&
         previousPage !== location.pathname
             ? previousPage
             : "/app";

@@ -308,7 +308,12 @@ describe("admin workspace", () => {
         await browser.click(toggle);
         const drawer = within(screen.getByRole("dialog", { name: "Administration" }));
         expect(drawer.getByRole("button", { name: "Close sidebar" })).toHaveFocus();
-        expect(drawer.getByRole("button", { name: "Sign out" })).toBeVisible();
+        const profile = drawer.getByRole("button", { name: "Profile menu" });
+        await browser.click(profile);
+        expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+        await browser.keyboard("{Escape}");
+        expect(screen.queryByRole("menu")).toBeNull();
+        expect(profile).toHaveFocus();
         const nav = within(drawer.getByRole("navigation", { name: "Administration" }));
         expect(nav.getByRole("link", { name: "Wallets" })).toHaveAttribute(
             "href",
@@ -334,6 +339,50 @@ describe("admin workspace", () => {
         expect(toggle).toHaveAttribute("aria-expanded", "false");
         expect(nav.getByRole("link", { name: "Users" })).toHaveAttribute("title", "Users");
         expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("changes the theme and opens settings from the collapsed profile menu", async () => {
+        const browser = userEvent.setup();
+        mount(detail, () => json(grants));
+        await browser.click(await screen.findByRole("button", { name: "Toggle sidebar" }));
+        const profile = screen.getByRole("button", { name: "Profile menu" });
+        profile.focus();
+        await browser.keyboard("{Enter}");
+        const menu = within(screen.getByRole("menu", { name: "Profile menu" }));
+        expect(menu.getByText(actor.email)).toBeVisible();
+        expect(menu.getByRole("menuitem", { name: "All accounts" })).toHaveAttribute(
+            "href",
+            "/app/accounts",
+        );
+        expect(menu.getByRole("menuitemradio", { name: "System" })).toBeChecked();
+        await browser.click(menu.getByRole("menuitemradio", { name: "Dark" }));
+        expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+        expect(localStorage.getItem("theme")).toBe("dark");
+        await browser.click(profile);
+        expect(screen.getByRole("menuitemradio", { name: "Dark" })).toBeChecked();
+        await browser.click(screen.getByRole("menuitem", { name: "Settings" }));
+        expect(await screen.findByRole("link", { name: "Back" })).toHaveAttribute("href", detail);
+    });
+
+    it("keeps the profile menu open on sign-out failure and lets the admin retry", async () => {
+        const browser = userEvent.setup();
+        let attempts = 0;
+        const { store } = mount(
+            detail,
+            () => json(grants),
+            (request) => {
+                if (!request.url.endsWith("/auth/logout")) return json(person);
+                return ++attempts === 1 ? json({}, 503) : new Response(null, { status: 204 });
+            },
+        );
+        await browser.click(await screen.findByRole("button", { name: "Profile menu" }));
+        expect(attempts).toBe(0);
+        await browser.click(screen.getByRole("menuitem", { name: "Sign out" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+        expect(store.getState().session.user).toEqual(actor);
+        await browser.click(screen.getByRole("menuitem", { name: "Sign out" }));
+        await waitFor(() => expect(screen.getByTestId("path").textContent).toBe("/login"));
+        expect(store.getState().session.user).toBeNull();
     });
 
     it.each([

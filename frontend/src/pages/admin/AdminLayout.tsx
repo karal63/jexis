@@ -8,19 +8,16 @@ import {
     Package,
     SlidersHorizontal,
     Leaf,
-    LogOut,
     ShieldCheck,
     Users,
     type LucideIcon,
 } from "lucide-react";
+import AdminProfileMenu from "./AdminProfileMenu";
 import { OperationsNotice } from "./Operations";
 import { Link, NavLink, Outlet, useMatch } from "react-router-dom";
-import { useAppSelector } from "@/app/hooks";
 import { catalog, sections } from "@/features/admin/finance/catalog";
 import GlobalSearch from "@/features/admin/GlobalSearch";
 import { useAdminAccess } from "@/features/admin/access";
-import { useLogoutMutation } from "@/features/auth";
-import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { cn } from "@/shared/lib/utils";
 import { LanguageSelect } from "@/shared/ui/language-select";
@@ -29,8 +26,6 @@ import { WorkspaceShell } from "@/shared/ui/workspace-shell";
 function AdminSidebar({ collapsed }: { collapsed: boolean }) {
     const { t } = useI18n();
     const { can } = useAdminAccess();
-    const user = useAppSelector((state) => state.session.user);
-    const [logout, { isLoading, error }] = useLogoutMutation();
     const financeSections = sections.filter((section) => can(catalog[section].permission));
 
     function navigationLink(to: string, label: string, Icon: LucideIcon) {
@@ -83,7 +78,10 @@ function AdminSidebar({ collapsed }: { collapsed: boolean }) {
             </div>
             <nav
                 aria-label={t("admin.title")}
-                className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain text-sm font-semibold"
+                className={cn(
+                    "-mr-3 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain pr-3 text-sm font-semibold",
+                    collapsed ? "md:-mr-1.5 md:pr-1.5" : "md:-mr-5 md:pr-5",
+                )}
             >
                 {can("admin.analytics.read") &&
                     navigationLink("/admin/dashboard", t("analytics.title"), LayoutDashboard)}
@@ -118,35 +116,9 @@ function AdminSidebar({ collapsed }: { collapsed: boolean }) {
                 )}
                 {navigationLink("/app", t("admin.return"), ArrowLeft)}
             </nav>
-            <div
-                className={cn(
-                    "flex items-center justify-between gap-3 border-t border-border pt-4",
-                    collapsed && "justify-center",
-                )}
-            >
-                {!collapsed && (
-                    <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">
-                            {user?.firstName} {user?.lastName}
-                        </p>
-                        <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
-                    </div>
-                )}
-                <button
-                    aria-label={t("home.signOut")}
-                    title={t("home.signOut")}
-                    className="rounded-md p-2 hover:bg-accent"
-                    disabled={isLoading}
-                    onClick={() => void logout()}
-                >
-                    <LogOut size={17} />
-                </button>
+            <div className="shrink-0 border-t pt-3">
+                <AdminProfileMenu collapsed={collapsed} />
             </div>
-            {error && (
-                <p role="alert" className="text-sm wrap-anywhere text-danger">
-                    {getApiError(error, t).message}
-                </p>
-            )}
         </aside>
     );
 }
