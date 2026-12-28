@@ -100,7 +100,7 @@ class MemberResourceControllerTest {
             mvc.perform(get(path, accountId, memberId)).andExpect(status().isOk());
         }
         reset(roles);
-        when(users.has(AdminPermission.valueOf(resource.toUpperCase(Locale.ROOT) + "_READ"))).thenReturn(true);
+        when(users.hasPlatform(AdminPermission.valueOf(resource.toUpperCase(Locale.ROOT) + "_READ"))).thenReturn(true);
         mvc.perform(get(path, accountId, memberId)).andExpect(status().isOk());
     }
 
@@ -112,7 +112,7 @@ class MemberResourceControllerTest {
 
     @ParameterizedTest @ValueSource(strings = {"cards", "transactions", "authorizations", "disputes"})
     void wrongCompanyOrMissingMemberCannotReadEvenAsGlobalAdmin(String resource) throws Exception {
-        when(users.has(AdminPermission.valueOf(resource.toUpperCase(Locale.ROOT) + "_READ"))).thenReturn(true);
+        when(users.hasPlatform(AdminPermission.valueOf(resource.toUpperCase(Locale.ROOT) + "_READ"))).thenReturn(true);
         mvc.perform(get("/accounts/{a}/members/{m}/" + resource, UUID.randomUUID(), memberId)).andExpect(status().isNotFound());
         mvc.perform(get("/accounts/{a}/members/{m}/" + resource, accountId, UUID.randomUUID())).andExpect(status().isNotFound());
         verifyNoInteractions(cards, transactions, authorizations, disputes);

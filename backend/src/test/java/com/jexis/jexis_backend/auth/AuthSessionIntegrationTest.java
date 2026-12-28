@@ -454,7 +454,7 @@ class AuthSessionIntegrationTest {
     @Test void adminRoutesRequireExplicitPermissionAndDenyUnverifiedReads() throws Exception {
         var actor = user();
         actor.setIsActivated(true);
-        actor.setRoles(List.of(UserRole.ADMIN));
+        actor.setRoles(List.of(UserRole.ADMIN, UserRole.ACCESS_MANAGER));
         users.saveAndFlush(actor);
         String unverified = cookie(sessions.create(actor.getId()));
         int reads = 0;
@@ -478,7 +478,7 @@ class AuthSessionIntegrationTest {
         assertThat(reads).isGreaterThan(10);
     }
 
-    @Test void adminStaffCreationRequiresStepUpAndAuditsTheChallenge() throws Exception {
+    @Test void adminStaffCreationIsRestrictedToTheRoster() throws Exception {
         var e = enroll();
         var actor = e.user();
         actor.setIsActivated(true);
@@ -491,12 +491,12 @@ class AuthSessionIntegrationTest {
                 "email", email, "password", PASSWORD, "roles", List.of("ADMIN")));
         var response = request("POST", "/admin/users/create", verified, body);
         assertThat(response.statusCode()).as(response.body()).isEqualTo(403);
-        assertThat(response.body()).contains("STEP_UP_REQUIRED", "CREATE_USER");
+        assertThat(response.body()).doesNotContain("STEP_UP_REQUIRED");
         assertThat(users.findByEmail(email)).isEmpty();
         var id = UUID.fromString(response.headers().firstValue("X-Request-Id").orElseThrow());
         var event = jdbc.queryForMap("SELECT * FROM admin_audit_events WHERE request_id = ?", id);
         assertThat(event.get("action")).isEqualTo("admin.staff.manage");
-        assertThat(event.get("outcome")).isEqualTo("CHALLENGED");
+        assertThat(event.get("outcome")).isEqualTo("DENIED");
         assertThat(event.toString()).doesNotContain(PASSWORD, email);
     }
 

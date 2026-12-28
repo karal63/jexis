@@ -94,7 +94,7 @@ public class CardController {
     }
 
     @GetMapping("/wallets/{id}/cards")
-    @PreAuthorize("@cardAuthorization.canViewAll(authentication.principal.id(), #id) or @adminAuthorization.has('CARDS_READ')")
+    @PreAuthorize("@cardAuthorization.canViewAll(authentication.principal.id(), #id) or @adminAuthorization.hasPlatform('CARDS_READ')")
     public CardPageResponseDto getCardsByAccount(
             @PathVariable UUID id,
             @RequestParam(defaultValue = "1") int page,
@@ -119,7 +119,7 @@ public class CardController {
 
     // Now work on below endpoints, change authorization
     @GetMapping("/cards/{cardId}")
-    @PreAuthorize("@cardAuthorization.canView(authentication.principal.id(), #cardId) or @adminAuthorization.has('CARDS_READ')")
+    @PreAuthorize("@cardAuthorization.canView(authentication.principal.id(), #cardId) or @adminAuthorization.hasPlatform('CARDS_READ')")
     public CardResponseDto find(@PathVariable UUID cardId) {
         Card card = getCardUseCase.execute(cardId);
         return dtoHelper.toCardDto(card);

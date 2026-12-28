@@ -28,7 +28,7 @@ public class DisputeAuthorization {
 
     public boolean canViewTransactionDispute(UUID userId, UUID accountId, UUID transactionId) {
         Transaction transaction = getTransactionUseCase.execute(accountId, transactionId);
-        return customerAccess(userId, accountId, transaction) || admin.has(AdminPermission.DISPUTES_READ);
+        return customerAccess(userId, accountId, transaction) || admin.hasPlatform(AdminPermission.DISPUTES_READ);
     }
 
     private boolean customerAccess(UUID userId, UUID accountId, Transaction transaction) {
@@ -59,7 +59,7 @@ public class DisputeAuthorization {
         return hasRoleUseCase.execute(userId, accountId, Role.OWNER)
                 || hasRoleUseCase.execute(userId, accountId, Role.ADMIN)
                 || isCardOwner(dispute.getTransaction(), userId)
-                || admin.has(AdminPermission.DISPUTES_READ);
+                || admin.hasPlatform(AdminPermission.DISPUTES_READ);
     }
 
     public boolean canViewCardDisputes(UUID userId, UUID cardId) {
@@ -69,7 +69,7 @@ public class DisputeAuthorization {
         return hasRoleUseCase.execute(userId, accountId, Role.OWNER)
                 || hasRoleUseCase.execute(userId, accountId, Role.ADMIN)
                 || card.getUser().getId().equals(userId)
-                || admin.has(AdminPermission.DISPUTES_READ);
+                || admin.hasPlatform(AdminPermission.DISPUTES_READ);
     }
 
     private boolean isCardOwner(Transaction transaction, UUID userId) {

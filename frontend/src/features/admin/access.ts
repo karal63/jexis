@@ -18,6 +18,8 @@ export type AdminPermission =
     | "admin.users.edit"
     | "admin.users.delete"
     | "admin.users.password"
+    | "admin.staff.read"
+    | "admin.staff.history.read"
     | "admin.staff.manage"
     | "admin.companies.read"
     | "admin.companies.history.read"

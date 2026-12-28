@@ -1,6 +1,7 @@
 package com.jexis.jexis_backend.common.dtoHelpers;
 
 import static com.jexis.jexis_backend.admin.AdminAuthorization.usingGlobalAccess;
+import static com.jexis.jexis_backend.admin.AdminAuthorization.restrictedDirectory;
 
 import com.jexis.jexis_backend.plan.application.dto.PlanResponseDto;
 import com.jexis.jexis_backend.plan.domain.entities.Plan;
@@ -235,6 +236,9 @@ public class DtoHelper {
     }
 
     public UserAdminResponseDto toUserAdminDto(User user) {
+        if (restrictedDirectory())
+            return new UserAdminResponseDto(user.getId(), user.getPublicId(), "", "", null, null,
+                    java.util.List.of(), null, false, null, null, null, null);
         return new UserAdminResponseDto(
                 user.getId(),
                 user.getPublicId(),
@@ -252,6 +256,9 @@ public class DtoHelper {
     }
 
     public AccountAdminResponseDto toAccountAdminDto(Account account) {
+        if (restrictedDirectory())
+            return new AccountAdminResponseDto(account.getId(), account.getFirstName(), account.getLastName(),
+                    null, null, null, null, null, null, null, null, null, null, account.getIsDeleted(), null, null, null);
         return new AccountAdminResponseDto(
                 account.getId(),
                 account.getFirstName(),
@@ -276,10 +283,10 @@ public class DtoHelper {
                 cardHolder.getStripeCardHolderId(),
                 toAccountAdminDto(cardHolder.getAccount()),
                 toUserAdminDto(cardHolder.getUser()),
-                cardHolder.getName(),
+                restrictedDirectory() ? null : cardHolder.getName(),
                 null, null,
-                cardHolder.getBillingCity(),
-                cardHolder.getBillingState(),
+                restrictedDirectory() ? null : cardHolder.getBillingCity(),
+                restrictedDirectory() ? null : cardHolder.getBillingState(),
                 cardHolder.getBillingCountry(),
                 null,
                 cardHolder.getSpendingLimits(),
@@ -296,7 +303,7 @@ public class DtoHelper {
                 wallet.getName(),
                 wallet.getStripeFinancialAccountId(),
                 toAccountAdminDto(wallet.getAccount()),
-                wallet.getAvailableBalance(),
+                restrictedDirectory() ? null : wallet.getAvailableBalance(),
                 wallet.getCurrency(),
                 wallet.getIsDeleted(),
                 wallet.getDeletedAt(),

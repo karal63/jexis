@@ -1,3 +1,4 @@
+import { staffRoles } from "@/features/admin/user.types";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { ArrowLeft, Check, ChevronRight, Ellipsis, LogOut, SunMoon } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -19,11 +20,10 @@ export default function AdminProfileMenu({ collapsed }: { collapsed: boolean }) 
     const { t } = useI18n();
     const dispatch = useAppDispatch();
     const { user, fullName } = useProfileIdentity();
-    const role = user?.roles.includes("ADMIN")
-        ? t("admin.ADMIN")
-        : user?.roles.includes("MODERATOR")
-          ? t("admin.MODERATOR")
-          : undefined;
+    const role = staffRoles
+        .filter((key) => user?.roles.includes(key))
+        .map((key) => t(`admin.${key}`))
+        .join(", ");
     const theme = useAppSelector((state) => state.theme.theme);
     const [logout, { isLoading, error }] = useLogoutMutation();
     const identity = (

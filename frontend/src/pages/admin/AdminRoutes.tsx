@@ -1,3 +1,4 @@
+import { useI18n } from "@/shared/i18n/useI18n";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
 import AdminGuard, { RequireAdminPermission } from "@/features/admin/AdminGuard";
@@ -19,9 +20,17 @@ const Analytics = lazy(() => import("./Analytics"));
 
 function AdminHome() {
     const { can } = useAdminAccess();
+    const { t } = useI18n();
     if (can("admin.analytics.read")) return <Navigate to="dashboard" replace />;
     if (can("admin.operations.read")) return <Navigate to="operations" replace />;
-    return <Navigate to="users" replace />;
+    if (can("admin.users.read")) return <Navigate to="users" replace />;
+    if (can("admin.subscriptions.read")) return <Navigate to="subscriptions" replace />;
+    if (can("admin.disputes.read")) return <Navigate to="disputes" replace />;
+    return (
+        <p role="status" className="p-6 text-muted-foreground">
+            {t("admin.noModules")}
+        </p>
+    );
 }
 
 export default function AdminRoutes() {
