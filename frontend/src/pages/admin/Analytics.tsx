@@ -1,30 +1,14 @@
 import { useState } from "react";
-import { Activity, CalendarDays, CircleDollarSign, RefreshCw, Users } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useAdminRead } from "@/features/admin/access";
 import { ReadState } from "@/features/admin/company";
 import { useRecordFormat } from "@/features/records/recordFormat";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
 
-type Range = { from: string; to: string };
-type Totals = Record<string, number>;
-type Period = Range & {
-    counts: {
-        newCompanies: number;
-        activeCompanies: number;
-        failedPayments: number;
-        transactions: number;
-        declines: number;
-        refunds: number;
-        disputes: number;
-    };
-    subscriptions: { active: number; canceled: number; pastDue: number; payingCustomers: number };
-    plans: Totals;
-    mrr: Totals;
-    revenue: Totals;
-    volume: Totals;
-};
-type Report = { current: Period; previous: Period };
+import { Charts } from "@/features/admin/analytics/Charts";
+import { change, currencies, type Report, type Range } from "@/features/admin/analytics/model";
+import { panel } from "@/features/admin/analytics/Trend";
 
 const day = 86_400_000;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -32,25 +16,10 @@ function recent(days: number) {
     const to = today();
     return { from: new Date(Date.parse(to) - (days - 1) * day).toISOString().slice(0, 10), to };
 }
-function keys(a: Totals, b: Totals) {
-    return [...new Set([...Object.keys(a), ...Object.keys(b)])].sort();
-}
-
-function Change({ current, previous }: { current: number; previous: number }) {
-    const { locale, t } = useI18n();
-    if (previous === 0) return current ? t("analytics.new") : "—";
-    return new Intl.NumberFormat(locale, {
-        style: "percent",
-        signDisplay: "exceptZero",
-        maximumFractionDigits: 1,
-    }).format((current - previous) / previous);
-}
-
-const panel = "min-w-0 overflow-x-auto rounded-xl border border-border bg-card p-5";
 function Breakdown({ title, rows }: { title: string; rows: [string, number, number][] }) {
     const { t, locale } = useI18n();
     return (
-        <section className={panel}>
+        <section className={panel + " overflow-x-auto"}>
             <h2 className="font-display text-lg font-bold">{title}</h2>
             <table className="mt-3 w-full min-w-72 text-right text-sm tabular-nums">
                 <thead className="text-xs text-muted-foreground">
@@ -71,9 +40,7 @@ function Breakdown({ title, rows }: { title: string; rows: [string, number, numb
                             <td className="pl-2 text-muted-foreground">
                                 {previous.toLocaleString(locale)}
                             </td>
-                            <td className="pl-2">
-                                <Change current={current} previous={previous} />
-                            </td>
+                            <td className="pl-2">{change(current, previous, locale, t)}</td>
                         </tr>
                     ))}
                 </tbody>
@@ -82,77 +49,50 @@ function Breakdown({ title, rows }: { title: string; rows: [string, number, numb
     );
 }
 
-function Results({ current, previous }: Report) {
-    const { t, locale } = useI18n();
-    const { amount, calendarDate } = useRecordFormat();
+function Results({
+    report,
+    selected,
+    onSelect,
+}: {
+    report: Report;
+    selected: string;
+    onSelect: (value: string) => void;
+}) {
+    const { current, previous } = report;
+    const options = currencies(report);
+    const currency = options.includes(selected) ? selected : (options[0] ?? "");
+    const { t } = useI18n();
+    const { calendarDate } = useRecordFormat();
     const range = ({ from, to }: Range) => calendarDate(from) + " – " + calendarDate(to);
     const c = current.counts,
         p = previous.counts;
     const s = current.subscriptions,
         b = previous.subscriptions;
-    const plans = keys(current.plans, previous.plans).sort(
-        (a, b) => (current.plans[b] ?? 0) - (current.plans[a] ?? 0),
-    );
-    const metrics = [
-        { key: "mrr", icon: CalendarDays, label: t("analytics.mrr") },
-        { key: "revenue", icon: CircleDollarSign, label: t("analytics.revenue") },
-        { key: "paying", icon: Users, label: t("analytics.paying") },
-        { key: "volume", icon: Activity, label: t("analytics.volume") },
-    ] as const;
     return (
         <>
-            <p className="text-sm text-muted-foreground">
-                <strong className="text-foreground">{range(current)}</strong> {t("analytics.vs")}{" "}
-                {range(previous)} · UTC
-            </p>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                {metrics.map(({ key, label, icon: Icon }) => {
-                    const a = key === "paying" ? { count: s.payingCustomers } : current[key];
-                    const b =
-                        key === "paying"
-                            ? { count: previous.subscriptions.payingCustomers }
-                            : previous[key];
-                    const currencies = keys(a, b);
-                    return (
-                        <section key={key} className={panel + " @container"}>
-                            <h2 className="flex min-h-10 items-start justify-between gap-2 text-sm font-medium text-muted-foreground">
-                                {label}
-                                <Icon size={17} className="shrink-0 text-brand-leaf" aria-hidden />
-                            </h2>
-                            {!currencies.length && (
-                                <p className="mt-3 text-[clamp(1.125rem,10cqw,1.5rem)] font-bold">
-                                    0
-                                </p>
-                            )}
-                            {currencies.map((currency) => {
-                                const format = (n: number) =>
-                                    currency === "count"
-                                        ? n.toLocaleString(locale)
-                                        : amount(
-                                              { amount: n, currency },
-                                              { currencyDisplay: "code" },
-                                          );
-                                const value = a[currency] ?? 0,
-                                    prior = b[currency] ?? 0;
-                                return (
-                                    <div key={currency} className="mt-3 space-y-1 tabular-nums">
-                                        <p className="text-[clamp(1.125rem,10cqw,1.5rem)] font-bold tracking-tight wrap-anywhere">
-                                            {format(value).replaceAll("\u00a0", " ")}
-                                        </p>
-                                        <p className="text-xs text-muted-foreground">
-                                            <span className="mr-2 font-semibold text-foreground">
-                                                <Change current={value} previous={prior} />
-                                            </span>
-                                            {t("analytics.vs")} {format(prior)}
-                                        </p>
-                                    </div>
-                                );
-                            })}
-                        </section>
-                    );
-                })}
+            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+                <p>
+                    <strong className="text-foreground">{range(current)}</strong>{" "}
+                    {t("analytics.vs")} {range(previous)} · UTC ·{" "}
+                    {t(`analytics.${report.granularity}`)}
+                </p>
+                {options.length > 0 && (
+                    <label className="flex items-center gap-2 text-xs font-medium">
+                        {t("billing.currency")}
+                        <select
+                            className="rounded-lg border border-border bg-card px-3 py-2 font-semibold text-foreground"
+                            value={currency}
+                            onChange={(event) => onSelect(event.target.value)}
+                        >
+                            {options.map((code) => (
+                                <option key={code}>{code}</option>
+                            ))}
+                        </select>
+                    </label>
+                )}
             </div>
-            <div className="grid gap-4 xl:grid-cols-2">
+            <Charts report={report} currency={currency} />
+            <div className="grid gap-4 2xl:grid-cols-3">
                 <Breakdown
                     title={t("analytics.customers")}
                     rows={[
@@ -179,42 +119,6 @@ function Results({ current, previous }: Report) {
                         [t("analytics.disputes"), c.disputes, p.disputes],
                     ]}
                 />
-                <section className={panel}>
-                    <h2 className="font-display text-lg font-bold">{t("analytics.plans")}</h2>
-                    {plans.length === 0 && (
-                        <p className="mt-3 text-sm text-muted-foreground">
-                            {t("analytics.noPlans")}
-                        </p>
-                    )}
-                    {plans.map((name) => {
-                        const value = current.plans[name] ?? 0;
-                        const share = s.active ? value / s.active : 0;
-                        return (
-                            <div key={name} className="mt-4 text-sm">
-                                <div className="mb-1.5 flex flex-wrap justify-between gap-2">
-                                    <span className="wrap-anywhere">{name}</span>
-                                    <span className="tabular-nums">
-                                        {value} (
-                                        {share.toLocaleString(locale, {
-                                            style: "percent",
-                                            maximumFractionDigits: 1,
-                                        })}
-                                        )
-                                        <span className="ml-2 text-muted-foreground">
-                                            {t("analytics.vs")} {previous.plans[name] ?? 0}
-                                        </span>
-                                    </span>
-                                </div>
-                                <div className="h-2 overflow-hidden rounded-full bg-muted">
-                                    <div
-                                        className="h-full rounded-full bg-brand-leaf"
-                                        style={{ width: share * 100 + "%" }}
-                                    />
-                                </div>
-                            </div>
-                        );
-                    })}
-                </section>
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">{t("analytics.notes")}</p>
         </>
@@ -225,6 +129,7 @@ export default function Analytics() {
     const { t } = useI18n();
     const [range, setRange] = useState(() => recent(30));
     const [draft, setDraft] = useState(range);
+    const [currency, setCurrency] = useState("");
     const { currentData, error, refetch } = useAdminRead<Report>(
         "/admin/analytics?" + new URLSearchParams(range),
     );
@@ -291,7 +196,7 @@ export default function Analytics() {
                 </p>
             )}
             {currentData ? (
-                <Results {...currentData} />
+                <Results report={currentData} selected={currency} onSelect={setCurrency} />
             ) : (
                 <ReadState error={error} refetch={refetch} />
             )}

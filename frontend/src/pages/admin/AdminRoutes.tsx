@@ -4,7 +4,7 @@ import AdminGuard, { RequireAdminPermission } from "@/features/admin/AdminGuard"
 import { catalog, sections } from "@/features/admin/finance/catalog";
 import { useAdminAccess } from "@/features/admin/access";
 import Operations from "./Operations";
-import Analytics from "./Analytics";
+import { lazy } from "react";
 import Billing from "./Billing";
 import { billingSections } from "@/features/admin/billing/sections";
 import Finance from "./Finance";
@@ -14,6 +14,8 @@ import CompanyDetails from "./CompanyDetails";
 import UsersDirectory from "./UsersDirectory";
 import UserDetails from "./UserDetails";
 import { AdminTableState } from "@/features/admin/AdminTable";
+
+const Analytics = lazy(() => import("./Analytics"));
 
 function AdminHome() {
     const { can } = useAdminAccess();

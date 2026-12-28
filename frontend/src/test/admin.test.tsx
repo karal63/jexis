@@ -70,6 +70,9 @@ function mount(path: string, permissions: () => Response, resource?: (req: Reque
 describe("admin workspace", () => {
     it("compares periods by currency and validates dashboard date ranges", async () => {
         const browser = userEvent.setup();
+        // jsdom has no layout. Give the responsive charts a measurable viewport.
+        vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(500);
+        vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(240);
         const period = {
             from: "2025-01-02",
             to: "2025-01-02",
@@ -88,24 +91,64 @@ describe("admin workspace", () => {
             revenue: {},
             volume: { JPY: 500 },
         };
+        const previous = {
+            ...period,
+            from: "2025-01-01",
+            to: "2025-01-01",
+            mrr: { USD: 1000 },
+            revenue: { PLN: 2500 },
+        };
+        const withSeries = (p: typeof period | typeof previous) => ({
+            ...p,
+            series: [
+                {
+                    ...p,
+                    activeCompanies: p.counts.activeCompanies,
+                    transactions: p.counts.transactions,
+                },
+            ],
+        });
         const { requests } = mount(
             "/admin",
             () => json([...grants, "admin.analytics.read"]),
             () =>
                 json({
-                    current: period,
-                    previous: {
-                        ...period,
-                        from: "2025-01-01",
-                        to: "2025-01-01",
-                        mrr: { USD: 1000 },
-                    },
+                    granularity: "DAY",
+                    current: withSeries(period),
+                    previous: withSeries(previous),
                 }),
         );
-        expect(await screen.findByText("Pro (pro)")).toBeVisible();
+        expect(await screen.findByText("Pro (pro)", {}, { timeout: 3000 })).toBeVisible();
         expect(screen.getByText(/USD\s*15.00/)).toBeVisible();
-        expect(screen.getByText(/EUR\s*20.00/)).toBeVisible();
         expect(screen.getByText("+50%")).toBeVisible();
+        for (const name of [
+            "Revenue overview",
+            "Active subscriptions by plan",
+            "Customer growth",
+            "Subscription health",
+            "Transactions",
+        ]) {
+            expect(screen.getByRole("region", { name })).toBeVisible();
+        }
+        await waitFor(() => expect(screen.getAllByRole("application")).toHaveLength(5));
+        const currency = screen.getByRole("combobox", { name: "Currency" });
+        await browser.selectOptions(currency, "EUR");
+        expect(screen.queryByText(/USD\s*15.00/)).toBeNull();
+        expect(screen.getByText(/EUR\s*20.00/)).toBeVisible();
+        await browser.selectOptions(currency, "PLN");
+        expect(screen.getByText(/PLN\s*25.00/)).toBeVisible();
+        await browser.selectOptions(currency, "JPY");
+        expect(screen.getByText(/^JPY\s*500$/)).toBeVisible();
+        const chart = within(screen.getByRole("region", { name: "Transactions" }));
+        await browser.click(chart.getByRole("button", { name: "Count" }));
+        expect(chart.getByRole("button", { name: "Count" })).toHaveAttribute(
+            "aria-pressed",
+            "true",
+        );
+        expect(chart.getByText("Total transactions")).toBeVisible();
+        await browser.click(chart.getByRole("button", { name: "Volume" }));
+        expect(chart.getByText("Transaction volume · JPY")).toBeVisible();
+        expect(requests).toHaveLength(1);
         const from = screen.getByLabelText("From");
         const to = screen.getByLabelText("To");
         await browser.clear(from);
