@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.*;
 /** Every test owns a random schema; no existing tables or schemas are modified. */
 @Tag("postgres")
 class MigrationIntegrationTest {
-    private static final int LATEST = 32;
+    private static final int LATEST = 33;
     private DriverManagerDataSource dataSource;
     private JdbcTemplate jdbc;
     private String schema;
@@ -186,6 +186,41 @@ class MigrationIntegrationTest {
         assertThat(changed.previous().mrr()).isEqualTo(report.current().mrr());
         assertThat(changed.current().subscriptions().payingCustomers()).isZero();
         assertThat(changed.current().plans()).containsEntry("Free (free)", 1L);
+        var trend = analytics.overview(day.minusDays(2), day.plusDays(1));
+        assertThat(trend.granularity()).isEqualTo(AdminAnalyticsController.Granularity.DAY);
+        var points = trend.current().series();
+        assertThat(points).extracting(p -> p.activeCompanies()).containsExactly(0L, 1L, 1L, 1L);
+        assertThat(points).extracting(p -> p.subscriptions().payingCustomers()).containsExactly(0L, 0L, 1L, 0L);
+        assertThat(points.get(1).subscriptions().pastDue()).isOne();
+        assertThat(points.get(1).revenue()).isEmpty();
+        assertThat(points.get(2).revenue().get("EUR")).isEqualByComparingTo("24000");
+        assertThat(points.get(2).mrr().get("EUR")).isEqualByComparingTo("1000");
+        assertThat(points.get(3).mrr()).isEqualTo(trend.current().mrr());
+        assertThat(points.get(3).subscriptions()).isEqualTo(trend.current().subscriptions());
+    }
+
+    @Test
+    void alignsPartialWeeksAndLeapYearMonthsAndIncludesEmptyBuckets() {
+        flyway.migrate();
+        var analytics = new AdminAnalyticsController(JdbcClient.create(dataSource));
+        var start = java.time.LocalDate.of(2024, 1, 31);
+        var week = analytics.overview(start, start.plusDays(31));
+        assertThat(week.granularity()).isEqualTo(AdminAnalyticsController.Granularity.WEEK);
+        assertThat(week.current().series()).hasSize(5);
+        assertThat(week.current().series().get(4).from()).isEqualTo(start.plusDays(28));
+        assertThat(week.previous().series().get(4).from()).isEqualTo(start.minusDays(4));
+        var year = analytics.overview(start, start.plusDays(365));
+        assertThat(year.granularity()).isEqualTo(AdminAnalyticsController.Granularity.MONTH);
+        assertThat(year.current().series()).hasSize(12);
+        assertThat(year.current().series().get(1).from()).isEqualTo(java.time.LocalDate.of(2024, 2, 29));
+        for (int i = 0; i < 12; i++) {
+            var now = year.current().series().get(i);
+            var prior = year.previous().series().get(i);
+            assertThat(prior.from()).isEqualTo(now.from().minusDays(366));
+            assertThat(prior.to()).isEqualTo(now.to().minusDays(366));
+            assertThat(now.transactions()).isZero();
+            assertThat(now.subscriptions().active()).isZero();
+        }
     }
 
     @Test
@@ -254,6 +289,17 @@ class MigrationIntegrationTest {
         assertThat(summary.counts().refunds()).isOne();
         assertThat(summary.counts().disputes()).isOne();
         assertThat(summary.volume().get("USD")).isEqualByComparingTo("600");
+        jdbc.update("""
+                INSERT INTO transactions (id,wallet_id,amount,currency,direction,status,type,created_at)
+                VALUES (gen_random_uuid(),?,-100,'eur','DEBIT','COMPLETED','CARD_TRANSACTION','2025-05-07 23:59:59'),
+                       (gen_random_uuid(),?,-800,'usd','DEBIT','FAILED','CARD_TRANSACTION','2025-05-08')
+                """, wallet, wallet);
+        var weekly = new AdminAnalyticsController(JdbcClient.create(dataSource)).overview(day, day.plusDays(35)).current();
+        assertThat(weekly.series()).extracting(p -> p.transactions()).containsExactly(3L, 1L, 0L, 0L, 0L, 0L);
+        assertThat(weekly.series().get(0).volume().get("EUR")).isEqualByComparingTo("100");
+        assertThat(weekly.series().get(0).volume().get("USD")).isEqualByComparingTo("600");
+        assertThat(weekly.series().get(1).volume()).isEmpty();
+        assertThat(weekly.counts().transactions()).isEqualTo(4);
     }
 
     @Test
