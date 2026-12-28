@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ShieldCheck, KeyRound, Copy, Download, QrCode, Check } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { useAppDispatch } from "@/app/hooks";
+import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { authApi } from "@/features/auth/api/authApi";
 import {
     credentials,
@@ -21,6 +21,7 @@ type Action = "enable" | "replace" | "disable" | "regenerate";
 export function TwoFactorSettings() {
     const { t } = useI18n();
     const dispatch = useAppDispatch();
+    const manager = useAppSelector((state) => state.session.user?.roles.includes("ACCESS_MANAGER"));
     const { data, error, refetch } = authApi.useTwoFactorStatusQuery();
     const [action, setAction] = useState<Action>();
     return (
@@ -60,14 +61,16 @@ export function TwoFactorSettings() {
                                     >
                                         {t("mfa.replace")}
                                     </Button>
-                                    <Button
-                                        variant="secondary"
-                                        size="small"
-                                        className="text-danger"
-                                        onClick={() => setAction("disable")}
-                                    >
-                                        {t("mfa.disable")}
-                                    </Button>
+                                    {!manager && (
+                                        <Button
+                                            variant="secondary"
+                                            size="small"
+                                            className="text-danger"
+                                            onClick={() => setAction("disable")}
+                                        >
+                                            {t("mfa.disable")}
+                                        </Button>
+                                    )}
                                 </>
                             ) : (
                                 <Button onClick={() => setAction("enable")}>

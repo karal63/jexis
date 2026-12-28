@@ -10,6 +10,6 @@ interface AdminActionHistory extends Repository<AdminAuditEvent, UUID> {
     record Entry(UUID id, UUID requestId, UUID actorId, UUID targetId, String action, String operatorReason,
                  String outcome, String reason, Instant createdAt) {}
 
-    Page<Entry> findByTargetIdAndOperatorReasonIsNotNullAndOutcomeNot(
-            UUID targetId, String excludedOutcome, Pageable pageable);
+    Page<Entry> findByTargetIdAndOperatorReasonIsNotNullAndOutcomeNotAndActionNot(
+            UUID targetId, String excludedOutcome, String excludedAction, Pageable pageable);
 }

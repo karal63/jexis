@@ -23,8 +23,8 @@ class StaffChange {
     private String reason;
     private Instant createdAt;
 
-    StaffChange(UUID actor, UUID target, long revision, Set<UserRole> before, Set<UserRole> after, String reason) {
-        this.id = UUID.randomUUID();
+    StaffChange(UUID id, UUID actor, UUID target, long revision, Set<UserRole> before, Set<UserRole> after, String reason) {
+        this.id = id;
         this.actorId = actor;
         this.targetId = target;
         this.revision = revision;

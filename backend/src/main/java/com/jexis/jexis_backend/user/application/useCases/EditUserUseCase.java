@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.user.application.useCases;
 
+import com.jexis.jexis_backend.admin.AdminAuthorization;
+
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -7,6 +9,7 @@ import org.springframework.stereotype.Service;
 import com.jexis.jexis_backend.user.application.dto.EditDto;
 import com.jexis.jexis_backend.user.domain.entities.User;
 import com.jexis.jexis_backend.user.domain.exceptions.PhoneNumberExistsException;
+import com.jexis.jexis_backend.user.domain.exceptions.UserNotFoundException;
 import com.jexis.jexis_backend.user.infrastructure.UserRepository;
 import com.jexis.jexis_backend.user.infrastructure.UserWriteTransactions;
 import com.jexis.jexis_backend.user.domain.ProfileInputNormalizer;
@@ -35,7 +38,11 @@ public class EditUserUseCase {
      */
     public User execute(UUID id, EditDto body) {
         return writes.execute(() -> {
-            User user = getUserUseCase.execute(id);
+            boolean global = AdminAuthorization.usingGlobalAccess();
+            User user = global
+                    ? repo.findForSessionUpdate(id).orElseThrow(UserNotFoundException::new)
+                    : getUserUseCase.execute(id);
+            if (global) AdminAuthorization.requireNonStaff(user.getRoles());
 
             if (body.getFirstName() != null) {
                 user.setFirstName(ProfileInputNormalizer.name(body.getFirstName(), "firstName"));

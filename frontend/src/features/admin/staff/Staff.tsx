@@ -153,7 +153,12 @@ export function StaffHistory({ id }: { id?: string }) {
                         render: (e) => labels(e.previousRoles),
                     },
                     { id: "after", label: t("staff.after"), render: (e) => labels(e.newRoles) },
-                    { id: "actor", label: t("audit.actor"), render: (e) => identity(e.actorId) },
+                    {
+                        id: "actor",
+                        label: t("audit.actor"),
+                        render: (e) =>
+                            e.reason === "BOOTSTRAP" ? t("staff.BOOTSTRAP") : identity(e.actorId),
+                    },
                     {
                         id: "reason",
                         label: t("team.reason"),

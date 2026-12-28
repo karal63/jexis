@@ -1,5 +1,7 @@
 package com.jexis.jexis_backend.user.application.useCases;
 
+import com.jexis.jexis_backend.admin.AdminAuthorization;
+
 import com.jexis.jexis_backend.auth.application.security.AuthSessionService;
 import java.util.UUID;
 
@@ -23,6 +25,7 @@ public class ChangePasswordUseCase {
     public User execute(UUID id, String password) {
         sessions.revokeAll(id);
         User user = getUserUseCase.execute(id);
+        if (AdminAuthorization.usingGlobalAccess()) AdminAuthorization.requireNonStaff(user.getRoles());
         user.setPassword(argon.encode(password));
         return repo.save(user);
     }

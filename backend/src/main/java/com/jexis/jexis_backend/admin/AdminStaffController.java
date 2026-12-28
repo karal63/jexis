@@ -17,6 +17,8 @@ import jakarta.validation.constraints.*;
 import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -27,14 +29,16 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/admin/staff")
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class AdminStaffController {
+    private final ApplicationEventPublisher events;
     private final UserRepository users;
     private final UserTwoFactorRepository factors;
     private final StaffHistory history;
     private final AuthSessionService sessions;
     private final AuthSessionRepository sessionStore;
 
+    public record Receipt(UUID requestId) {}
     public record Member(UUID id, String publicId, String name, String email, Set<UserRole> roles,
                          boolean active, boolean enrolled) {}
     public record Details(Member member, long revision, Set<AdminPermission> permissions) {}
@@ -102,8 +106,8 @@ public class AdminStaffController {
     @PreAuthorize("@adminAuthorization.has('STAFF_MANAGE')")
     @RequireStepUp(Purpose.ADMIN_ACTION)
     @Transactional
-    public void change(@AuthenticationPrincipal AuthUser actor, @PathVariable UUID userId,
-                       @Valid @RequestBody Change change) {
+    public Receipt change(@AuthenticationPrincipal AuthUser actor, @PathVariable UUID userId,
+                          @Valid @RequestBody Change change) {
         if (actor.id().equals(userId)) throw new AccessDeniedException("Cannot change own roles");
         var desired = EnumSet.noneOf(UserRole.class);
         for (var role : change.roles)
@@ -111,7 +115,7 @@ public class AdminStaffController {
 
         // Lock in stable order. A different, verified manager must still be active at commit.
         for (UUID id : List.of(actor.id(), userId).stream().sorted().toList())
-            users.findForSessionUpdate(id).orElseThrow(UserNotFoundException::new);
+            users.findForAccessUpdate(id).orElseThrow(UserNotFoundException::new);
         var principal = sessionStore.findPrincipal(actor.sessionId(), actor.id(), Instant.now());
         if (principal.stream().noneMatch(row -> row.getRole() == UserRole.ACCESS_MANAGER
                 && row.getActivated() && row.getTotpVerified() && row.getEnrolled()))
@@ -126,7 +130,11 @@ public class AdminStaffController {
         target.getRoles().removeIf(AdminAuthorization::isStaff);
         target.getRoles().addAll(desired);
         if (target.getRoles().isEmpty()) target.getRoles().add(UserRole.USER);
-        history.save(new StaffChange(actor.id(), userId, change.revision + 1, before.roles, desired, change.reason.name()));
+        UUID requestId = UUID.randomUUID();
+        history.save(new StaffChange(requestId, actor.id(), userId, change.revision + 1,
+                before.roles, desired, change.reason.name()));
+        events.publishEvent(new StaffAccessEvents.Changed(userId));
+        return new Receipt(requestId);
     }
 
     private static class StaffConflict extends DomainException {

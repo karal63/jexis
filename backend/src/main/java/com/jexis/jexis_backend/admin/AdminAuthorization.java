@@ -7,6 +7,7 @@ import com.jexis.jexis_backend.user.domain.enums.UserRole;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;
@@ -49,6 +50,11 @@ public class AdminAuthorization {
 
     public static boolean isStaff(UserRole role) {
         return GRANTS.containsKey(role);
+    }
+
+    public static void requireNonStaff(Collection<UserRole> roles) {
+        if (roles.stream().anyMatch(AdminAuthorization::isStaff))
+            throw new AccessDeniedException("Remove staff access first");
     }
 
     static Set<AdminPermission> grants(Collection<UserRole> roles) {

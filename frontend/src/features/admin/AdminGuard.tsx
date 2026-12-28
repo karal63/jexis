@@ -1,3 +1,4 @@
+import { useStaffRevocation } from "./useStaffRevocation";
 import { useState } from "react";
 import { Outlet } from "react-router-dom";
 import { ShieldOff } from "lucide-react";
@@ -63,6 +64,7 @@ export default function AdminGuard() {
     const { t } = useI18n();
     const { currentData, error, refetch, generation } = useAdminPermissions();
     const [denied, deny] = useState<unknown>();
+    useStaffRevocation(!!currentData && !error && !denied, refetch);
     if (error || denied)
         return (
             <AccessNotice
@@ -81,7 +83,10 @@ export default function AdminGuard() {
     const can = (permission: AdminPermission) => currentData.includes(permission);
     if (!can("admin.console.access")) return <AccessNotice />;
     return (
-        <AdminAccess key={generation} value={{ can, deny }}>
+        <AdminAccess
+            key={generation + ":" + [...currentData].sort().join(",")}
+            value={{ can, deny }}
+        >
             <Outlet />
         </AdminAccess>
     );

@@ -633,6 +633,11 @@ class AuthSessionIntegrationTest {
         var proof = actionProof("PUT", url, token, manager, body);
         var result = request("PUT", url, token, body, proof);
         assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
+        var requestId = UUID.fromString(result.headers().firstValue("X-Request-Id").orElseThrow());
+        assertThat(jdbc.queryForObject("""
+                select count(*) from admin_staff_changes c join admin_audit_events a on c.id = a.request_id
+                where c.id = ? and a.outcome = 'SUCCESS' and a.operator_reason = c.reason and a.target_id = c.target_id
+                """, Long.class, requestId)).isEqualTo(1);
         assertThat(stored(pair).getRevokedAt()).isNotNull();
         assertThat(request("GET", "/admin/staff?role=SUPPORT", token, null).body()).contains(target.getPublicId());
         assertThat(request("GET", path, token, null).body()).contains("admin.operations.read", "SUPPORT");
@@ -645,6 +650,97 @@ class AuthSessionIntegrationTest {
                 .containsExactlyInAnyOrder(UserRole.USER, UserRole.MODERATOR);
         assertThat(request("GET", "/admin/staff/history?userId=" + target.getId(), other, null).body())
                 .contains("ONBOARDING", "OFFBOARDING", "OPERATIONS,SUPPORT").doesNotContain(target.getEmail());
+    }
+
+    @Test void adminStaffRevocationEndsLiveAccessAndInvalidatesProofAndRefresh() throws Exception {
+        var manager = enroll();
+        var token = staffSession(manager, UserRole.ACCESS_MANAGER);
+        var agent = enroll();
+        var support = staffSession(agent, UserRole.SUPPORT);
+        var id = agent.user().getId();
+        var pair = sessions.create(id, null, AuthSessionService.LoginMethod.TOTP);
+        assertThat(request("GET", "/admin/permissions", support, null).body()).isEqualTo("[\"admin.console.access\"]");
+        for (String endpoint : List.of("users", "accounts", "staff", "staff/history", "billing/invoices", "cards"))
+            assertThat(request("GET", "/admin/" + endpoint, support, null).statusCode()).as(endpoint).isEqualTo(403);
+
+        var stream = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+                URI.create("http://localhost:" + port + "/api/admin/access-events"))
+                .header("Cookie", support).timeout(java.time.Duration.ofSeconds(10)).build(),
+                HttpResponse.BodyHandlers.ofLines());
+        assertThat(stream.statusCode()).isEqualTo(200);
+        try (var lines = stream.body()) {
+            var url = "/admin/staff/" + id + "/roles";
+            var body = json.writeValueAsString(Map.of("revision", 0, "roles", List.of(), "reason", "OFFBOARDING"));
+            var proof = actionProof("PUT", url, token, manager, body);
+            assertThat(request("PUT", url, token, body.replace("OFFBOARDING", "ONBOARDING"), proof).statusCode()).isEqualTo(400);
+            assertThat(request("PUT", url, token, body, proof).statusCode()).isEqualTo(200);
+            assertThat(request("PUT", url, token, body, proof).statusCode()).isEqualTo(400);
+            assertThat(CompletableFuture.supplyAsync(() -> lines.filter(line -> line.startsWith("event:")).findFirst())
+                    .get(5, TimeUnit.SECONDS)).contains("event:revoked");
+        }
+        assertThat(request("GET", "/admin/permissions", support, null).statusCode()).isEqualTo(401);
+        assertThat(request("POST", "/auth/refresh", "refresh_token=" + pair.getRefreshToken(), null).statusCode()).isEqualTo(401);
+        assertThat(users.findById(id).orElseThrow().getRoles()).containsExactly(UserRole.USER);
+    }
+
+    @Test void adminStaffCannotChangeOwnAccessOrBypassThroughCustomerActions() throws Exception {
+        var manager = enroll();
+        var token = staffSession(manager, UserRole.ACCESS_MANAGER);
+        var id = manager.user().getId();
+        var url = "/admin/staff/" + id + "/roles";
+        var body = json.writeValueAsString(Map.of("revision", 0, "roles", List.of("ADMIN"), "reason", "ONBOARDING"));
+        assertThat(request("PUT", url, token, body, actionProof("PUT", url, token, manager, body)).statusCode()).isEqualTo(403);
+        var admin = actionAdmin(enroll());
+        assertThat(request("PUT", url, admin, body).statusCode()).isEqualTo(403);
+        assertThat(request("PATCH", "/users/" + id + "/edit", admin, "{\"firstName\":\"Changed\"}").statusCode()).isEqualTo(403);
+        assertThatThrownBy(() -> deleteUser.execute(id)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        assertThat(request("GET", "/admin/staff", token, null).statusCode()).isEqualTo(200);
+        assertThat(users.findById(id).orElseThrow().getRoles()).containsExactly(UserRole.ACCESS_MANAGER);
+        assertThat(jdbc.queryForObject("select count(*) from admin_staff_changes where target_id = ?", Long.class, id)).isZero();
+    }
+
+    @Test void adminStaffManagersCannotConcurrentlyRemoveEachOther() throws Exception {
+        var a = enroll();
+        var b = enroll();
+        var first = staffSession(a, UserRole.ACCESS_MANAGER);
+        var second = staffSession(b, UserRole.ACCESS_MANAGER);
+        var removeA = "/admin/staff/" + a.user().getId() + "/roles";
+        var removeB = "/admin/staff/" + b.user().getId() + "/roles";
+        var body = json.writeValueAsString(Map.of("revision", 0, "roles", List.of(), "reason", "OFFBOARDING"));
+        var proofA = actionProof("PUT", removeB, first, a, body);
+        var proofB = actionProof("PUT", removeA, second, b, body);
+        var start = new CyclicBarrier(2);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var one = pool.submit(() -> {
+                start.await();
+                return request("PUT", removeB, first, body, proofA).statusCode();
+            });
+            var two = pool.submit(() -> {
+                start.await();
+                return request("PUT", removeA, second, body, proofB).statusCode();
+            });
+            var statuses = List.of(one.get(15, TimeUnit.SECONDS), two.get(15, TimeUnit.SECONDS));
+            assertThat(statuses).containsOnlyOnce(200).allMatch(status -> Set.of(200, 400, 401, 403).contains(status));
+            assertThat(users.findAllById(List.of(a.user().getId(), b.user().getId())))
+                    .filteredOn(user -> user.getRoles().contains(UserRole.ACCESS_MANAGER)).hasSize(1);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test void adminStaffManagerMustKeepAuthenticatorAndStaleWritesFail() throws Exception {
+        var manager = enroll();
+        var token = staffSession(manager, UserRole.ACCESS_MANAGER);
+        assertThat(mfa(token, "/me/2fa/disable", Map.of("password", PASSWORD, "code", otp(manager.secret(), 1)))
+                .statusCode()).isEqualTo(403);
+        assertThat(factors.existsById(manager.user().getId())).isTrue();
+        var agent = enroll();
+        var support = staffSession(agent, UserRole.SUPPORT);
+        var url = "/admin/staff/" + agent.user().getId() + "/roles";
+        var body = json.writeValueAsString(Map.of("revision", 9, "roles", List.of(), "reason", "OFFBOARDING"));
+        assertThat(request("PUT", url, token, body, actionProof("PUT", url, token, manager, body)).statusCode()).isEqualTo(409);
+        assertThat(request("GET", "/admin/permissions", support, null).statusCode()).isEqualTo(200);
     }
 
     @Test void adminSuspensionRequiresBoundProofAndReactivationPreservesActivation() throws Exception {
@@ -790,6 +886,16 @@ class AuthSessionIntegrationTest {
         assertThat(event.get("target_id")).isEqualTo(auth.getId());
         assertThat(event.get("account_id")).isEqualTo(company.getId());
         assertThat(request("GET", path + UUID.randomUUID(), verified, null).body()).contains("\"total\":0");
+        var risk = staffSession(enroll(), UserRole.RISK);
+        var scoped = request("GET", path + company.getId(), risk, null);
+        assertThat(scoped.statusCode()).isEqualTo(200);
+        assertThat(scoped.body()).contains("insufficient_funds", "4242")
+                .doesNotContain("Private street", company.getConnectAccountId(), owner.getEmail(), "\"City\"");
+        var nestedWallet = json.readTree(scoped.body()).at("/items/0/wallet");
+        assertThat(nestedWallet.get("availableBalance").isNull()).isTrue();
+        assertThat(nestedWallet.at("/account/owner").isNull()).isTrue();
+        assertThat(request("GET", "/authorizations/" + auth.getId(), risk, null).statusCode()).isEqualTo(403);
+        assertThat(request("GET", "/admin/wallets", risk, null).statusCode()).isEqualTo(403);
         for (String directory : List.of("authorizations","transactions","wallets","cards","card-holders",
                 "external-accounts","disputes","subscriptions","transfers","reconciliation","action-required","financial-activity")) {
             var invalid = request("GET", "/admin/" + directory + "?page=0", verified, null);

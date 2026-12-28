@@ -51,7 +51,7 @@ public class AdminAuditAspect {
     }
 
     private void record(ProceedingJoinPoint call, Decision decision, Object result, Throwable failure) {
-        UUID requestId = UUID.randomUUID();
+        UUID requestId = result instanceof AdminStaffController.Receipt receipt ? receipt.requestId() : UUID.randomUUID();
         response.setHeader("X-Request-Id", requestId.toString());
         String operation = call.getSignature().getDeclaringType().getSimpleName() + "." + call.getSignature().getName();
         UUID account = null;
@@ -74,6 +74,8 @@ public class AdminAuditAspect {
                 if (target == null && java.util.Set.of("walletId", "cardHolderId", "cardId", "externalAccountId",
                         "authorizationId", "transactionId", "commandId").contains(names[i])) target = id;
             }
+            if (args[i] instanceof AdminStaffController.Change change && change.reason() != null)
+                operatorReason = change.reason().name();
             if (args[i] instanceof AdminActionController.Reason selected) operatorReason = selected.name();
             if (args[i] instanceof AdminActionController.Confirmation confirmation)
                 operatorReason = confirmation.reason().name();

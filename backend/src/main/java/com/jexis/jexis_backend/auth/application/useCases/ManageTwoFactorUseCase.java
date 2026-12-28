@@ -7,6 +7,8 @@ import com.jexis.jexis_backend.auth.domain.exception.TwoFactorException;
 import com.jexis.jexis_backend.auth.infrastructure.*;
 import com.jexis.jexis_backend.auth.infrastructure.security.SecretEncryptionService;
 import com.jexis.jexis_backend.common.hashUtils.HashUtils;
+import com.jexis.jexis_backend.user.domain.enums.UserRole;
+import org.springframework.security.access.AccessDeniedException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -85,6 +87,9 @@ public class ManageTwoFactorUseCase {
 
     public void disable(AuthUser user, String password, String code) {
         authorizeChange(user, password, code);
+        // Role changes revoke the session checked under the same lock in authorizeChange.
+        if (user.roles().contains(UserRole.ACCESS_MANAGER))
+            throw new AccessDeniedException("Replace the access manager factor instead");
         factors.deleteById(user.id());
     }
 

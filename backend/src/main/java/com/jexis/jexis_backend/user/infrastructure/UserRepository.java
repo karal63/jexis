@@ -15,6 +15,11 @@ import com.jexis.jexis_backend.user.domain.entities.User;
 import com.jexis.jexis_backend.user.domain.enums.UserRole;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
+    // A former staff account may need its remaining grants and sessions removed after archival.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    Optional<User> findForAccessUpdate(@Param("id") UUID id);
+
     // Serialize session creation/rotation against password changes and deletion.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id and u.isDeleted = false")

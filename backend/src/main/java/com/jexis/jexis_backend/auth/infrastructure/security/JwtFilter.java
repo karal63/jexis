@@ -12,9 +12,11 @@ import java.io.IOException;
 import java.util.List;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 public class JwtFilter extends OncePerRequestFilter {
+    private final RequestAttributeSecurityContextRepository contexts = new RequestAttributeSecurityContextRepository();
     private final JwtUtil jwtUtil;
     private final AuthSessionService sessions;
 
@@ -35,7 +37,11 @@ public class JwtFilter extends OncePerRequestFilter {
                     sessions.authenticate(jwtUtil.extractClaimsAt(cookie.getValue()),
                             request.getHeader("User-Agent"), foreground).ifPresent(user -> {
                         var auth = new UsernamePasswordAuthenticationToken(user, null, List.of());
-                        SecurityContextHolder.getContext().setAuthentication(auth);
+                        var context = SecurityContextHolder.createEmptyContext();
+                        context.setAuthentication(auth);
+                        SecurityContextHolder.setContext(context);
+                        // Preserve authentication only for redispatch of this request (e.g. SSE completion).
+                        contexts.saveContext(context, request, response);
                     });
                 } catch (JwtException | IllegalArgumentException | InvalidRtException ex) {
                     // Invalid, expired and legacy tokens leave this request unauthenticated.
