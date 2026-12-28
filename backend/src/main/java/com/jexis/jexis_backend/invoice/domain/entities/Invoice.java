@@ -31,6 +31,8 @@ public class Invoice {
     private Long amountPaid;
 
     private java.time.Instant paymentFailedAt;
+    private java.time.Instant firstPaymentFailure;
+    private java.time.Instant paidAt;
     private String invoiceNumber;
     private Long amountDue;
     private Long amountRemaining;

@@ -105,8 +105,11 @@ class InvoiceHistoryTest {
         assertThat(row.getAmountDue()).isEqualTo(900L);
         assertThat(row.getAmountRemaining()).isEqualTo(800L);
         when(invoices.findByStripeInvoiceId("in_test")).thenReturn(Optional.of(row));
+        when(input.getStatusTransitions().getPaidAt()).thenReturn(172800L);
         handler.execute(input);
         handler.execute(input);
+        assertThat(row.getFirstPaymentFailure()).isEqualTo(java.time.Instant.EPOCH);
+        assertThat(row.getPaidAt()).isEqualTo(java.time.Instant.ofEpochSecond(172800));
         assertThat(row.getStatus()).isEqualTo(InvoiceStatus.PAID);
         assertThat(row.getAmountRemaining()).isZero();
         assertThat(row.getPaymentFailedAt()).isNull();

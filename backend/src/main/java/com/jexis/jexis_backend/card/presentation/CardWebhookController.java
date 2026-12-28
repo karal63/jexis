@@ -10,7 +10,7 @@ import com.jexis.jexis_backend.transaction.domain.enums.TransactionStatus;
 import com.jexis.jexis_backend.transaction.domain.enums.TransactionType;
 import com.stripe.model.Event;
 import com.stripe.model.issuing.Transaction;
-import com.stripe.net.Webhook;
+import com.jexis.jexis_backend.operations.StripeWebhooks;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/webhooks/cards")
 @RequiredArgsConstructor
 public class CardWebhookController {
+    private final StripeWebhooks webhooks;
     @Value("${stripe.webhook.secret.card}")
     private String webhookSecret;
     private final AsyncLogger logger;
@@ -34,14 +35,10 @@ public class CardWebhookController {
             @RequestBody String payload,
             @RequestHeader("Stripe-Signature") String sigHeader
     ) {
-        Event event;
+        return webhooks.handle(payload, sigHeader, webhookSecret, this::process);
+    }
 
-        try {
-            event = Webhook.constructEvent(payload, sigHeader, this.webhookSecret);
-        } catch (Exception ex) {
-            return ResponseEntity.badRequest().body("invalid signature");
-        }
-
+    private ResponseEntity<String> process(Event event) {
         switch (event.getType()) {
             case "issuing_card.updated":
                 var card = (com.stripe.model.issuing.Card) event.getDataObjectDeserializer().getObject().orElseThrow();

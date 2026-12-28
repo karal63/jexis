@@ -16,12 +16,11 @@ import {
     ReceiptText,
     Settings,
     SunMoon,
-    UserRound,
     Users,
     WalletCards,
 } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { Link, Outlet, useLocation, useMatch, useParams } from "react-router-dom";
+import { Link, Outlet, useMatch, useParams } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import {
     accountName,
@@ -43,15 +42,16 @@ import {
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { AccountSwitcher } from "@/shared/ui/account-switcher";
-import { Button } from "@/shared/ui/button";
+import { ProfileMenuCard } from "@/features/profile/ui/ProfileMenuCard";
+import { profileMenuStyles, useProfileIdentity } from "@/features/profile/ui/profileMenu";
+import { cn } from "@/shared/lib/utils";
 import { type WorkspaceLink, WorkspaceShell, WorkspaceSidebar } from "@/shared/ui/workspace-shell";
 
 export default function AccountWorkspaceLayout() {
     const { accountId = "" } = useParams();
-    const location = useLocation();
     const { t } = useI18n();
     const dispatch = useAppDispatch();
-    const user = useAppSelector((state) => state.session.user);
+    const { user, initials } = useProfileIdentity();
     const theme = useAppSelector((state) => state.theme.theme);
     const [themeOpen, setThemeOpen] = useState(false);
     const themeCloseTimer = useRef<number | null>(null);
@@ -123,14 +123,6 @@ export default function AccountWorkspaceLayout() {
           : canManageMembers
             ? "ADMIN"
             : "MEMBER";
-    const firstName = user?.firstName?.trim();
-    const lastName = user?.lastName?.trim();
-    const fullName = [firstName, lastName].filter(Boolean).join(" ");
-    const initials =
-        [firstName?.[0], lastName?.[0]].filter(Boolean).join("").toUpperCase() ||
-        user?.email?.[0]?.toUpperCase() ||
-        "?";
-
     useEffect(() => {
         if (user?.id && account) setLastVisitedAccount(user.id, account.id);
     }, [user?.id, account]);
@@ -234,53 +226,18 @@ export default function AccountWorkspaceLayout() {
                         </Dialog.Trigger>
                         <Dialog.Content
                             aria-describedby={undefined}
-                            className="absolute top-full right-0 z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border bg-popover p-1 text-popover-foreground shadow-xl motion-safe:animate-in motion-safe:animation-duration-150 motion-safe:slide-in-from-top-2 motion-safe:fade-in"
+                            className={cn(
+                                profileMenuStyles.panel,
+                                "absolute top-full right-0 mt-2 motion-safe:slide-in-from-top-2",
+                            )}
                         >
                             <Dialog.Title className="sr-only">
                                 {t("accounts.profileMenu")}
                             </Dialog.Title>
-                            <div className="mb-1.5 rounded-lg border bg-muted/50 p-3">
-                                {user && (
-                                    <div className="mb-3 flex items-start gap-3">
-                                        <span
-                                            aria-hidden="true"
-                                            className="grid size-10 shrink-0 place-items-center rounded-full bg-accent font-display text-sm font-bold text-brand-leaf"
-                                        >
-                                            {initials}
-                                        </span>
-                                        <div className="min-w-0 flex-1">
-                                            <p className="text-sm font-semibold wrap-anywhere">
-                                                {fullName || user.email}
-                                            </p>
-                                            {fullName && (
-                                                <p className="text-xs wrap-anywhere text-muted-foreground">
-                                                    {user.email}
-                                                </p>
-                                            )}
-                                            {accountRole && (
-                                                <p className="mt-1.5 inline-flex rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">
-                                                    {roleLabel(t, accountRole)}
-                                                </p>
-                                            )}
-                                        </div>
-                                    </div>
-                                )}
-                                <Dialog.Close asChild>
-                                    <Button
-                                        to="/app/settings"
-                                        state={{
-                                            from:
-                                                location.pathname + location.search + location.hash,
-                                        }}
-                                        size="small"
-                                        variant="secondary"
-                                        className="w-full bg-popover"
-                                    >
-                                        <UserRound aria-hidden="true" size={16} />
-                                        {t("accounts.userSettings")}
-                                    </Button>
-                                </Dialog.Close>
-                            </div>
+                            <ProfileMenuCard
+                                roleLabel={accountRole && roleLabel(t, accountRole)}
+                                SettingsItem={Dialog.Close}
+                            />
                             <PermissionGate
                                 accountId={accountId}
                                 permission="account.settings.manage"
@@ -288,14 +245,14 @@ export default function AccountWorkspaceLayout() {
                                 <Dialog.Close asChild>
                                     <Link
                                         to={`${accountPath}/settings`}
-                                        className="flex min-h-8 items-center gap-2.5 rounded-md px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                                        className={profileMenuStyles.item}
                                     >
                                         <Settings aria-hidden="true" size={16} />
                                         {t("accounts.accountSettings")}
                                     </Link>
                                 </Dialog.Close>
                             </PermissionGate>
-                            <div role="separator" className="my-1 border-t border-border" />
+                            <div role="separator" className={profileMenuStyles.separator} />
                             <div
                                 className="relative"
                                 onPointerEnter={cancelThemeClose}
@@ -307,7 +264,7 @@ export default function AccountWorkspaceLayout() {
                                     aria-haspopup="true"
                                     aria-expanded={themeOpen}
                                     onClick={() => setThemeOpen(true)}
-                                    className="flex min-h-8 w-full items-center gap-2.5 rounded-md px-3 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                                    className={cn(profileMenuStyles.item, "w-full text-left")}
                                 >
                                     <SunMoon aria-hidden="true" size={16} />
                                     <span className="flex-1">{t("accounts.theme")}</span>
@@ -318,7 +275,10 @@ export default function AccountWorkspaceLayout() {
                                         role="group"
                                         aria-label={t("accounts.theme")}
                                         onPointerEnter={cancelThemeClose}
-                                        className="absolute top-full right-0 z-10 w-40 rounded-xl border bg-popover p-1 shadow-xl motion-safe:animate-in motion-safe:animation-duration-150 motion-safe:fade-in sm:top-0 sm:right-full"
+                                        className={cn(
+                                            profileMenuStyles.themes,
+                                            "absolute top-full right-0 z-10 sm:top-0 sm:right-full",
+                                        )}
                                     >
                                         {(["system", "light", "dark"] as const).map(
                                             (option: Theme) => (
@@ -331,7 +291,10 @@ export default function AccountWorkspaceLayout() {
                                                         dispatch(setTheme(option));
                                                         setThemeOpen(false);
                                                     }}
-                                                    className="flex min-h-8 w-full items-center gap-2 rounded-md px-3 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                                                    className={cn(
+                                                        profileMenuStyles.item,
+                                                        "w-full gap-2 text-left",
+                                                    )}
                                                 >
                                                     <span className="flex-1">
                                                         {t(`home.${option}`)}
@@ -345,23 +308,20 @@ export default function AccountWorkspaceLayout() {
                                     </div>
                                 )}
                             </div>
-                            <div role="separator" className="my-1 border-t border-border" />
+                            <div role="separator" className={profileMenuStyles.separator} />
                             <Dialog.Close asChild>
-                                <Link
-                                    to="/app/accounts"
-                                    className="flex min-h-8 items-center gap-2.5 rounded-md px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-                                >
+                                <Link to="/app/accounts" className={profileMenuStyles.item}>
                                     <ArrowLeft aria-hidden="true" size={16} />
                                     {t("accounts.allAccounts")}
                                 </Link>
                             </Dialog.Close>
                             {canManageSubscription && (
                                 <>
-                                    <div role="separator" className="my-1 border-t border-border" />
+                                    <div role="separator" className={profileMenuStyles.separator} />
                                     <Dialog.Close asChild>
                                         <Link
                                             to={subscriptionPath}
-                                            className="flex min-h-8 items-center gap-2.5 rounded-md px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                                            className={profileMenuStyles.item}
                                         >
                                             <CreditCard aria-hidden="true" size={16} />
                                             {t("accounts.subscription")}
@@ -369,7 +329,7 @@ export default function AccountWorkspaceLayout() {
                                     </Dialog.Close>
                                 </>
                             )}
-                            <div role="separator" className="my-1 border-t border-border" />
+                            <div role="separator" className={profileMenuStyles.separator} />
                             {logoutError != null && (
                                 <p role="alert" className="px-3 py-1 text-xs text-danger">
                                     {getApiError(logoutError, t).message}
@@ -379,7 +339,10 @@ export default function AccountWorkspaceLayout() {
                                 type="button"
                                 onClick={signOut}
                                 disabled={signingOut}
-                                className="flex min-h-8 w-full items-center gap-2.5 rounded-md px-3 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+                                className={cn(
+                                    profileMenuStyles.item,
+                                    "w-full text-left disabled:opacity-50",
+                                )}
                             >
                                 <LogOut aria-hidden="true" size={16} />
                                 {t(signingOut ? "home.signingOut" : "home.signOut")}

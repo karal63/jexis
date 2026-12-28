@@ -2,6 +2,9 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
 import AdminGuard, { RequireAdminPermission } from "@/features/admin/AdminGuard";
 import { catalog, sections } from "@/features/admin/finance/catalog";
+import { useAdminAccess } from "@/features/admin/access";
+import Operations from "./Operations";
+import { lazy } from "react";
 import Billing from "./Billing";
 import { billingSections } from "@/features/admin/billing/sections";
 import Finance from "./Finance";
@@ -12,13 +15,28 @@ import UsersDirectory from "./UsersDirectory";
 import UserDetails from "./UserDetails";
 import { AdminTableState } from "@/features/admin/AdminTable";
 
+const Analytics = lazy(() => import("./Analytics"));
+
+function AdminHome() {
+    const { can } = useAdminAccess();
+    if (can("admin.analytics.read")) return <Navigate to="dashboard" replace />;
+    if (can("admin.operations.read")) return <Navigate to="operations" replace />;
+    return <Navigate to="users" replace />;
+}
+
 export default function AdminRoutes() {
     const generation = useAppSelector((state) => state.session.generation);
     return (
         <Routes>
             <Route element={<AdminGuard key={generation} />}>
                 <Route element={<AdminLayout />}>
-                    <Route index element={<Navigate to="users" replace />} />
+                    <Route index element={<AdminHome />} />
+                    <Route element={<RequireAdminPermission permission="admin.operations.read" />}>
+                        <Route path="operations" element={<Operations />} />
+                    </Route>
+                    <Route element={<RequireAdminPermission permission="admin.analytics.read" />}>
+                        <Route path="dashboard" element={<Analytics />} />
+                    </Route>
                     <Route
                         path="users"
                         element={<RequireAdminPermission permission="admin.users.read" />}

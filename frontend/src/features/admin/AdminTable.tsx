@@ -26,10 +26,11 @@ export function AdminTable<Row extends { id: string }>(
         searchPlaceholder?: string;
         scope?: Record<string, string>;
         local?: boolean;
+        pollMs?: number;
         stackedOrder: string[];
     },
 ) {
-    const { endpoint, local, scope, ...options } = props;
+    const { endpoint, local, scope, pollMs, ...options } = props;
     const tableState = useState(() => new URLSearchParams());
     const privateState = useOutletContext<[URLSearchParams, (params: URLSearchParams) => void]>();
     const state = useServerList({ ...options, privateState: local ? tableState : privateState });
@@ -40,7 +41,7 @@ export function AdminTable<Row extends { id: string }>(
     for (const [key, value] of Object.entries(query)) {
         if (value !== undefined) params.set(key, String(value));
     }
-    const result = useAdminRead<AdminPage<Row>>(endpoint + "?" + params, search);
+    const result = useAdminRead<AdminPage<Row>>(endpoint + "?" + params, search, pollMs);
     const page = result.currentData;
     const currentData = page && { ...page, totalItems: page.total, totalPages: page.pages };
     return (

@@ -34,23 +34,26 @@ public class ReceivedCreditReconciliation {
     }
 
     @Scheduled(scheduler = "fundingScheduler", cron = "${application.wallet.funding-cron:-}")
-    public void reconcile() {
+    public int reconcile() {
+        int failures = 0;
         long cutoff = Instant.now().minus(7, ChronoUnit.DAYS).getEpochSecond();
         var page = wallets.findFundingWallets(PageRequest.of(0, 100));
         while (true) {
             for (var wallet : page) {
                 try {
-                    reconcileWallet(wallet, cutoff);
+                    failures += reconcileWallet(wallet, cutoff);
                 } catch (StripeException | RuntimeException ex) {
+                    failures++;
                     log.error("Credit listing failed for {} ({})", wallet.getFinancialId(), ex.getClass().getSimpleName());
                 }
             }
-            if (!page.hasNext()) return;
+            if (!page.hasNext()) return failures;
             page = wallets.findFundingWallets(page.nextPageable());
         }
     }
 
-    private void reconcileWallet(WalletRepository.FundingWallet wallet, long cutoff) throws StripeException {
+    private int reconcileWallet(WalletRepository.FundingWallet wallet, long cutoff) throws StripeException {
+        int failures = 0;
         var params = ReceivedCreditListParams.builder().setFinancialAccount(wallet.getFinancialId()).setLimit(100L).build();
         var options = RequestOptions.builder().setStripeAccount(wallet.getConnectId()).build();
         var result = stripe.v1().treasury().receivedCredits().list(params, options);
@@ -60,8 +63,10 @@ public class ReceivedCreditReconciliation {
             try {
                 credits.synchronize(wallet.getConnectId(), credit);
             } catch (RuntimeException ex) {
+                failures++;
                 log.error("Credit reconciliation failed for {} ({})", credit.getId(), ex.getClass().getSimpleName());
             }
         }
+        return failures;
     }
 }

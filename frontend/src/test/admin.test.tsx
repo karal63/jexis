@@ -68,6 +68,229 @@ function mount(path: string, permissions: () => Response, resource?: (req: Reque
 }
 
 describe("admin workspace", () => {
+    it("compares periods by currency and validates dashboard date ranges", async () => {
+        const browser = userEvent.setup();
+        // jsdom has no layout. Give the responsive charts a measurable viewport.
+        vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(500);
+        vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(240);
+        const period = {
+            from: "2025-01-02",
+            to: "2025-01-02",
+            counts: {
+                newCompanies: 1,
+                activeCompanies: 2,
+                failedPayments: 0,
+                transactions: 4,
+                declines: 1,
+                refunds: 1,
+                disputes: 0,
+            },
+            subscriptions: { active: 2, canceled: 0, pastDue: 0, payingCustomers: 1 },
+            plans: { "Free (free)": 1, "Pro (pro)": 1 },
+            mrr: { USD: 1500, EUR: 2000 },
+            revenue: {},
+            volume: { JPY: 500 },
+        };
+        const previous = {
+            ...period,
+            from: "2025-01-01",
+            to: "2025-01-01",
+            mrr: { USD: 1000 },
+            revenue: { PLN: 2500 },
+        };
+        const withSeries = (p: typeof period | typeof previous) => ({
+            ...p,
+            series: [
+                {
+                    ...p,
+                    activeCompanies: p.counts.activeCompanies,
+                    transactions: p.counts.transactions,
+                },
+            ],
+        });
+        const { requests } = mount(
+            "/admin",
+            () => json([...grants, "admin.analytics.read"]),
+            () =>
+                json({
+                    granularity: "DAY",
+                    current: withSeries(period),
+                    previous: withSeries(previous),
+                }),
+        );
+        expect(await screen.findByText("Pro (pro)", {}, { timeout: 3000 })).toBeVisible();
+        expect(screen.getByText(/USD\s*15.00/)).toBeVisible();
+        expect(screen.getByText("+50%")).toBeVisible();
+        for (const name of [
+            "Revenue overview",
+            "Active subscriptions by plan",
+            "Customer growth",
+            "Subscription health",
+            "Transactions",
+        ]) {
+            expect(screen.getByRole("region", { name })).toBeVisible();
+        }
+        await waitFor(() => expect(screen.getAllByRole("application")).toHaveLength(5));
+        const currency = screen.getByRole("combobox", { name: "Currency" });
+        await browser.selectOptions(currency, "EUR");
+        expect(screen.queryByText(/USD\s*15.00/)).toBeNull();
+        expect(screen.getByText(/EUR\s*20.00/)).toBeVisible();
+        await browser.selectOptions(currency, "PLN");
+        expect(screen.getByText(/PLN\s*25.00/)).toBeVisible();
+        await browser.selectOptions(currency, "JPY");
+        expect(screen.getByText(/^JPY\s*500$/)).toBeVisible();
+        const chart = within(screen.getByRole("region", { name: "Transactions" }));
+        await browser.click(chart.getByRole("button", { name: "Count" }));
+        expect(chart.getByRole("button", { name: "Count" })).toHaveAttribute(
+            "aria-pressed",
+            "true",
+        );
+        expect(chart.getByText("Total transactions")).toBeVisible();
+        await browser.click(chart.getByRole("button", { name: "Volume" }));
+        expect(chart.getByText("Transaction volume · JPY")).toBeVisible();
+        expect(requests).toHaveLength(1);
+        const from = screen.getByLabelText("From");
+        const to = screen.getByLabelText("To");
+        await browser.clear(from);
+        await browser.type(from, "2025-01-02");
+        await browser.clear(to);
+        await browser.type(to, "2025-01-01");
+        const apply = screen.getByRole("button", { name: "Apply dates" });
+        expect(apply).toBeDisabled();
+        await browser.clear(to);
+        await browser.type(to, "2025-01-02");
+        await browser.click(apply);
+        await waitFor(() =>
+            expect(requests.at(-1)?.url).toContain(
+                "/admin/analytics?from=2025-01-02&to=2025-01-02",
+            ),
+        );
+    });
+
+    it("keeps empty intervals visible and compares chart points with the keyboard", async () => {
+        vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(500);
+        vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(240);
+        const subscriptions = { active: 0, canceled: 0, pastDue: 0, payingCustomers: 0 };
+        const period = (first: number, revenue: number) => {
+            const point = (day: number, value: number) => {
+                const date = "2025-01-0" + day;
+                return {
+                    from: date,
+                    to: date,
+                    activeCompanies: 0,
+                    transactions: 0,
+                    subscriptions,
+                    mrr: {},
+                    volume: {},
+                    revenue: value ? { EUR: value } : {},
+                };
+            };
+            const last = point(first + 1, revenue);
+            return {
+                ...last,
+                from: point(first, 0).from,
+                plans: {},
+                series: [point(first, 0), last],
+                counts: {
+                    newCompanies: 0,
+                    activeCompanies: 0,
+                    failedPayments: 0,
+                    transactions: 0,
+                    declines: 0,
+                    refunds: 0,
+                    disputes: 0,
+                },
+            };
+        };
+        mount(
+            "/admin/dashboard",
+            () => json([...grants, "admin.analytics.read"]),
+            () =>
+                json({
+                    current: period(3, 1200),
+                    previous: period(1, 1000),
+                    granularity: "DAY",
+                }),
+        );
+        expect(await screen.findByText("No active subscriptions in either period.")).toBeVisible();
+        const chart = within(screen.getByRole("region", { name: "Revenue overview" }));
+        const surface = await chart.findByRole("application");
+        act(() => surface.focus());
+        await waitFor(() => expect(chart.getByRole("status")).toHaveTextContent("Jan 3, 2025"));
+        expect(chart.getByRole("status")).toHaveTextContent("EUR 0.00");
+        await userEvent.keyboard("{ArrowRight}");
+        await waitFor(() => expect(chart.getByRole("status")).toHaveTextContent("Jan 4, 2025"));
+        expect(chart.getByRole("status")).toHaveTextContent("Jan 2, 2025");
+        expect(chart.getByRole("status")).toHaveTextContent("+20%");
+        expect(chart.getByRole("status")).toHaveTextContent("EUR 12.00");
+        expect(chart.getByRole("status")).toHaveTextContent("EUR 10.00");
+    });
+
+    it.each(["dashboard", "operations"])(
+        "blocks restricted %s data before requesting it",
+        async (page) => {
+            const { requests } = mount("/admin/" + page, () => json(grants));
+            expect(await screen.findByRole("alert")).toHaveTextContent("access");
+            expect(requests).toHaveLength(0);
+        },
+    );
+
+    it("links live alerts to job, queue and verified webhook details", async () => {
+        const time = "2026-03-20T14:00:00Z";
+        const { requests } = mount(
+            detail,
+            () => json([...grants, "admin.operations.read"]),
+            (req) => {
+                const path = new URL(req.url).pathname;
+                if (path.endsWith("/operations"))
+                    return json({
+                        checkedAt: time,
+                        alerts: ["BROKER", "WEBHOOK", "JOB"],
+                        recentWebhookFailures: 1,
+                        jobs: [
+                            {
+                                job: "InvitationExpiry.expireDue",
+                                status: "FAILED",
+                                failures: 1,
+                                startedAt: time,
+                                finishedAt: time,
+                                lastFailureAt: time,
+                                reason: "IllegalStateException",
+                            },
+                        ],
+                        outbox: { pending: 3, retrying: 1, oldest: time },
+                        queued: null,
+                        deadLetters: null,
+                    });
+                if (path.endsWith("/webhook-failures"))
+                    return json({
+                        items: [
+                            {
+                                id: "1",
+                                eventId: "evt_123",
+                                eventType: "invoice.paid",
+                                failedAt: time,
+                                reason: "InvoiceNotFoundException",
+                            },
+                        ],
+                        page: 1,
+                        pages: 1,
+                        total: 1,
+                        pageSize: 20,
+                    });
+                return json(person);
+            },
+        );
+        const alert = await screen.findByRole("link", { name: /Critical alerts/ });
+        expect(requests.some((req) => req.url.includes("webhook-failures"))).toBe(false);
+        await userEvent.click(alert);
+        expect(await screen.findByRole("heading", { name: "Invitation expiry" })).toBeVisible();
+        expect(screen.getAllByText("Unavailable")).toHaveLength(2);
+        expect(screen.getByRole("alert")).toHaveTextContent("RabbitMQ");
+        expect((await screen.findAllByText("evt_123")).length).toBeGreaterThan(0);
+        expect(screen.getAllByText("InvoiceNotFoundException").length).toBeGreaterThan(0);
+    });
+
     it("opens permitted admin links in the mobile sidebar and closes it on navigation", async ({
         onTestFinished,
     }) => {
@@ -85,7 +308,12 @@ describe("admin workspace", () => {
         await browser.click(toggle);
         const drawer = within(screen.getByRole("dialog", { name: "Administration" }));
         expect(drawer.getByRole("button", { name: "Close sidebar" })).toHaveFocus();
-        expect(drawer.getByRole("button", { name: "Sign out" })).toBeVisible();
+        const profile = drawer.getByRole("button", { name: "Profile menu" });
+        await browser.click(profile);
+        expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+        await browser.keyboard("{Escape}");
+        expect(screen.queryByRole("menu")).toBeNull();
+        expect(profile).toHaveFocus();
         const nav = within(drawer.getByRole("navigation", { name: "Administration" }));
         expect(nav.getByRole("link", { name: "Wallets" })).toHaveAttribute(
             "href",
@@ -111,6 +339,56 @@ describe("admin workspace", () => {
         expect(toggle).toHaveAttribute("aria-expanded", "false");
         expect(nav.getByRole("link", { name: "Users" })).toHaveAttribute("title", "Users");
         expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("changes the theme and opens settings from the collapsed profile menu", async () => {
+        const browser = userEvent.setup();
+        mount(detail, () => json(grants));
+        await browser.click(await screen.findByRole("button", { name: "Toggle sidebar" }));
+        const profile = screen.getByRole("button", { name: "Profile menu" });
+        profile.focus();
+        await browser.keyboard("{Enter}");
+        const menu = within(screen.getByRole("menu", { name: "Profile menu" }));
+        expect(menu.getByText("RL")).toBeVisible();
+        expect(menu.getByText("Robin Lee")).toBeVisible();
+        expect(menu.getByText(actor.email)).toBeVisible();
+        expect(menu.getByText("Administrator")).toBeVisible();
+        expect(menu.getByRole("menuitem", { name: "All accounts" })).toHaveAttribute(
+            "href",
+            "/app/accounts",
+        );
+        expect(screen.queryByRole("menuitemradio")).toBeNull();
+        await browser.keyboard("{ArrowDown}{ArrowRight}");
+        expect(screen.getByRole("menuitemradio", { name: "System" })).toBeChecked();
+        await browser.click(screen.getByRole("menuitemradio", { name: "Dark" }));
+        expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+        expect(localStorage.getItem("theme")).toBe("dark");
+        await browser.click(profile);
+        await browser.hover(screen.getByRole("menuitem", { name: "Theme" }));
+        expect(await screen.findByRole("menuitemradio", { name: "Dark" })).toBeChecked();
+        await browser.click(screen.getByRole("menuitem", { name: "User settings" }));
+        expect(await screen.findByRole("link", { name: "Back" })).toHaveAttribute("href", detail);
+    });
+
+    it("keeps the profile menu open on sign-out failure and lets the admin retry", async () => {
+        const browser = userEvent.setup();
+        let attempts = 0;
+        const { store } = mount(
+            detail,
+            () => json(grants),
+            (request) => {
+                if (!request.url.endsWith("/auth/logout")) return json(person);
+                return ++attempts === 1 ? json({}, 503) : new Response(null, { status: 204 });
+            },
+        );
+        await browser.click(await screen.findByRole("button", { name: "Profile menu" }));
+        expect(attempts).toBe(0);
+        await browser.click(screen.getByRole("menuitem", { name: "Sign out" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+        expect(store.getState().session.user).toEqual(actor);
+        await browser.click(screen.getByRole("menuitem", { name: "Sign out" }));
+        await waitFor(() => expect(screen.getByTestId("path").textContent).toBe("/login"));
+        expect(store.getState().session.user).toBeNull();
     });
 
     it.each([

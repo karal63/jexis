@@ -1,5 +1,15 @@
 package com.jexis.jexis_backend.config;
 
+import com.jexis.jexis_backend.admin.AdminAnalyticsController;
+import com.jexis.jexis_backend.admin.AdminQuery;
+import com.jexis.jexis_backend.admin.AdminOperationsController;
+import com.jexis.jexis_backend.operations.JobMonitor;
+import com.jexis.jexis_backend.operations.StripeWebhooks;
+import com.jexis.jexis_backend.invitation.application.InvitationExpiry;
+import com.jexis.jexis_backend.emailService.infrastructure.messaging.RabbitMQConfig;
+import org.springframework.amqp.core.AmqpAdmin;
+import org.springframework.amqp.core.QueueInformation;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import com.jexis.jexis_backend.admin.FinancialInvestigation;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import java.util.Map;
@@ -17,7 +27,7 @@ import static org.assertj.core.api.Assertions.*;
 /** Every test owns a random schema; no existing tables or schemas are modified. */
 @Tag("postgres")
 class MigrationIntegrationTest {
-    private static final int LATEST = 30;
+    private static final int LATEST = 33;
     private DriverManagerDataSource dataSource;
     private JdbcTemplate jdbc;
     private String schema;
@@ -68,6 +78,149 @@ class MigrationIntegrationTest {
                 : "INSERT INTO accounts (id, owner_id, connect_account_id, is_deleted, created_at) VALUES (?, ?, 'acct_test', false, now())";
         jdbc.update(insertAccount, UUID.randomUUID(), userId);
         return userId;
+    }
+
+    @Test
+    void reportsRedactedFailuresRecoveryAndBrokerHealth() {
+        flyway.migrate();
+        var db = JdbcClient.create(dataSource);
+        var rabbit = org.mockito.Mockito.mock(AmqpAdmin.class);
+        var operations = new AdminOperationsController(db, java.util.Optional.of(rabbit));
+        assertThat(operations.overview().alerts()).containsExactly("BROKER");
+        org.mockito.Mockito.when(rabbit.getQueueInfo(RabbitMQConfig.QUEUE))
+                .thenReturn(new QueueInformation(RabbitMQConfig.QUEUE, 99, 1));
+        org.mockito.Mockito.when(rabbit.getQueueInfo(RabbitMQConfig.DEAD_QUEUE))
+                .thenReturn(new QueueInformation(RabbitMQConfig.DEAD_QUEUE, 2, 0));
+        jdbc.update("""
+                INSERT INTO email_outbox(id,recipient,subject,body,created_at,next_attempt_at,attempts)
+                VALUES (gen_random_uuid(),'private','private','private',now(),now(),2)
+                """);
+
+        var event = new com.stripe.model.Event();
+        event.setId("evt_test");
+        event.setType("invoice.paid");
+        var failure = new IllegalStateException("private");
+        new StripeWebhooks(db).failed(event, failure);
+        assertThat(operations.webhookFailures(1, 10).items()).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo("1");
+            assertThat(item.eventId()).isEqualTo("evt_test");
+            assertThat(item.eventType()).isEqualTo("invoice.paid");
+            assertThat(item.failedAt()).isNotNull();
+            assertThat(item.reason()).isEqualTo("IllegalStateException");
+        });
+        var invites = org.mockito.Mockito.mock(com.jexis.jexis_backend.invitation.infrastructure.InvitationRepository.class);
+        org.mockito.Mockito.when(invites.due(org.mockito.Mockito.any(), org.mockito.Mockito.any()))
+                .thenThrow(failure).thenReturn(java.util.List.of());
+        var proxy = new AspectJProxyFactory(new InvitationExpiry(invites, null));
+        proxy.addAspect(new JobMonitor(db));
+        InvitationExpiry job = proxy.getProxy();
+        assertThatThrownBy(job::expireDue).isSameAs(failure);
+        var overview = operations.overview();
+        assertThat(overview.alerts()).containsExactlyInAnyOrder("JOB", "WEBHOOK", "BACKLOG", "DELIVERY");
+        assertThat(overview.outbox().retrying()).isOne();
+        assertThat(overview.toString()).doesNotContain("private");
+        assertThat(overview.jobs()).anyMatch(j -> j.status().equals("FAILED") && j.failures() == 1);
+        job.expireDue();
+        assertThat(operations.overview().jobs()).anyMatch(j -> j.status().equals("SUCCESS")
+                && j.failures() == 1 && j.lastFailureAt() != null && j.finishedAt() != null);
+        jdbc.update("UPDATE job_monitor SET status='RUNNING', started_at=now()-interval '16 minutes', finished_at=null");
+        assertThat(operations.overview().alerts()).contains("LONG_RUNNING");
+    }
+
+    @Test
+    void comparesUtcPaymentsAndHistoricalSubscriptionSnapshots() {
+        flyway.migrate();
+        var analytics = new AdminAnalyticsController(JdbcClient.create(dataSource));
+        var day = java.time.LocalDate.of(2025, 5, 2);
+        assertThatThrownBy(() -> analytics.overview(day, day.minusDays(1))).isInstanceOf(AdminQuery.InvalidQuery.class);
+        assertThatThrownBy(() -> analytics.overview(day.minusDays(366), day)).isInstanceOf(AdminQuery.InvalidQuery.class);
+        assertThat(analytics.overview(day, day).current().subscriptions().active()).isZero();
+        UUID owner = insertUserAndAccount(false);
+        jdbc.update("UPDATE accounts SET created_at='2025-05-01'");
+        jdbc.update("""
+                INSERT INTO prices(id, plan_id, unit_amount, currency, interval, interval_count, active, created_at)
+                SELECT gen_random_uuid(), id, 24000, 'eur', 'year', 2, true, now() FROM plans WHERE code='enterprise'
+                """);
+        jdbc.update("""
+                INSERT INTO subscriptions(id,user_id,account_id,plan_id,price_id,status,cancel_at_period_end,
+                    current_period_start,created_at,stripe_subscription_id)
+                SELECT gen_random_uuid(),?,a.id,p.plan_id,p.id,'ACTIVE',false,now(),'2025-05-01','sub_test'
+                FROM accounts a CROSS JOIN prices p WHERE p.currency='eur'
+                """, owner);
+        jdbc.update("""
+                INSERT INTO audit_logs(id,account_id,actor_name,actor_type,action,resource_type,resource_id,
+                                            resource_name,changes,created_at)
+                SELECT gen_random_uuid(),s.account_id,'Stripe','STRIPE','SUBSCRIPTION_CHANGED','SUBSCRIPTION',s.id,
+                    'Plan',jsonb_build_object('status',jsonb_build_object('before','PAST_DUE'),
+                        'priceId',jsonb_build_object('before',p.default_price_id)),'2025-05-02 00:00Z'
+                FROM subscriptions s CROSS JOIN plans p WHERE p.code='free'
+                """);
+        jdbc.update("""
+                INSERT INTO invoices(id,subscription_id,amount_paid,currency,status,stripe_invoice_id,created_at,
+                                     first_payment_failure,paid_at)
+                SELECT gen_random_uuid(),id,24000,'eur','PAID','in_test','2025-05-01','2025-05-01 23:59Z','2025-05-02 00:00Z'
+                FROM subscriptions
+                """);
+        var report = analytics.overview(day, day);
+        assertThat(report.previous().counts().newCompanies()).isOne();
+        assertThat(report.previous().counts().failedPayments()).isOne();
+        assertThat(report.previous().subscriptions().pastDue()).isOne();
+        assertThat(report.previous().revenue()).isEmpty();
+        assertThat(report.previous().mrr()).isEmpty();
+        assertThat(report.current().counts().activeCompanies()).isOne();
+        assertThat(report.current().counts().newCompanies()).isZero();
+        assertThat(report.current().subscriptions().payingCustomers()).isOne();
+        assertThat(report.current().plans()).containsEntry("Enterprise (enterprise)", 1L);
+        assertThat(report.current().mrr().get("EUR")).isEqualByComparingTo("1000");
+        assertThat(report.current().revenue().get("EUR")).isEqualByComparingTo("24000");
+        // Later plan changes must restore the previous price even if status did not change.
+        jdbc.update("""
+                INSERT INTO audit_logs(id,account_id,actor_name,actor_type,action,resource_type,resource_id,
+                                            resource_name,changes,created_at)
+                SELECT gen_random_uuid(),s.account_id,'Stripe','STRIPE','SUBSCRIPTION_CHANGED','SUBSCRIPTION',s.id,
+                    'Plan',jsonb_build_object('priceId',jsonb_build_object('before',s.price_id)),'2025-05-03 00:00Z'
+                FROM subscriptions s
+                """);
+        jdbc.update("UPDATE subscriptions SET price_id=p.default_price_id, plan_id=p.id FROM plans p WHERE p.code='free'");
+        var changed = analytics.overview(day.plusDays(1), day.plusDays(1));
+        assertThat(changed.previous().mrr()).isEqualTo(report.current().mrr());
+        assertThat(changed.current().subscriptions().payingCustomers()).isZero();
+        assertThat(changed.current().plans()).containsEntry("Free (free)", 1L);
+        var trend = analytics.overview(day.minusDays(2), day.plusDays(1));
+        assertThat(trend.granularity()).isEqualTo(AdminAnalyticsController.Granularity.DAY);
+        var points = trend.current().series();
+        assertThat(points).extracting(p -> p.activeCompanies()).containsExactly(0L, 1L, 1L, 1L);
+        assertThat(points).extracting(p -> p.subscriptions().payingCustomers()).containsExactly(0L, 0L, 1L, 0L);
+        assertThat(points.get(1).subscriptions().pastDue()).isOne();
+        assertThat(points.get(1).revenue()).isEmpty();
+        assertThat(points.get(2).revenue().get("EUR")).isEqualByComparingTo("24000");
+        assertThat(points.get(2).mrr().get("EUR")).isEqualByComparingTo("1000");
+        assertThat(points.get(3).mrr()).isEqualTo(trend.current().mrr());
+        assertThat(points.get(3).subscriptions()).isEqualTo(trend.current().subscriptions());
+    }
+
+    @Test
+    void alignsPartialWeeksAndLeapYearMonthsAndIncludesEmptyBuckets() {
+        flyway.migrate();
+        var analytics = new AdminAnalyticsController(JdbcClient.create(dataSource));
+        var start = java.time.LocalDate.of(2024, 1, 31);
+        var week = analytics.overview(start, start.plusDays(31));
+        assertThat(week.granularity()).isEqualTo(AdminAnalyticsController.Granularity.WEEK);
+        assertThat(week.current().series()).hasSize(5);
+        assertThat(week.current().series().get(4).from()).isEqualTo(start.plusDays(28));
+        assertThat(week.previous().series().get(4).from()).isEqualTo(start.minusDays(4));
+        var year = analytics.overview(start, start.plusDays(365));
+        assertThat(year.granularity()).isEqualTo(AdminAnalyticsController.Granularity.MONTH);
+        assertThat(year.current().series()).hasSize(12);
+        assertThat(year.current().series().get(1).from()).isEqualTo(java.time.LocalDate.of(2024, 2, 29));
+        for (int i = 0; i < 12; i++) {
+            var now = year.current().series().get(i);
+            var prior = year.previous().series().get(i);
+            assertThat(prior.from()).isEqualTo(now.from().minusDays(366));
+            assertThat(prior.to()).isEqualTo(now.to().minusDays(366));
+            assertThat(now.transactions()).isZero();
+            assertThat(now.subscriptions().active()).isZero();
+        }
     }
 
     @Test
@@ -126,6 +279,27 @@ class MigrationIntegrationTest {
         jdbc.update("UPDATE cards SET replacement_pending=false");
         jdbc.update("UPDATE disputes SET status='WON'");
         assertThat(reads.reviews(false, null, null, 1, 10, "asc").total()).isZero();
+        jdbc.update("UPDATE transactions SET created_at='2025-05-01'");
+        jdbc.update("UPDATE disputes SET created_at='2025-05-01'");
+        jdbc.update("UPDATE authorizations SET approved=false, created_at='2025-05-01'");
+        var day = java.time.LocalDate.of(2025, 5, 1);
+        var summary = new AdminAnalyticsController(JdbcClient.create(dataSource)).overview(day, day).current();
+        assertThat(summary.counts().declines()).isOne();
+        assertThat(summary.counts().transactions()).isEqualTo(2);
+        assertThat(summary.counts().refunds()).isOne();
+        assertThat(summary.counts().disputes()).isOne();
+        assertThat(summary.volume().get("USD")).isEqualByComparingTo("600");
+        jdbc.update("""
+                INSERT INTO transactions (id,wallet_id,amount,currency,direction,status,type,created_at)
+                VALUES (gen_random_uuid(),?,-100,'eur','DEBIT','COMPLETED','CARD_TRANSACTION','2025-05-07 23:59:59'),
+                       (gen_random_uuid(),?,-800,'usd','DEBIT','FAILED','CARD_TRANSACTION','2025-05-08')
+                """, wallet, wallet);
+        var weekly = new AdminAnalyticsController(JdbcClient.create(dataSource)).overview(day, day.plusDays(35)).current();
+        assertThat(weekly.series()).extracting(p -> p.transactions()).containsExactly(3L, 1L, 0L, 0L, 0L, 0L);
+        assertThat(weekly.series().get(0).volume().get("EUR")).isEqualByComparingTo("100");
+        assertThat(weekly.series().get(0).volume().get("USD")).isEqualByComparingTo("600");
+        assertThat(weekly.series().get(1).volume()).isEmpty();
+        assertThat(weekly.counts().transactions()).isEqualTo(4);
     }
 
     @Test

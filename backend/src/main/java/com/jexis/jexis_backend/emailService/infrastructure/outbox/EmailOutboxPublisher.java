@@ -18,7 +18,8 @@ public class EmailOutboxPublisher {
     private final RabbitTemplate rabbitTemplate;
 
     @Transactional
-    public void publishPending() {
+    public int publishPending() {
+        int failures = 0;
         for (EmailOutbox email : outbox.lockPending()) {
             try {
                 CorrelationData confirmation = new CorrelationData(email.getId().toString());
@@ -34,14 +35,16 @@ public class EmailOutboxPublisher {
                 }
                 outbox.delete(email);
             } catch (Exception failure) {
+                failures++;
                 email.retryLater();
                 // Avoid logging recipient, body, or token-bearing exception details.
                 log.warn("Email outbox publication failed: id={}, attempts={}", email.getId(), email.getAttempts());
                 if (failure instanceof InterruptedException) {
                     Thread.currentThread().interrupt();
-                    return;
+                    break;
                 }
             }
         }
+        return failures;
     }
 }

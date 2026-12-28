@@ -4,7 +4,7 @@ import com.jexis.jexis_backend.dispute.application.useCases.SynchronizeDisputeUs
 import com.jexis.jexis_backend.wallet.application.useCases.SyncBalanceUseCase;
 import com.stripe.model.Event;
 import com.stripe.model.issuing.Dispute;
-import com.stripe.net.Webhook;
+import com.jexis.jexis_backend.operations.StripeWebhooks;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 @RequestMapping("/webhooks/disputes")
 public class DisputeWebhookController {
+    private final StripeWebhooks webhooks;
     private static final Set<String> EVENTS = Set.of("issuing_dispute.created", "issuing_dispute.updated",
             "issuing_dispute.submitted", "issuing_dispute.closed",
             "issuing_dispute.funds_reinstated", "issuing_dispute.funds_rescinded");
@@ -28,12 +29,10 @@ public class DisputeWebhookController {
     @PostMapping
     public ResponseEntity<String> handleDisputeWebhook(@RequestBody String payload,
                                                        @RequestHeader("Stripe-Signature") String signature) {
-        Event event;
-        try {
-            event = Webhook.constructEvent(payload, signature, webhookSecret);
-        } catch (Exception ex) {
-            return ResponseEntity.badRequest().body("invalid signature");
-        }
+        return webhooks.handle(payload, signature, webhookSecret, this::process);
+    }
+
+    private ResponseEntity<String> process(Event event) {
         if (!EVENTS.contains(event.getType())) return ResponseEntity.ok("Success");
 
         var dispute = (Dispute) event.getDataObjectDeserializer().getObject().orElseThrow(
