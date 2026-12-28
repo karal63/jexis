@@ -349,18 +349,24 @@ describe("admin workspace", () => {
         profile.focus();
         await browser.keyboard("{Enter}");
         const menu = within(screen.getByRole("menu", { name: "Profile menu" }));
+        expect(menu.getByText("RL")).toBeVisible();
+        expect(menu.getByText("Robin Lee")).toBeVisible();
         expect(menu.getByText(actor.email)).toBeVisible();
+        expect(menu.getByText("Administrator")).toBeVisible();
         expect(menu.getByRole("menuitem", { name: "All accounts" })).toHaveAttribute(
             "href",
             "/app/accounts",
         );
-        expect(menu.getByRole("menuitemradio", { name: "System" })).toBeChecked();
-        await browser.click(menu.getByRole("menuitemradio", { name: "Dark" }));
+        expect(screen.queryByRole("menuitemradio")).toBeNull();
+        await browser.keyboard("{ArrowDown}{ArrowRight}");
+        expect(screen.getByRole("menuitemradio", { name: "System" })).toBeChecked();
+        await browser.click(screen.getByRole("menuitemradio", { name: "Dark" }));
         expect(document.documentElement).toHaveAttribute("data-theme", "dark");
         expect(localStorage.getItem("theme")).toBe("dark");
         await browser.click(profile);
-        expect(screen.getByRole("menuitemradio", { name: "Dark" })).toBeChecked();
-        await browser.click(screen.getByRole("menuitem", { name: "Settings" }));
+        await browser.hover(screen.getByRole("menuitem", { name: "Theme" }));
+        expect(await screen.findByRole("menuitemradio", { name: "Dark" })).toBeChecked();
+        await browser.click(screen.getByRole("menuitem", { name: "User settings" }));
         expect(await screen.findByRole("link", { name: "Back" })).toHaveAttribute("href", detail);
     });
 
