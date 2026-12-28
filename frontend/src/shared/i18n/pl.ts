@@ -203,6 +203,8 @@ export const pl: Record<
     "analytics.revenueOverview": "Przegląd przychodów",
     "analytics.growth": "Wzrost liczby klientów",
     "analytics.health": "Stan subskrypcji",
+    "analytics.shownTotal": "Suma widocznych",
+    "analytics.currencyScope": "Wybór waluty dotyczy kwot. Liczby obejmują wszystkie waluty.",
     "analytics.previousTotal": "Poprzednia suma",
     "analytics.volumeTab": "Wartość",
     "analytics.countTab": "Liczba",

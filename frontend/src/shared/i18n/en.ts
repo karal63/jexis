@@ -197,6 +197,9 @@ export const en = {
     "analytics.revenueOverview": "Revenue overview",
     "analytics.growth": "Customer growth",
     "analytics.health": "Subscription health",
+    "analytics.shownTotal": "Total shown",
+    "analytics.currencyScope":
+        "The currency selector applies to monetary amounts. Counts include all currencies.",
     "analytics.previousTotal": "Previous total",
     "analytics.volumeTab": "Volume",
     "analytics.countTab": "Count",

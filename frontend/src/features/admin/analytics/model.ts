@@ -27,14 +27,19 @@ export type Report = { current: Period; previous: Period; granularity: "DAY" | "
 
 export function currencies({ current, previous }: Report) {
     const all = new Set<string>();
+    const nonZero = new Set<string>();
     for (const period of [current, previous]) {
         for (const point of [period, ...period.series]) {
             for (const totals of [point.revenue, point.mrr, point.volume]) {
-                for (const currency of Object.keys(totals)) all.add(currency);
+                for (const [currency, value] of Object.entries(totals)) {
+                    all.add(currency);
+                    if (value) nonZero.add(currency);
+                }
             }
         }
     }
-    return [...all];
+    // A free plan can introduce a currency with no monetary activity.
+    return [...new Set([...nonZero, ...all])];
 }
 
 function values(point: Point, currency: string) {

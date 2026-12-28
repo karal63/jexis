@@ -167,6 +167,65 @@ describe("admin workspace", () => {
         );
     });
 
+    it("keeps empty intervals visible and compares chart points with the keyboard", async () => {
+        vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(500);
+        vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(240);
+        const subscriptions = { active: 0, canceled: 0, pastDue: 0, payingCustomers: 0 };
+        const period = (first: number, revenue: number) => {
+            const point = (day: number, value: number) => {
+                const date = "2025-01-0" + day;
+                return {
+                    from: date,
+                    to: date,
+                    activeCompanies: 0,
+                    transactions: 0,
+                    subscriptions,
+                    mrr: {},
+                    volume: {},
+                    revenue: value ? { EUR: value } : {},
+                };
+            };
+            const last = point(first + 1, revenue);
+            return {
+                ...last,
+                from: point(first, 0).from,
+                plans: {},
+                series: [point(first, 0), last],
+                counts: {
+                    newCompanies: 0,
+                    activeCompanies: 0,
+                    failedPayments: 0,
+                    transactions: 0,
+                    declines: 0,
+                    refunds: 0,
+                    disputes: 0,
+                },
+            };
+        };
+        mount(
+            "/admin/dashboard",
+            () => json([...grants, "admin.analytics.read"]),
+            () =>
+                json({
+                    current: period(3, 1200),
+                    previous: period(1, 1000),
+                    granularity: "DAY",
+                }),
+        );
+        expect(await screen.findByText("No active subscriptions in either period.")).toBeVisible();
+        const chart = within(screen.getByRole("region", { name: "Revenue overview" }));
+        const surface = await chart.findByRole("application");
+        act(() => surface.focus());
+        await waitFor(() => expect(chart.getByRole("status")).toHaveTextContent("Jan 3, 2025"));
+        expect(chart.getByRole("status")).toHaveTextContent("EUR 0.00");
+        await userEvent.keyboard("{ArrowRight}");
+        await waitFor(() => expect(chart.getByRole("status")).toHaveTextContent("Jan 4, 2025"));
+        expect(chart.getByRole("status")).toHaveTextContent("Jan 2, 2025");
+        expect(chart.getByRole("status")).toHaveTextContent("+20%");
+        expect(chart.getByRole("status")).toHaveTextContent("EUR 12.00");
+        expect(chart.getByRole("status")).toHaveTextContent("EUR 10.00");
+    });
+
     it.each(["dashboard", "operations"])(
         "blocks restricted %s data before requesting it",
         async (page) => {

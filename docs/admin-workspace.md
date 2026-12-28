@@ -10,7 +10,13 @@ An activated user with the global `ADMIN` role can open **Settings → Administr
 
 ## Dashboard
 
-Deploy Flyway V31 and V32 with the backend before enabling the new console. Open **Dashboard** at `/admin/dashboard`. Pick 7, 30 or 90 days, or apply an inclusive UTC date range of up to 366 days through today. The comparison covers the same number of calendar days immediately before the selection. Today includes only data received so far. A change from zero to a positive value displays **New**.
+Deploy the backend through Flyway V33 before enabling the dashboard charts. V33 indexes subscription audit history. Open **Dashboard** at `/admin/dashboard`. Pick 7, 30 or 90 days, or apply an inclusive UTC date range of up to 366 days through today. The comparison covers the same number of calendar days immediately before the selection. Today includes only data received so far. A change from zero to a positive value displays **New**.
+
+The dashboard groups 1–31 days by day, 32–120 days by week, and 121–366 days by month. Groups start on the selected date, and the final group can be shorter. The dashed lines use the same group lengths shifted back by the full range. Hover over a point or focus a chart and use the arrow keys to compare exact dates, values and percentage changes.
+
+- **Revenue overview** and **Transactions** show totals within each group. Choose a currency for all monetary values. The selector keeps original currencies separate. Switch **Volume** to **Count** for all transactions across currencies.
+- **Customer growth** and **Subscription health** show snapshots at the end of each group. The dashed line over the stacked bars shows the previous combined total of active, canceled and past-due subscriptions.
+- **Active subscriptions by plan** shows the final snapshot. Its legend includes each plan’s share and previous count. KPI sparklines use the same groups as the charts and appear when there are at least two points.
 
 | Metric | How to read it |
 | --- | --- |
@@ -158,7 +164,7 @@ The following read endpoints use the same private search header and pagination c
 
 | GET path | Scope and filters |
 | --- | --- |
-| `/admin/analytics` | Optional ISO dates `from` and `to`, defaulting to the last 30 days. Returns `current` and `previous` periods with monetary values in minor units keyed by currency. |
+| `/admin/analytics` | Optional ISO dates `from` and `to`, defaulting to the last 30 days. Returns `granularity` and the `current` and `previous` periods. Each period includes an aligned `series` array with inclusive dates. Monetary values use minor units keyed by currency. |
 | `/admin/operations` | Live alerts, recent failure count, scheduled jobs, outbox and RabbitMQ depths. |
 | `/admin/operations/webhook-failures` | Newest first with one-based `page` and `pageSize` (1–100). |
 | `/admin/accounts` | Optional `isDeleted`, `sortBy` and `sortDirection`. Includes archived companies by default. |

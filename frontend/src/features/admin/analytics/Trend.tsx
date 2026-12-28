@@ -76,14 +76,16 @@ function Details({
                 {t("analytics.vs")} {date(row.previous)}
             </p>
             {series.map(({ key, label, color }) => (
-                <div className="mt-2 border-t border-border pt-2" key={key}>
-                    <Legend label={label} color={color} />
-                    <p className="mt-1 flex flex-wrap items-baseline justify-between gap-2 font-semibold">
-                        {format(row[key])}
-                        <span>{change(row[key], row.previous[key], locale, t)}</span>
-                    </p>
-                    <p className="text-muted-foreground">
-                        {t("analytics.previous")} · {format(row.previous[key])}
+                <div className="mt-1.5 border-t border-border pt-1.5" key={key}>
+                    <div className="flex items-center justify-between gap-3">
+                        <Legend label={label} color={color} />
+                        <strong>{change(row[key], row.previous[key], locale, t)}</strong>
+                    </div>
+                    <p className="mt-0.5 flex flex-wrap gap-x-1.5">
+                        <strong>{format(row[key])}</strong>
+                        <span className="text-muted-foreground">
+                            {t("analytics.vs")} {format(row.previous[key])}
+                        </span>
                     </p>
                 </div>
             ))}
@@ -105,7 +107,14 @@ export function Trend({ title, rows, series, kind, currency, controls }: Props) 
     });
     const scale = currency ? 10 ** minorUnitDigits(currency) : 1;
     const dots = rows.length === 1 ? { r: 4 } : false;
-    const previous = kind === "health" ? [{ key: "healthTotal", color: comparison }] : series;
+    const bars = kind === "health" || kind === "transactions";
+    const total: Series = {
+        key: "healthTotal",
+        label: t("analytics.shownTotal"),
+        color: comparison,
+    };
+    const previous = kind === "health" ? [total] : series;
+    const details = kind === "health" ? [...series, total] : series;
     const label = kind === "health" ? t("analytics.previousTotal") : t("analytics.previous");
     return (
         <section aria-labelledby={id} className={panel}>
@@ -142,6 +151,7 @@ export function Trend({ title, rows, series, kind, currency, controls }: Props) 
                     <XAxis
                         dataKey="from"
                         tickFormatter={(date) => short.format(new Date(date))}
+                        interval="preserveStartEnd"
                         minTickGap={24}
                         tickLine={false}
                         axisLine={false}
@@ -168,7 +178,7 @@ export function Trend({ title, rows, series, kind, currency, controls }: Props) 
                         content={({ active, activeIndex }) => {
                             const row = rows[Number(activeIndex)];
                             return active && row ? (
-                                <Details row={row} series={series} currency={currency} />
+                                <Details row={row} series={details} currency={currency} />
                             ) : null;
                         }}
                     />
@@ -194,7 +204,7 @@ export function Trend({ title, rows, series, kind, currency, controls }: Props) 
                                 isAnimationActive={false}
                             />
                         ))}
-                    {(kind === "health" || kind === "transactions") &&
+                    {bars &&
                         series.map(({ key, color }, index) => (
                             <Bar
                                 key={key}
@@ -206,12 +216,25 @@ export function Trend({ title, rows, series, kind, currency, controls }: Props) 
                                 isAnimationActive={false}
                             />
                         ))}
+                    {/* Outline the comparison where it crosses dark bars. */}
+                    {bars && (
+                        <Line
+                            dataKey={`previous.${previous[0].key}`}
+                            stroke="var(--card)"
+                            strokeWidth={4}
+                            strokeDasharray="5 5"
+                            activeDot={false}
+                            dot={false}
+                            tooltipType="none"
+                            isAnimationActive={false}
+                        />
+                    )}
                     {previous.map(({ key, color }) => (
                         <Line
                             key={key}
                             dataKey={`previous.${key}`}
                             stroke={kind === "growth" ? (color ?? leaf) : comparison}
-                            strokeOpacity={0.75}
+                            strokeOpacity={bars ? 1 : 0.75}
                             strokeWidth={1.8}
                             strokeDasharray="5 5"
                             dot={dots}

@@ -1,11 +1,10 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { useAdminRead } from "@/features/admin/access";
 import { ReadState } from "@/features/admin/company";
 import { useRecordFormat } from "@/features/records/recordFormat";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
-
 import { Charts } from "@/features/admin/analytics/Charts";
 import { change, currencies, type Report, type Range } from "@/features/admin/analytics/model";
 import { panel } from "@/features/admin/analytics/Trend";
@@ -49,7 +48,7 @@ function Breakdown({ title, rows }: { title: string; rows: [string, number, numb
     );
 }
 
-function Results({
+const Results = memo(function Results({
     report,
     selected,
     onSelect,
@@ -92,7 +91,7 @@ function Results({
                 )}
             </div>
             <Charts report={report} currency={currency} />
-            <div className="grid gap-4 2xl:grid-cols-3">
+            <div className="grid gap-4 xl:grid-cols-2 2xl:grid-cols-3 [&>section:last-child]:xl:col-span-2 [&>section:last-child]:2xl:col-span-1">
                 <Breakdown
                     title={t("analytics.customers")}
                     rows={[
@@ -120,10 +119,12 @@ function Results({
                     ]}
                 />
             </div>
-            <p className="text-xs leading-relaxed text-muted-foreground">{t("analytics.notes")}</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+                {t("analytics.currencyScope")} {t("analytics.notes")}
+            </p>
         </>
     );
-}
+});
 
 export default function Analytics() {
     const { t } = useI18n();
