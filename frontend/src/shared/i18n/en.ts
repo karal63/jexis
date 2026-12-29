@@ -10,6 +10,7 @@ export const en = {
     "tickets.unassigned": "Unassigned",
     "tickets.available": "Unassigned {{count}}",
     "tickets.unreadCount": "Unread {{count}}",
+    "tickets.onlyUnread": "Unread only",
     "tickets.unread": "New update",
     "tickets.new": "New ticket",
     "tickets.submit": "Submit ticket",

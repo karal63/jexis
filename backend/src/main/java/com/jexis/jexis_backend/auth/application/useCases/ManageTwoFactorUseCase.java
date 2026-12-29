@@ -1,13 +1,13 @@
 package com.jexis.jexis_backend.auth.application.useCases;
 
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
-import com.jexis.jexis_backend.support.TicketService;
 import com.jexis.jexis_backend.auth.application.security.*;
 import com.jexis.jexis_backend.auth.domain.entities.*;
 import com.jexis.jexis_backend.auth.domain.exception.TwoFactorException;
 import com.jexis.jexis_backend.auth.infrastructure.*;
 import com.jexis.jexis_backend.auth.infrastructure.security.SecretEncryptionService;
 import com.jexis.jexis_backend.common.hashUtils.HashUtils;
+import com.jexis.jexis_backend.support.TicketService;
 import com.jexis.jexis_backend.user.domain.enums.UserRole;
 import org.springframework.security.access.AccessDeniedException;
 import java.net.URLEncoder;
@@ -30,7 +30,6 @@ public class ManageTwoFactorUseCase {
     private final RecoveryCodeRepository codes;
     private final TwoFactorChallengeRepository challenges;
     private final AuthSessionRepository sessions;
-
     private final TicketService tickets;
 
     public record Status(boolean enabled, Instant enabledAt, long remaining, boolean recovered) {}

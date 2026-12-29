@@ -633,7 +633,7 @@ class AuthSessionIntegrationTest {
         assertThat(request("GET", "/support/tickets/" + id, first, null).statusCode()).isEqualTo(404);
         assertThat(request("POST", "/support/tickets/" + id + "/replies", first,
                 "{\"message\":\"intrusion\"}").statusCode()).isEqualTo(404);
-        var search = Map.of("X-Jexis-Search", id);
+        var search = Map.of("X-Jexis-Search", "%23" + id.substring(0, 8).toUpperCase());
         var summary = request("GET", "/admin/tickets?category=PAYMENTS&status=OPEN", first, null, search);
         assertThat(summary.body()).contains(id, "\"total\":1").doesNotContain("Private", "Missing", "requester");
         assertThat(request("GET", "/admin/tickets", first, null, Map.of("X-Jexis-Search", "Private")).body())
@@ -673,8 +673,10 @@ class AuthSessionIntegrationTest {
         assertThat(request("GET", personal, customer, null).body()).contains("WAITING_FOR_CUSTOMER", "Checking");
         assertThat(request("PATCH", personal + "/read", customer, "{\"revision\":2}").statusCode()).isEqualTo(200);
         assertThat(request("GET", "/support/tickets/alerts", customer, null).body()).contains("\"unread\":1");
+        assertThat(request("GET", "/support/tickets?unread=true", customer, null).body()).contains(id);
         assertThat(request("PATCH", personal + "/read", customer, "{\"revision\":3}").statusCode()).isEqualTo(200);
         assertThat(request("GET", "/support/tickets/alerts", customer, null).body()).contains("\"unread\":0");
+        assertThat(request("GET", "/support/tickets?unread=true", customer, null).body()).doesNotContain(id);
         assertThat(request("POST", personal + "/replies", customer, "{\"message\":\"  \"}").statusCode()).isEqualTo(400);
         assertThat(request("POST", personal + "/replies", customer, "{\"message\":\"Received\"}").statusCode()).isEqualTo(200);
         assertThat(request("GET", "/admin/tickets/alerts", support, null).body()).contains("\"unread\":1");
@@ -697,6 +699,25 @@ class AuthSessionIntegrationTest {
         var replacement = staffSession(enroll(), UserRole.SUPPORT);
         assertThat(request("POST", path + "/claim", replacement, null).statusCode()).isEqualTo(200);
         assertThat(request("GET", path, replacement, null).body()).contains("Another question", "RETURNED");
+    }
+
+    @Test void supportCannotSelfAssignAndDisablingMfaReturnsWork() throws Exception {
+        var agent = enroll();
+        var support = staffSession(agent, UserRole.SUPPORT);
+        var own = openTicket(support);
+        assertThat(request("GET", "/admin/tickets", support, null, Map.of("X-Jexis-Search", own)).body())
+                .contains("\"total\":0");
+        assertThat(request("POST", "/admin/tickets/" + own + "/claim", support, null).statusCode()).isEqualTo(404);
+        var customer = cookie(sessions.create(user().getId()));
+        var path = "/admin/tickets/" + openTicket(customer);
+        assertThat(request("POST", path + "/claim", support, null).statusCode()).isEqualTo(200);
+        assertThat(request("PATCH", path + "/status", support, "{\"revision\":2,\"status\":\"REOPENED\"}")
+                .statusCode()).isEqualTo(409);
+        assertThat(mfa(support, "/me/2fa/disable", Map.of("password", PASSWORD, "code", otp(agent.secret(), 1)))
+                .statusCode()).isEqualTo(200);
+        assertThat(request("GET", path, support, null).statusCode()).isEqualTo(403);
+        var replacement = staffSession(enroll(), UserRole.SUPPORT);
+        assertThat(request("POST", path + "/claim", replacement, null).statusCode()).isEqualTo(200);
     }
 
     @Test void adminStaffRosterGrantsAndRevokesOnlyStaffRoles() throws Exception {

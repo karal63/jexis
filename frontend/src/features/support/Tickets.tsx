@@ -78,6 +78,8 @@ function TicketList({ agent, mine }: { agent: boolean; mine: boolean }) {
     const navigate = useNavigate();
     const queue = agent && !mine;
     const alerts = useTicketAlerts(agent);
+    const [filters, setFilters] = useSearchParams();
+    const unread = !queue && filters.get("unread") === "true";
     const action = useTicketAction();
     const [category, setCategory] = useState("");
     const [status, setStatus] = useState("");
@@ -93,6 +95,7 @@ function TicketList({ agent, mine }: { agent: boolean; mine: boolean }) {
     }, [search]);
     const params = new URLSearchParams({ page: String(page) });
     if (agent) params.set("queue", mine ? "MINE" : "UNASSIGNED");
+    if (unread) params.set("unread", "true");
     if (category) params.set("category", category);
     if (status) params.set("status", status);
     const {
@@ -198,6 +201,28 @@ function TicketList({ agent, mine }: { agent: boolean; mine: boolean }) {
                         ))}
                 </select>
             </div>
+            {!queue && (
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <input
+                        type="checkbox"
+                        className="size-4 accent-brand-green"
+                        checked={unread}
+                        onChange={(event) => {
+                            const next = new URLSearchParams(filters);
+                            if (event.target.checked) next.set("unread", "true");
+                            else next.delete("unread");
+                            setFilters(next, { replace: true });
+                            setPage(1);
+                        }}
+                    />
+                    {t("tickets.onlyUnread")}
+                    {!!alerts?.unread && (
+                        <span className="rounded-full bg-accent px-2 text-xs font-semibold">
+                            {alerts.unread}
+                        </span>
+                    )}
+                </label>
+            )}
             {!!action.error && (
                 <p role="alert" className="text-sm text-danger">
                     {getApiError(action.error, t).message}
@@ -221,7 +246,7 @@ function TicketList({ agent, mine }: { agent: boolean; mine: boolean }) {
                         >
                             <Inbox aria-hidden size={24} />
                             {t(
-                                term || category || status
+                                term || category || status || unread
                                     ? "admin.nothingFound"
                                     : queue
                                       ? "tickets.emptyQueue"

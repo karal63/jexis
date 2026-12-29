@@ -27,10 +27,11 @@ public class AdminTicketController {
     public AdminPage<TicketService.Summary> list(@AuthenticationPrincipal AuthUser agent,
             @RequestParam(defaultValue = "UNASSIGNED") Queue queue,
             @RequestParam(required = false) Ticket.Category category, @RequestParam(required = false) Ticket.Status status,
+            @RequestParam(defaultValue = "false") boolean unread,
             @RequestHeader(value = "X-Jexis-Search", required = false) String search,
             @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int pageSize) {
         var scope = queue == Queue.MINE ? TicketService.Scope.MINE : TicketService.Scope.UNASSIGNED;
-        return tickets.list(agent.id(), scope, category, status, search, page, pageSize);
+        return tickets.list(agent.id(), scope, category, status, unread, search, page, pageSize);
     }
 
     @GetMapping("/alerts")

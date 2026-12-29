@@ -31,9 +31,10 @@ public class CustomerTicketController {
     @GetMapping
     public AdminPage<TicketService.Summary> list(@AuthenticationPrincipal AuthUser user,
             @RequestParam(required = false) Ticket.Category category, @RequestParam(required = false) Ticket.Status status,
+            @RequestParam(defaultValue = "false") boolean unread,
             @RequestHeader(value = "X-Jexis-Search", required = false) String search,
             @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int pageSize) {
-        return tickets.list(user.id(), TicketService.Scope.CUSTOMER, category, status, search, page, pageSize);
+        return tickets.list(user.id(), TicketService.Scope.CUSTOMER, category, status, unread, search, page, pageSize);
     }
 
     @GetMapping("/alerts")

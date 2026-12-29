@@ -67,6 +67,35 @@ function mount(path: string, handle: (req: Request, url: URL) => Response, permi
 }
 
 describe("customer support", () => {
+    it("opens unread assignments from the badge and resolves the reviewed revision", async () => {
+        let resolved = false;
+        const { requests } = mount("/admin/tickets", (req, url) => {
+            if (req.method === "PATCH") {
+                resolved = true;
+                return new Response(null, { status: 200 });
+            }
+            if (url.pathname.endsWith(id))
+                return json({
+                    ticket: { ...ticket, status: resolved ? "RESOLVED" : "IN_PROGRESS" },
+                    revision: resolved ? 5 : 4,
+                    entries: [entry],
+                });
+            const items =
+                url.searchParams.get("queue") === "MINE" ? [{ ...ticket, unread: true }] : [];
+            return json({ items, pages: 1, total: items.length });
+        });
+        await userEvent.click(await screen.findByRole("link", { name: /Ticket inbox · Unread 1/ }));
+        await userEvent.click(await screen.findByRole("link", { name: ticket.subject }));
+        expect(requests.some((req) => req.url.includes("queue=MINE&unread=true"))).toBe(true);
+        await userEvent.click(await screen.findByRole("button", { name: "Resolve ticket" }));
+        await screen.findByRole("button", { name: "Reopen ticket" });
+        expect(screen.queryByRole("button", { name: "Send reply" })).toBeNull();
+        expect(await requests.find((req) => req.url.endsWith("/status"))!.json()).toEqual({
+            revision: 4,
+            status: "RESOLVED",
+        });
+    });
+
     it("creates a categorized request without storing the conversation in Redux", async () => {
         const { requests, store } = mount("/app/support", (req, url) => {
             if (req.method === "POST") return json({ id }, 201);

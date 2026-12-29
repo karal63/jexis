@@ -41,7 +41,7 @@ public class TicketService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public AdminPage<Summary> list(UUID actor, Scope scope, Ticket.Category category, Ticket.Status status,
-                                   String encoded, int page, int pageSize) {
+                                   boolean unread, String encoded, int page, int pageSize) {
         var paging = AdminQuery.page(page, pageSize, Sort.by(Sort.Direction.DESC, "updatedAt", "id"));
         String term = AdminQuery.literal(AdminQuery.search(encoded, null));
         Specification<Ticket> visible = (ticket, query, cb) -> {
@@ -55,11 +55,13 @@ public class TicketService {
                     filters.add(cb.notEqual(ticket.get("status"), Ticket.Status.RESOLVED));
                 }
             }
+            if (unread) filters.add(cb.isTrue(ticket.get(scope == Scope.CUSTOMER ? "customerUnread" : "agentUnread")));
             if (category != null) filters.add(cb.equal(ticket.get("category"), category));
             if (status != null) filters.add(cb.equal(ticket.get("status"), status));
             if (term != null) {
                 String pattern = "%" + term + "%";
-                var reference = cb.like(cb.lower(ticket.get("id").cast(String.class)), pattern, '!');
+                String referencePattern = term.startsWith("#") ? term.substring(1) + "%" : pattern;
+                var reference = cb.like(cb.lower(ticket.get("id").cast(String.class)), referencePattern, '!');
                 // Subject matches would disclose private text even if the response omits it.
                 filters.add(scope == Scope.UNASSIGNED ? reference :
                         cb.or(reference, cb.like(cb.lower(ticket.get("subject")), pattern, '!')));

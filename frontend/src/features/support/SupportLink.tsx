@@ -8,6 +8,7 @@ export function SupportLink({ agent = false }: { agent?: boolean }) {
     const alerts = useTicketAlerts(agent);
     const unread = alerts?.unread ?? 0;
     const available = alerts?.unassigned ?? 0;
+    const filter = agent ? "?queue=mine&unread=true" : "?unread=true";
     const label = [
         t(agent ? "tickets.inbox" : "tickets.title"),
         unread > 0 && t("tickets.unreadCount", { count: unread }),
@@ -17,7 +18,7 @@ export function SupportLink({ agent = false }: { agent?: boolean }) {
         .join(" · ");
     return (
         <Link
-            to={directory(agent) + (agent && unread > 0 ? "?queue=mine" : "")}
+            to={directory(agent) + (unread > 0 ? filter : "")}
             aria-label={label}
             title={label}
             className="relative grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"

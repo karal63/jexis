@@ -15,6 +15,7 @@ export const pl: Record<
     "tickets.unassigned": "Nieprzypisane",
     "tickets.available": "Nieprzypisane {{count}}",
     "tickets.unreadCount": "Nieprzeczytane {{count}}",
+    "tickets.onlyUnread": "Tylko nieprzeczytane",
     "tickets.unread": "Nowa wiadomość",
     "tickets.new": "Nowe zgłoszenie",
     "tickets.submit": "Wyślij zgłoszenie",

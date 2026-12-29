@@ -1,7 +1,6 @@
 package com.jexis.jexis_backend.admin;
 
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
-import com.jexis.jexis_backend.support.TicketService;
 import com.jexis.jexis_backend.auth.application.security.AuthSessionService;
 import com.jexis.jexis_backend.auth.application.security.StepUpService.Purpose;
 import com.jexis.jexis_backend.auth.infrastructure.AuthSessionRepository;
@@ -9,6 +8,7 @@ import com.jexis.jexis_backend.auth.infrastructure.UserTwoFactorRepository;
 import com.jexis.jexis_backend.auth.infrastructure.security.RequireStepUp;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
 import com.jexis.jexis_backend.common.web.error.DomainException;
+import com.jexis.jexis_backend.support.TicketService;
 import com.jexis.jexis_backend.user.domain.entities.User;
 import com.jexis.jexis_backend.user.domain.enums.UserRole;
 import com.jexis.jexis_backend.user.domain.exceptions.UserNotFoundException;
@@ -38,7 +38,6 @@ public class AdminStaffController {
     private final StaffHistory history;
     private final AuthSessionService sessions;
     private final AuthSessionRepository sessionStore;
-
     private final TicketService tickets;
 
     public record Receipt(UUID requestId) {}
