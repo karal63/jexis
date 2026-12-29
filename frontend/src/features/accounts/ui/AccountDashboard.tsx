@@ -1,9 +1,9 @@
 import { AlertTriangle, ArrowRight, CreditCard, Plus, WalletCards } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { MemberCardCarousel } from "@/features/cards/MemberCardCarousel";
+import { MemberCardList } from "@/features/cards/MemberCardList";
 import { myCardsDirectory } from "@/features/cards/cardLabels";
-import { useMyCardsQuery } from "@/features/cards/cardsApi";
+import { useMemberOverviewCardsQuery } from "@/features/cards/cardsApi";
 import { useRecordFormat } from "@/features/records/recordFormat";
 import {
     myTransactionsDirectory,
@@ -16,6 +16,7 @@ import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
 import { Button } from "@/shared/ui/button";
 import { useAccountOverviewQuery, type TransferIssue } from "../api/accountOverviewApi";
+import { MemberActivity } from "./MemberActivity";
 import { CardPurchasesChart } from "./CardPurchasesChart";
 import {
     CashFlowSection,
@@ -23,6 +24,7 @@ import {
     WalletBalancesSection,
 } from "./AccountDashboardSections";
 
+const memberPanel = "min-w-0 rounded-2xl border bg-card p-4 shadow-xs sm:p-5";
 const panel = "min-w-0 rounded-lg border bg-card p-5 sm:p-6";
 const heading = "font-display text-lg font-semibold tracking-tight";
 const textLink =
@@ -103,19 +105,31 @@ function RecentTransactions({
         {
             accountId,
             personal,
-            params: { page: 1, pageSize: 5, sortBy: "createdAt", sortDirection: "desc" },
+            params: {
+                page: 1,
+                pageSize: personal ? 6 : 5,
+                sortBy: "createdAt",
+                sortDirection: "desc",
+            },
         },
         personal ? memberQueryOptions : { refetchOnMountOrArgChange: true },
     );
 
     return (
-        <section aria-labelledby="overview-recent" className={`${panel} lg:col-span-2`}>
+        <section
+            aria-labelledby="overview-recent"
+            className={personal ? memberPanel : `${panel} lg:col-span-2`}
+        >
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <h2 id="overview-recent" className={heading}>
                     {t("overview.recentTransactions")}
                 </h2>
-                <Link to={directory} className={textLink}>
-                    {t("overview.viewTransactions")}
+                <Link
+                    to={directory}
+                    className={textLink}
+                    aria-label={t("overview.viewTransactions")}
+                >
+                    {personal ? t("overview.viewAll") : t("overview.viewTransactions")}
                     <ArrowRight size={16} aria-hidden="true" />
                 </Link>
             </header>
@@ -126,6 +140,8 @@ function RecentTransactions({
                     <p role="status" className="text-sm text-muted-foreground">
                         {t("overview.loadingTransactions")}
                     </p>
+                ) : personal && currentData.items.length ? (
+                    <MemberActivity items={currentData.items} directory={directory} />
                 ) : currentData.items.length ? (
                     <ul className="divide-y border-t">
                         {currentData.items.map((row) => (
@@ -140,7 +156,6 @@ function RecentTransactions({
                                         </span>
                                         <span className="block text-xs wrap-anywhere text-muted-foreground">
                                             {row.wallet.name}
-                                            {personal && row.card && ` · •••• ${row.card.last4}`}
                                         </span>
                                         <time
                                             dateTime={row.createdAt}
@@ -175,63 +190,62 @@ function RecentTransactions({
     );
 }
 
-const cardsPerPage = 20;
-
 export function MemberDashboard({ accountId, userId }: { accountId: string; userId?: string }) {
     const { t } = useI18n();
-    const [index, setIndex] = useState(0);
-    const page = Math.floor(index / cardsPerPage) + 1;
-    const { currentData, data, error, refetch, isFetching } = useMyCardsQuery(
-        {
-            accountId,
-            params: { page, pageSize: cardsPerPage, sortBy: "createdAt", sortDirection: "desc" },
-        },
-        memberQueryOptions,
-    );
-    // Keep the controls mounted during page changes, but only display a card from the requested page.
-    const total = data?.totalItems ?? 0;
-    const card = currentData?.items[index % cardsPerPage];
-    if (currentData && !isFetching && index > 0 && !card) setIndex(0);
+    const {
+        currentData: cards,
+        error,
+        refetch,
+    } = useMemberOverviewCardsQuery(accountId, memberQueryOptions);
 
     return (
-        <div className="mt-6 space-y-4">
-            <section aria-labelledby="overview-cards" className={`${panel} @container`}>
-                <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
-                    <h2 id="overview-cards" className={heading}>
-                        {t("accounts.navMyCards")}
-                    </h2>
-                    <Link to={myCardsDirectory(accountId)} className={textLink}>
-                        {t("cards.showAll")}
-                        <ArrowRight size={16} aria-hidden="true" />
-                    </Link>
-                </header>
-                {error ? (
-                    <DashboardError error={error} retry={() => void refetch()} />
-                ) : !data ? (
-                    <p role="status" className="text-sm text-muted-foreground">
-                        {t("overview.loadingCards")}
-                    </p>
-                ) : total > 0 ? (
-                    <MemberCardCarousel
-                        card={card}
-                        canReveal={!!userId && card?.user.id === userId}
-                        index={index}
-                        total={total}
-                        onSelect={setIndex}
-                    />
-                ) : (
-                    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-5 py-10 text-center">
-                        <CreditCard
-                            size={32}
-                            strokeWidth={1.5}
-                            className="text-brand-leaf"
-                            aria-hidden="true"
-                        />
-                        <p className="text-sm text-muted-foreground">{t("cards.myCardsEmpty")}</p>
-                    </div>
-                )}
-            </section>
-            <RecentTransactions accountId={accountId} personal />
+        <div className="@container mt-6">
+            <div className="grid items-start gap-5 @2xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+                <section aria-labelledby="overview-cards" className={memberPanel}>
+                    <header className="mb-2 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                            <h2 id="overview-cards" className={heading}>
+                                {t("accounts.navMyCards")}
+                            </h2>
+                            {cards && !error && (
+                                <span className="rounded-md bg-accent px-2 py-0.5 text-xs font-semibold text-muted-foreground">
+                                    {cards.length}
+                                </span>
+                            )}
+                        </div>
+                        <Link
+                            to={myCardsDirectory(accountId)}
+                            className={textLink}
+                            aria-label={t("cards.showAll")}
+                        >
+                            {t("overview.viewAll")}
+                            <ArrowRight size={16} aria-hidden="true" />
+                        </Link>
+                    </header>
+                    {error ? (
+                        <DashboardError error={error} retry={() => void refetch()} />
+                    ) : !cards ? (
+                        <p role="status" className="text-sm text-muted-foreground">
+                            {t("overview.loadingCards")}
+                        </p>
+                    ) : cards.length ? (
+                        <MemberCardList cards={cards} accountId={accountId} userId={userId} />
+                    ) : (
+                        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-5 py-10 text-center">
+                            <CreditCard
+                                size={32}
+                                strokeWidth={1.5}
+                                className="text-brand-leaf"
+                                aria-hidden="true"
+                            />
+                            <p className="text-sm text-muted-foreground">
+                                {t("cards.myCardsEmpty")}
+                            </p>
+                        </div>
+                    )}
+                </section>
+                <RecentTransactions accountId={accountId} personal />
+            </div>
         </div>
     );
 }

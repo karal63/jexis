@@ -81,13 +81,36 @@ const cardsApi = baseApi.injectEndpoints({
             query: ({ accountId, params }) => ({ url: `/accounts/${accountId}/my-cards`, params }),
             providesTags: (_result, _error, { accountId }) => cardWithRelationsTags(accountId),
         }),
+        memberOverviewCards: builder.query<Card[], string>({
+            async queryFn(accountId, api, _options, request) {
+                const cards = new Map<string, Card>();
+                let page = 1;
+                let totalPages = 1;
+                do {
+                    const result = await request({
+                        url: `/accounts/${accountId}/my-cards`,
+                        params: { page, pageSize: 100, sortBy: "createdAt", sortDirection: "desc" },
+                    });
+                    if (result.error) return { error: result.error };
+                    const data = result.data as ListPage<Card>;
+                    for (const card of data.items) cards.set(card.id, card);
+                    totalPages = data.totalPages;
+                    page++;
+                } while (page <= totalPages && !api.signal.aborted);
+                return { data: Array.from(cards.values()) };
+            },
+            providesTags: (_result, _error, accountId) => cardWithRelationsTags(accountId),
+        }),
         accountCard: builder.query<Card, CardKey>({
             query: ({ accountId, cardId }) => `${accountCards(accountId)}/${cardId}`,
             providesTags: (_result, _error, { accountId }) => cardWithRelationsTags(accountId),
         }),
-        cardSpendingLimitUsage: builder.query<SpendingLimitUsage[], CardKey>({
-            query: ({ accountId, cardId }) =>
-                `${accountCards(accountId)}/${cardId}/spending-limit-usage`,
+        cardSpendingLimitUsage: builder.query<
+            SpendingLimitUsage[],
+            CardKey & { personal?: boolean }
+        >({
+            query: ({ accountId, cardId, personal }) =>
+                `/accounts/${accountId}/${personal ? "my-cards" : "cards"}/${cardId}/spending-limit-usage`,
             providesTags: (_result, _error, { accountId }) => tags(accountId),
         }),
         cardTransactions: builder.query<ListPage<Transaction>, CardKey & { params: ListQuery }>({
@@ -153,6 +176,7 @@ const cardsApi = baseApi.injectEndpoints({
 export const {
     useAccountCardsQuery,
     useMyCardsQuery,
+    useMemberOverviewCardsQuery,
     useAccountCardQuery,
     useCardSpendingLimitUsageQuery,
     useCardTransactionsQuery,

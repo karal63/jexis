@@ -1,5 +1,6 @@
 import { useAccountPermissions } from "@/features/accounts/model/useAccountPermissions";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { CalendarDays } from "lucide-react";
 import { Navigate, useParams } from "react-router-dom";
 import {
     accountName,
@@ -26,6 +27,35 @@ export default function AccountPage({ bankAccountSetup = false }: { bankAccountS
             accountId={accountId}
             bankAccountSetup={bankAccountSetup}
         />
+    );
+}
+
+function MemberHeader({ name }: { name: string }) {
+    const { t, locale } = useI18n();
+    const firstName = useAppSelector((state) => state.session.user?.firstName?.trim());
+    const [now] = useState(() => new Date());
+    const hour = now.getHours();
+    const greeting =
+        hour < 12 ? "overview.morning" : hour < 18 ? "overview.afternoon" : "overview.evening";
+    return (
+        <header className="flex flex-wrap items-end justify-between gap-3">
+            <div className="min-w-0 wrap-anywhere">
+                <h1 id="account-title" className="mb-1 text-sm font-medium text-muted-foreground">
+                    {name}
+                </h1>
+                <p className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+                    {firstName ? t(greeting, { name: firstName }) : t("accounts.accountOverview")}
+                </p>
+            </div>
+            <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                <CalendarDays size={16} aria-hidden="true" />
+                {new Intl.DateTimeFormat(locale, {
+                    weekday: "long",
+                    month: "long",
+                    day: "numeric",
+                }).format(now)}
+            </span>
+        </header>
     );
 }
 
@@ -182,24 +212,28 @@ function AccountOverview({
                 </div>
             ) : account ? (
                 <section aria-labelledby="account-title">
-                    <div className="border-b pb-6">
-                        {status === "COMPLETED" && (
-                            <p className="mb-2 text-sm text-muted-foreground">
-                                {t("accounts.accountOverview")}
-                            </p>
-                        )}
-                        <h1
-                            id="account-title"
-                            className="wrap-anywhere font-display text-3xl font-bold tracking-tight"
-                        >
-                            {name}
-                        </h1>
-                        {account.email && (
-                            <p className="mt-2 wrap-anywhere text-sm text-muted-foreground">
-                                {account.email}
-                            </p>
-                        )}
-                    </div>
+                    {status === "COMPLETED" && !can("account.wallets.view") ? (
+                        <MemberHeader name={name ?? t("accounts.untitled")} />
+                    ) : (
+                        <div className="border-b pb-6">
+                            {status === "COMPLETED" && (
+                                <p className="mb-2 text-sm text-muted-foreground">
+                                    {t("accounts.accountOverview")}
+                                </p>
+                            )}
+                            <h1
+                                id="account-title"
+                                className="wrap-anywhere font-display text-3xl font-bold tracking-tight"
+                            >
+                                {name}
+                            </h1>
+                            {account.email && (
+                                <p className="mt-2 wrap-anywhere text-sm text-muted-foreground">
+                                    {account.email}
+                                </p>
+                            )}
+                        </div>
+                    )}
                     {needsExternalAccount && !canManageSettings && (
                         <p className="mt-4 text-sm text-muted-foreground">
                             {t("accounts.externalAccountContactOwner")}

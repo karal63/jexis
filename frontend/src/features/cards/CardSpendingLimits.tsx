@@ -11,6 +11,46 @@ import { useI18n } from "@/shared/i18n/useI18n";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 
+export function LimitBar({
+    usage,
+    usedText,
+    label,
+    warnNearLimit = false,
+}: {
+    usage: SpendingLimitUsage & { postedAmount: number; pendingAmount: number };
+    usedText: string;
+    label: string;
+    warnNearLimit?: boolean;
+}) {
+    const { amount, postedAmount, pendingAmount } = usage;
+    const used = postedAmount + pendingAmount;
+    const overLimit = used > amount;
+    const percent = amount > 0 ? Math.min((used / amount) * 100, 100) : 100;
+    const postedPercent = amount > 0 ? Math.min((postedAmount / amount) * 100, 100) : 100;
+    return (
+        <div
+            role="progressbar"
+            aria-label={label}
+            aria-valuenow={percent}
+            aria-valuetext={usedText}
+            className={cn(
+                "flex h-2.5 overflow-hidden rounded-full bg-muted",
+                overLimit
+                    ? "text-danger"
+                    : warnNearLimit && percent >= 90
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-brand-green",
+            )}
+        >
+            <span className="bg-current" style={{ width: `${postedPercent}%` }} />
+            <span
+                className="bg-current/15 bg-[repeating-linear-gradient(120deg,transparent_0_3px,currentColor_3px_5px)]"
+                style={{ width: `${percent - postedPercent}%` }}
+            />
+        </div>
+    );
+}
+
 function LimitProgress({
     usage,
     currency,
@@ -24,8 +64,6 @@ function LimitProgress({
     const { amount, postedAmount, pendingAmount, resetsAt } = usage;
     const used = postedAmount + pendingAmount;
     const overLimit = used > amount;
-    const percent = amount > 0 ? Math.min((used / amount) * 100, 100) : 100;
-    const postedPercent = amount > 0 ? Math.min((postedAmount / amount) * 100, 100) : 100;
     const format = (value: number) => formatCardAmount(value, currency, locale);
     const usedText = t("cards.limitUsed", { used: format(used), limit: format(amount) });
     const reset =
@@ -52,22 +90,7 @@ function LimitProgress({
                     ? t("cards.limitOver", { amount: format(used - amount) })
                     : t("cards.limitRemaining", { amount: format(amount - used) })}
             </p>
-            <div
-                role="progressbar"
-                aria-label={label}
-                aria-valuenow={percent}
-                aria-valuetext={usedText}
-                className={cn(
-                    "flex h-2.5 overflow-hidden rounded-full bg-muted",
-                    overLimit ? "text-danger" : "text-brand-green",
-                )}
-            >
-                <span className="bg-current" style={{ width: `${postedPercent}%` }} />
-                <span
-                    className="bg-current/15 bg-[repeating-linear-gradient(120deg,transparent_0_3px,currentColor_3px_5px)]"
-                    style={{ width: `${percent - postedPercent}%` }}
-                />
-            </div>
+            <LimitBar usage={usage} usedText={usedText} label={label} />
             <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm tabular-nums">
                 <span className="font-medium">{usedText}</span>
                 {pendingAmount > 0 && (
