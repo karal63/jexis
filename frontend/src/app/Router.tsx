@@ -6,6 +6,7 @@ import {
     RequireAccountPermission,
 } from "@/features/accounts/ui/AccountPermissionGuard";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+const Tickets = lazy(() => import("@/features/support/Tickets"));
 const AdminRoutes = lazy(() => import("@/pages/admin/AdminRoutes"));
 const LandingPage = lazy(() => import("@/pages/landing/LandingPage"));
 const LoginPage = lazy(() => import("@/pages/auth/LoginPage"));
@@ -92,6 +93,7 @@ export default function Router() {
                 <Route element={<RequireSession />}>
                     <Route path="/admin/*" element={<AdminRoutes />} />
                     <Route element={<AccountLayout />}>
+                        <Route path="/app/support/:ticketId?" element={<Tickets />} />
                         <Route path="/app" element={<AccountHome />} />
                         <Route path="/app/accounts" element={<AllAccountsPage />} />
                         <Route

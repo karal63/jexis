@@ -1,3 +1,4 @@
+import { SupportLink } from "@/features/support/SupportLink";
 import { IncomingInvitations } from "@/features/invitations/IncomingInvitations";
 import { useEffect, useState } from "react";
 import { Building2, ChevronRight, Cog, Leaf, LogOut, Plus, Search } from "lucide-react";
@@ -255,6 +256,7 @@ export default function AllAccountsPage() {
                         <LogOut aria-hidden="true" size={14} />
                         {signingOut ? t("home.signingOut") : t("home.signOut")}
                     </button>
+                    <SupportLink />
                     <Link
                         to="/app/settings"
                         state={{ from: location.pathname + location.search + location.hash }}
