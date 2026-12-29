@@ -12,7 +12,7 @@ class AdminAuthorizationTest {
     @Test void delegatedRolesHaveExplicitGrants() {
         check(USER);
         check(MODERATOR);
-        check(SUPPORT, CONSOLE_ACCESS);
+        check(SUPPORT, CONSOLE_ACCESS, TICKETS_QUEUE, TICKETS_CLAIM, TICKETS_READ, TICKETS_REPLY, TICKETS_STATUS);
         check(ACCESS_MANAGER, CONSOLE_ACCESS, STAFF_READ, STAFF_MANAGE, STAFF_HISTORY_READ);
         check(AUDITOR, CONSOLE_ACCESS, STAFF_HISTORY_READ);
         check(OPERATIONS, CONSOLE_ACCESS, OPERATIONS_READ);

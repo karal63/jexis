@@ -8,6 +8,7 @@ import com.jexis.jexis_backend.auth.infrastructure.UserTwoFactorRepository;
 import com.jexis.jexis_backend.auth.infrastructure.security.RequireStepUp;
 import com.jexis.jexis_backend.common.dtoHelpers.DtoHelper;
 import com.jexis.jexis_backend.common.web.error.DomainException;
+import com.jexis.jexis_backend.support.TicketService;
 import com.jexis.jexis_backend.user.domain.entities.User;
 import com.jexis.jexis_backend.user.domain.enums.UserRole;
 import com.jexis.jexis_backend.user.domain.exceptions.UserNotFoundException;
@@ -37,6 +38,7 @@ public class AdminStaffController {
     private final StaffHistory history;
     private final AuthSessionService sessions;
     private final AuthSessionRepository sessionStore;
+    private final TicketService tickets;
 
     public record Receipt(UUID requestId) {}
     public record Member(UUID id, String publicId, String name, String email, Set<UserRole> roles,
@@ -126,6 +128,8 @@ public class AdminStaffController {
         if (history.revision(userId) != change.revision || before.roles.equals(desired)
                 || (!before.active && !before.roles.containsAll(desired))) throw new StaffConflict();
 
+        if (before.roles.contains(UserRole.SUPPORT) && !desired.contains(UserRole.SUPPORT))
+            tickets.releaseAll(userId);
         sessions.revokeAll(userId);
         target.getRoles().removeIf(AdminAuthorization::isStaff);
         target.getRoles().addAll(desired);

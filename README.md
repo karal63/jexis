@@ -49,6 +49,7 @@ API reference at `http://localhost:3000/api/swagger-ui/index.html`.
 ## Product and operations guides
 
 - [Employee invitations](docs/invitations.md) — email, in-app responses, roles and expiry.
+- [Customer support](docs/support.md) covers private tickets, assignment, replies and notifications.
 - [Company notifications](docs/notifications.md) — personal inbox, recipient rules and read status.
 - [Company audit logs](docs/audit-logs.md) — team and financial activity, permissions, API filters and Stripe webhook setup.
 - [Two-factor authentication](docs/two-factor.md) covers setup, recovery and sensitive actions.

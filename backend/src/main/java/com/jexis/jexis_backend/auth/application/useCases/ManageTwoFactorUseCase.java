@@ -7,6 +7,7 @@ import com.jexis.jexis_backend.auth.domain.exception.TwoFactorException;
 import com.jexis.jexis_backend.auth.infrastructure.*;
 import com.jexis.jexis_backend.auth.infrastructure.security.SecretEncryptionService;
 import com.jexis.jexis_backend.common.hashUtils.HashUtils;
+import com.jexis.jexis_backend.support.TicketService;
 import com.jexis.jexis_backend.user.domain.enums.UserRole;
 import org.springframework.security.access.AccessDeniedException;
 import java.net.URLEncoder;
@@ -29,6 +30,7 @@ public class ManageTwoFactorUseCase {
     private final RecoveryCodeRepository codes;
     private final TwoFactorChallengeRepository challenges;
     private final AuthSessionRepository sessions;
+    private final TicketService tickets;
 
     public record Status(boolean enabled, Instant enabledAt, long remaining, boolean recovered) {}
     public record Setup(String challengeId, String uri, String secret) {}
@@ -90,6 +92,7 @@ public class ManageTwoFactorUseCase {
         // Role changes revoke the session checked under the same lock in authorizeChange.
         if (user.roles().contains(UserRole.ACCESS_MANAGER))
             throw new AccessDeniedException("Replace the access manager factor instead");
+        if (user.roles().contains(UserRole.SUPPORT)) tickets.releaseAll(user.id());
         factors.deleteById(user.id());
     }
 

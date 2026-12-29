@@ -1,5 +1,7 @@
+import { SupportLink } from "@/features/support/SupportLink";
 import {
     ArrowLeft,
+    Headset,
     LayoutDashboard,
     Activity,
     Building2,
@@ -117,6 +119,8 @@ function AdminSidebar({ collapsed }: { collapsed: boolean }) {
                         })}
                     </div>
                 )}
+                {can("admin.tickets.queue") &&
+                    navigationLink("/admin/tickets", t("tickets.inbox"), Headset)}
                 {can("admin.staff.read") &&
                     navigationLink("/admin/staff", t("staff.title"), UserCog)}
                 {can("admin.staff.history.read") &&
@@ -153,6 +157,7 @@ export default function AdminLayout() {
             navbarActions={
                 <>
                     {(can("admin.users.read") || can("admin.companies.read")) && <GlobalSearch />}
+                    {can("admin.tickets.queue") && <SupportLink agent />}
                     <LanguageSelect hideLabel />
                 </>
             }

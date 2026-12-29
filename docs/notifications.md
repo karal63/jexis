@@ -1,5 +1,7 @@
 # Company notifications
 
+[Customer support](support.md) uses the headset icon and a separate private inbox.
+
 Open the bell in the company header to see the five latest notifications. Select
 **View all notifications** or **Personal → Notifications** for the full history.
 Search by person or resource, filter by read status, action, resource and dates,

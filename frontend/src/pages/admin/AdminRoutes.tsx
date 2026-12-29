@@ -23,12 +23,14 @@ import UsersDirectory from "./UsersDirectory";
 import UserDetails from "./UserDetails";
 import { AdminTableState } from "@/features/admin/AdminTable";
 
+const Tickets = lazy(() => import("@/features/support/Tickets"));
 const Analytics = lazy(() => import("./Analytics"));
 
 function AdminHome() {
     const { can } = useAdminAccess();
     const { t } = useI18n();
     if (can("admin.analytics.read")) return <Navigate to="dashboard" replace />;
+    if (can("admin.tickets.queue")) return <Navigate to="tickets" replace />;
     if (can("admin.operations.read")) return <Navigate to="operations" replace />;
     if (can("admin.users.read")) return <Navigate to="users" replace />;
     if (can("admin.staff.read")) return <Navigate to="staff" replace />;
@@ -49,6 +51,12 @@ export default function AdminRoutes() {
             <Route element={<AdminGuard key={generation} />}>
                 <Route element={<AdminLayout />}>
                     <Route index element={<AdminHome />} />
+                    <Route element={<RequireAdminPermission permission="admin.tickets.queue" />}>
+                        <Route path="tickets" element={<Tickets agent />} />
+                        <Route element={<RequireAdminPermission permission="admin.tickets.read" />}>
+                            <Route path="tickets/:ticketId" element={<Tickets agent />} />
+                        </Route>
+                    </Route>
                     <Route path="staff">
                         <Route
                             element={

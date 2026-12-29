@@ -18,8 +18,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 public class AdminAuthorization {
     private static final Map<UserRole, Set<AdminPermission>> GRANTS = Map.of(
             UserRole.ACCESS_MANAGER, Set.of(CONSOLE_ACCESS, STAFF_READ, STAFF_MANAGE, STAFF_HISTORY_READ),
-            // Support gains ticket permissions when the inbox is available.
-            UserRole.SUPPORT, Set.of(CONSOLE_ACCESS),
+            UserRole.SUPPORT, Set.of(CONSOLE_ACCESS, TICKETS_QUEUE, TICKETS_CLAIM, TICKETS_READ, TICKETS_REPLY, TICKETS_STATUS),
             UserRole.FINANCE, Set.of(CONSOLE_ACCESS, SUBSCRIPTIONS_READ, INVOICES_READ),
             UserRole.RISK, Set.of(CONSOLE_ACCESS, CARDS_READ, TRANSACTIONS_READ, AUTHORIZATIONS_READ, DISPUTES_READ),
             UserRole.OPERATIONS, Set.of(CONSOLE_ACCESS, OPERATIONS_READ),

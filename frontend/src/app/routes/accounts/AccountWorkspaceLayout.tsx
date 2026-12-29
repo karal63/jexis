@@ -1,3 +1,4 @@
+import { SupportLink } from "@/features/support/SupportLink";
 import { PermissionGate } from "@/features/accounts/ui/AccountPermissionGuard";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
@@ -8,6 +9,7 @@ import {
     ChevronLeft,
     ContactRound,
     CreditCard,
+    Headset,
     History,
     IdCard,
     Landmark,
@@ -202,6 +204,7 @@ export default function AccountWorkspaceLayout() {
             )}
             navbarActions={
                 <div className="relative flex items-center gap-2">
+                    <SupportLink />
                     {accountRole && (
                         <NotificationBell
                             key={accountRole}
@@ -436,6 +439,11 @@ export default function AccountWorkspaceLayout() {
                         {
                             label: t("accounts.navPersonal"),
                             links: [
+                                {
+                                    to: "/app/support",
+                                    label: t("tickets.title"),
+                                    icon: Headset,
+                                },
                                 {
                                     to: inboxPath,
                                     label: t("inbox.title"),
