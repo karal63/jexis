@@ -135,6 +135,8 @@ All API paths below are relative to `/api`. The current session, activation, enr
 | `GET /admin/actions/{targetId}` | `admin.actions.read` |
 | User directory and details | `admin.users.read` |
 | Create a user with only the `USER` role | `admin.users.create` |
+| [Support queues and assignment](support.md) | `admin.tickets.queue` and `admin.tickets.claim` |
+| Assigned conversations, replies and status changes | `admin.tickets.read`, `admin.tickets.reply` and `admin.tickets.status` |
 | Staff roster, member details and permission matrix | `admin.staff.read` |
 | Staff access history | `admin.staff.history.read` |
 | Exact candidate lookup and staff role changes | `admin.staff.manage` and fresh verification for changes |

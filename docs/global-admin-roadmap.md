@@ -9,7 +9,7 @@ This is a proposed backlog. Paths marked **new** are API proposals. Existing rou
 Follow the [admin members guide](admin-members.md) for the first delegation. The [priority role list](admin-members.md#priority-roles) defines what each person can access and which actions stay restricted.
 
 - Keep `ADMIN` for current platform operations. Transfer grant management to a verified `ACCESS_MANAGER` before onboarding staff.
-- Introduce `SUPPORT` for ticket handling. Start with unassigned summaries and conversations assigned to that agent. Give broader customer lookup its own review if support work requires it.
+- Grant `SUPPORT` for unassigned summaries and conversations assigned to that agent. Give broader customer lookup its own review if support work requires it.
 - Add `FINANCE`, `RISK`, `OPERATIONS` and `AUDITOR` as those responsibilities are delegated.
 
 Keep `USER` and `MODERATOR` without console permissions. Check existing assignments before changing the meaning of `MODERATOR`. A company `OWNER`, `ADMIN` or `MEMBER` keeps its company permissions independently. A person with both kinds of role must still pass the policy for the requested operation.
@@ -119,7 +119,8 @@ Implemented in the [billing and product management workspace](admin-workspace.md
 - [ ] Build dashboard cards from permission-filtered server aggregates. Start with unresolved cases, overdue invoices, active companies and payment volume. Define date boundaries, currency handling and refund treatment before adding revenue metrics.
 - [ ] Add staff audit search, access reviews and scoped exports with redaction, expiry and download logging.
 - [ ] Add webhook status, queue age, failed email delivery and integration health. Introduce replay only for supported operations with duplicate protection and outcome tracking.
-- [ ] Deliver [ticket handling](admin-members.md#phase-4--support-tickets) with the first Support role. Add notifications and escalation rules as the team grows. Add settings and feature flags only for changes operators routinely need.
+- [x] Deliver [ticket handling](support.md) and in-app notifications for customers and Support agents.
+- [ ] Review escalation rules as the team grows. Add settings and feature flags only for changes operators routinely need.
 
 **Done when** — Every dashboard count opens a matching filtered list, operators can investigate a failed synchronization without seeing secrets, and every staff role passes its access tests.
 

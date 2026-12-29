@@ -1,6 +1,6 @@
 # Admin members and delegated access
 
-Phases 1–3 add staff roles, a roster and access controls. Support tickets are planned for phase 4. Until then, a Support-only operator sees an empty workspace with no customer records.
+Phases 1–3 add staff roles, a roster and access controls. Phase 4 adds a [private ticket inbox](support.md) for Support agents.
 
 ## Priority roles
 
@@ -8,7 +8,7 @@ Phases 1–3 add staff roles, a roster and access controls. Support tickets are 
 | --- | --- | --- |
 | Access manager · `ACCESS_MANAGER` | Find a user by exact public ID, view staff and permissions, change another person's roles and review grants | No customer directory, payment operations or self-management |
 | Platform administrator · `ADMIN` | Existing customer, financial, billing, dashboard and operations tools | Requires Access Manager separately to manage staff |
-| Support agent · `SUPPORT` | Console entry only until phase 4 | No customer lookup, financial records or account changes |
+| Support agent · `SUPPORT` | Unassigned summaries and personally assigned conversations | No customer lookup, financial records or account changes |
 | Billing specialist · `FINANCE` | Read subscriptions and invoices | No payment retries, plan updates, entitlement changes or transfers |
 | Risk analyst · `RISK` | Investigate masked cards, transactions, authorizations and disputes | No wallet balances, card freezing, dispute submission or customer overrides on shared routes |
 | Operations engineer · `OPERATIONS` | Review job status, queues and redacted integration failures | No customer content, replay or secrets |
@@ -59,8 +59,10 @@ Paths are relative to `/api`. Search terms travel in the URL-encoded `X-Jexis-Se
 
 ## Phase 4 — Support tickets
 
-- [ ] Add customer submission and private conversations. Derive the requester from the session and verify any associated company.
-- [ ] Give Support a queue of unassigned summaries containing reference, category and age. Keep message text and requester identity private until a successful claim.
-- [ ] Add separate permissions for queue access, claiming, reading assigned conversations, replying and status changes. Check assignment on every operation. Apply scope before search, counts and pagination.
-- [ ] Handle competing claims, returns, reopenings and notifications. Requeue unresolved work when an agent loses access.
-- [ ] Verify that two agents racing to claim a ticket produce one assignee and that former assignees cannot read or reply using stale tabs.
+Apply [Flyway V35](../backend/src/main/resources/db/migration/V35__support_tickets.sql) and review existing Support grants before rollout. The role now grants access to the [ticket inbox](support.md). An agent needs an activated account and a verified authenticator session.
+
+- [x] Customers submit private requests under their own identity. Tickets have no company association.
+- [x] Unassigned summaries show reference, category, status and timestamps. Subject, message text and requester identity stay private until claim.
+- [x] Queue access, claiming, reading assigned conversations, replying and status changes have separate permissions. Scope applies before search, counts and pagination.
+- [x] Competing claims, returns, reopenings and notifications are handled transactionally. Removing Support or disabling MFA releases assignments.
+- [x] Integration tests race two agents and check that former assignees cannot read or reply using stale tabs.
