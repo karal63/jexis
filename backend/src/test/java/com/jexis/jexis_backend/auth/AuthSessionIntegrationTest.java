@@ -613,6 +613,92 @@ class AuthSessionIntegrationTest {
         return cookie(sessions.create(user.getId(), null, AuthSessionService.LoginMethod.TOTP));
     }
 
+    private String openTicket(String customer) throws Exception {
+        var created = request("POST", "/support/tickets", customer,
+                """
+                {"category":"PAYMENTS","subject":"Private transfer","message":"Missing payment"}
+                """);
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+        return json.readTree(created.body()).get("id").asString();
+    }
+
+    @Test void supportQueueProtectsPrivateTextAndSerializesCompetingClaims() throws Exception {
+        String customer = cookie(sessions.create(user().getId()));
+        String first = staffSession(enroll(), UserRole.SUPPORT);
+        String second = staffSession(enroll(), UserRole.SUPPORT);
+        String id = openTicket(customer);
+        String path = "/admin/tickets/" + id;
+        assertThat(request("GET", "/admin/tickets", customer, null).statusCode()).isEqualTo(403);
+        assertThat(request("GET", path, first, null).statusCode()).isEqualTo(404);
+        assertThat(request("GET", "/support/tickets/" + id, first, null).statusCode()).isEqualTo(404);
+        assertThat(request("POST", "/support/tickets/" + id + "/replies", first,
+                "{\"message\":\"intrusion\"}").statusCode()).isEqualTo(404);
+        var search = Map.of("X-Jexis-Search", id);
+        var summary = request("GET", "/admin/tickets?category=PAYMENTS&status=OPEN", first, null, search);
+        assertThat(summary.body()).contains(id, "\"total\":1").doesNotContain("Private", "Missing", "requester");
+        assertThat(request("GET", "/admin/tickets", first, null, Map.of("X-Jexis-Search", "Private")).body())
+                .contains("\"total\":0");
+        var start = new CyclicBarrier(2);
+        var claims = List.of(first, second).stream().map(agent -> CompletableFuture.supplyAsync(() -> {
+            try {
+                start.await(5, TimeUnit.SECONDS);
+                return request("POST", path + "/claim", agent, null).statusCode();
+            } catch (Exception failure) { throw new CompletionException(failure); }
+        })).toList();
+        assertThat(claims.stream().map(CompletableFuture::join).toList()).containsExactlyInAnyOrder(200, 409);
+        String winner = claims.get(0).join() == 200 ? first : second;
+        String other = winner.equals(first) ? second : first;
+        assertThat(request("GET", "/admin/tickets?queue=MINE", other, null, search).body()).contains("\"total\":0");
+        assertThat(request("GET", path, winner, null).body()).contains("Private transfer", "Missing payment", "IN_PROGRESS");
+        assertThat(request("POST", path + "/return", winner, "{\"revision\":2}").statusCode()).isEqualTo(200);
+        assertThat(request("POST", path + "/claim", other, null).statusCode()).isEqualTo(200);
+        assertThat(request("GET", path, winner, null).statusCode()).isEqualTo(404);
+        assertThat(request("POST", path + "/replies", winner, "{\"revision\":4,\"message\":\"stale\"}")
+                .statusCode()).isEqualTo(404);
+        assertThat(request("PATCH", path + "/status", winner, "{\"revision\":4,\"status\":\"RESOLVED\"}")
+                .statusCode()).isEqualTo(404);
+        assertThat(request("GET", path, other, null).body()).contains("RETURNED").doesNotContain("stale");
+    }
+
+    @Test void supportConversationNotifiesBothSidesAndRequeuesOnAccessLoss() throws Exception {
+        var agent = enroll();
+        var support = staffSession(agent, UserRole.SUPPORT);
+        var customer = cookie(sessions.create(user().getId()));
+        String id = openTicket(customer);
+        String path = "/admin/tickets/" + id;
+        String personal = "/support/tickets/" + id;
+        assertThat(request("POST", path + "/claim", support, null).statusCode()).isEqualTo(200);
+        assertThat(request("POST", path + "/replies", support, "{\"revision\":2,\"message\":\"Checking\"}")
+                .statusCode()).isEqualTo(200);
+        assertThat(request("GET", personal, customer, null).body()).contains("WAITING_FOR_CUSTOMER", "Checking");
+        assertThat(request("PATCH", personal + "/read", customer, "{\"revision\":2}").statusCode()).isEqualTo(200);
+        assertThat(request("GET", "/support/tickets/alerts", customer, null).body()).contains("\"unread\":1");
+        assertThat(request("PATCH", personal + "/read", customer, "{\"revision\":3}").statusCode()).isEqualTo(200);
+        assertThat(request("GET", "/support/tickets/alerts", customer, null).body()).contains("\"unread\":0");
+        assertThat(request("POST", personal + "/replies", customer, "{\"message\":\"  \"}").statusCode()).isEqualTo(400);
+        assertThat(request("POST", personal + "/replies", customer, "{\"message\":\"Received\"}").statusCode()).isEqualTo(200);
+        assertThat(request("GET", "/admin/tickets/alerts", support, null).body()).contains("\"unread\":1");
+        assertThat(request("GET", "/admin/tickets?queue=MINE&status=IN_PROGRESS", support, null,
+                Map.of("X-Jexis-Search", "transfer")).body()).contains(id, "Private transfer");
+        assertThat(request("PATCH", path + "/read", support, "{\"revision\":4}").statusCode()).isEqualTo(200);
+        assertThat(request("GET", "/admin/tickets/alerts", support, null).body()).contains("\"unread\":0");
+        assertThat(request("PATCH", path + "/status", support, "{\"revision\":3,\"status\":\"RESOLVED\"}")
+                .statusCode()).isEqualTo(409);
+        assertThat(request("PATCH", path + "/status", support, "{\"revision\":4,\"status\":\"RESOLVED\"}")
+                .statusCode()).isEqualTo(200);
+        assertThat(request("POST", personal + "/replies", customer, "{\"message\":\"Another question\"}")
+                .statusCode()).isEqualTo(200);
+        assertThat(request("GET", path, support, null).body()).contains("REOPENED", "Received", "Another question");
+        var manager = enroll();
+        var token = staffSession(manager, UserRole.ACCESS_MANAGER);
+        var url = "/admin/staff/" + agent.user().getId() + "/roles";
+        var body = json.writeValueAsString(Map.of("revision", 0, "roles", List.of(), "reason", "OFFBOARDING"));
+        assertThat(request("PUT", url, token, body, actionProof("PUT", url, token, manager, body)).statusCode()).isEqualTo(200);
+        var replacement = staffSession(enroll(), UserRole.SUPPORT);
+        assertThat(request("POST", path + "/claim", replacement, null).statusCode()).isEqualTo(200);
+        assertThat(request("GET", path, replacement, null).body()).contains("Another question", "RETURNED");
+    }
+
     @Test void adminStaffRosterGrantsAndRevokesOnlyStaffRoles() throws Exception {
         var manager = enroll();
         var token = staffSession(manager, UserRole.ACCESS_MANAGER);
