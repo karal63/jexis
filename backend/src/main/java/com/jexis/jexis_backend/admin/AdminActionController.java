@@ -38,8 +38,8 @@ public class AdminActionController {
             @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int pageSize,
             @RequestParam(defaultValue = "desc") String sortDirection) {
         var paging = AdminQuery.page(page, pageSize, Sort.by(AdminQuery.direction(sortDirection), "createdAt", "id"));
-        return AdminPage.of(history.findByTargetIdAndOperatorReasonIsNotNullAndOutcomeNot(
-                targetId, "CHALLENGED", paging));
+        return AdminPage.of(history.findByTargetIdAndOperatorReasonIsNotNullAndOutcomeNotAndActionNot(
+                targetId, "CHALLENGED", AdminPermission.STAFF_MANAGE.key(), paging));
     }
 
     @PostMapping("/users/{userId}/revoke-sessions")

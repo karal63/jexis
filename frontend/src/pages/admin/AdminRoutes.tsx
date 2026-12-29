@@ -1,3 +1,11 @@
+import { useI18n } from "@/shared/i18n/useI18n";
+import {
+    StaffDetails,
+    StaffDirectory,
+    StaffHistory,
+    StaffLookup,
+    StaffMatrix,
+} from "@/features/admin/staff/Staff";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
 import AdminGuard, { RequireAdminPermission } from "@/features/admin/AdminGuard";
@@ -19,9 +27,19 @@ const Analytics = lazy(() => import("./Analytics"));
 
 function AdminHome() {
     const { can } = useAdminAccess();
+    const { t } = useI18n();
     if (can("admin.analytics.read")) return <Navigate to="dashboard" replace />;
     if (can("admin.operations.read")) return <Navigate to="operations" replace />;
-    return <Navigate to="users" replace />;
+    if (can("admin.users.read")) return <Navigate to="users" replace />;
+    if (can("admin.staff.read")) return <Navigate to="staff" replace />;
+    if (can("admin.staff.history.read")) return <Navigate to="staff/history" replace />;
+    if (can("admin.subscriptions.read")) return <Navigate to="subscriptions" replace />;
+    if (can("admin.disputes.read")) return <Navigate to="disputes" replace />;
+    return (
+        <p role="status" className="p-6 text-muted-foreground">
+            {t("admin.noModules")}
+        </p>
+    );
 }
 
 export default function AdminRoutes() {
@@ -31,6 +49,29 @@ export default function AdminRoutes() {
             <Route element={<AdminGuard key={generation} />}>
                 <Route element={<AdminLayout />}>
                     <Route index element={<AdminHome />} />
+                    <Route path="staff">
+                        <Route
+                            element={
+                                <RequireAdminPermission permission="admin.staff.history.read" />
+                            }
+                        >
+                            <Route path="history" element={<StaffHistory />} />
+                        </Route>
+                        <Route element={<RequireAdminPermission permission="admin.staff.read" />}>
+                            <Route element={<AdminTableState key="staff" />}>
+                                <Route index element={<StaffDirectory />} />
+                                <Route path="roles" element={<StaffMatrix />} />
+                                <Route path=":userId" element={<StaffDetails />} />
+                                <Route
+                                    element={
+                                        <RequireAdminPermission permission="admin.staff.manage" />
+                                    }
+                                >
+                                    <Route path="new" element={<StaffLookup />} />
+                                </Route>
+                            </Route>
+                        </Route>
+                    </Route>
                     <Route element={<RequireAdminPermission permission="admin.operations.read" />}>
                         <Route path="operations" element={<Operations />} />
                     </Route>

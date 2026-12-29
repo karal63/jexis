@@ -38,7 +38,7 @@ public class MemberResourceController {
     private final GetMemberDisputesUseCase getMemberDisputesUseCase;
 
     @GetMapping("/cards")
-    @PreAuthorize("@memberResourceAuthorization.canView(authentication.principal.id(), #accountId, #memberId) or @adminAuthorization.has('CARDS_READ')")
+    @PreAuthorize("@memberResourceAuthorization.canView(authentication.principal.id(), #accountId, #memberId) or @adminAuthorization.hasPlatform('CARDS_READ')")
     public CardPageResponseDto getCards(
             @PathVariable UUID accountId,
             @PathVariable UUID memberId,
@@ -57,7 +57,7 @@ public class MemberResourceController {
     }
 
     @GetMapping("/transactions")
-    @PreAuthorize("@memberResourceAuthorization.canView(authentication.principal.id(), #accountId, #memberId) or @adminAuthorization.has('TRANSACTIONS_READ')")
+    @PreAuthorize("@memberResourceAuthorization.canView(authentication.principal.id(), #accountId, #memberId) or @adminAuthorization.hasPlatform('TRANSACTIONS_READ')")
     public TransactionPageResponseDto getTransactions(
             @PathVariable UUID accountId,
             @PathVariable UUID memberId,
@@ -76,7 +76,7 @@ public class MemberResourceController {
     }
 
     @GetMapping("/authorizations")
-    @PreAuthorize("@memberResourceAuthorization.canView(authentication.principal.id(), #accountId, #memberId) or @adminAuthorization.has('AUTHORIZATIONS_READ')")
+    @PreAuthorize("@memberResourceAuthorization.canView(authentication.principal.id(), #accountId, #memberId) or @adminAuthorization.hasPlatform('AUTHORIZATIONS_READ')")
     public AuthorizationPageResponseDto getAuthorizations(
             @PathVariable UUID accountId,
             @PathVariable UUID memberId,
@@ -94,7 +94,7 @@ public class MemberResourceController {
     }
 
     @GetMapping("/disputes")
-    @PreAuthorize("@memberResourceAuthorization.canView(authentication.principal.id(), #accountId, #memberId) or @adminAuthorization.has('DISPUTES_READ')")
+    @PreAuthorize("@memberResourceAuthorization.canView(authentication.principal.id(), #accountId, #memberId) or @adminAuthorization.hasPlatform('DISPUTES_READ')")
     public DisputePageResponseDto getDisputes(
             @PathVariable UUID accountId,
             @PathVariable UUID memberId,

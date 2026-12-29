@@ -6,35 +6,29 @@ This is a proposed backlog. Paths marked **new** are API proposals. Existing rou
 
 ## When to add roles
 
-Define permissions in the first pull request. Introduce a role when a real person needs a different set of permissions. Decide that person's scope before granting access. The first new role depends on which responsibility you delegate first.
+Follow the [admin members guide](admin-members.md) for the first delegation. The [priority role list](admin-members.md#priority-roles) defines what each person can access and which actions stay restricted.
 
-| Trigger | Role | Initial access | Keep outside the role |
-| --- | --- | --- | --- |
-| Building the private console | Existing `ADMIN` | Explicitly mapped platform operations for trusted operators | Automatic access to future capabilities, customer credentials and card secrets |
-| Someone takes over customer inquiries | `SUPPORT` | Search customers, see masked company and membership summaries, onboarding state and limit explanations | Detailed financial records, session changes, credentials, billing changes and staff grants |
-| Someone handles subscriptions or invoices | `FINANCE` | Billing history, subscription status, invoices and reconciliation read access | Publishing prices, editing limits, initiating transfers and managing staff |
-| Someone investigates fraud or disputes | `RISK` | Case records and relevant card, transaction and authorization history | Filing disputes or restricting cards until separately authorized |
-| Someone independently reviews access or actions | `AUDITOR` | Scoped, read-only audit events and redacted identifiers | Raw customer profiles, exports by default and all operational changes |
-| Someone maintains integrations | `OPERATIONS` | Health, queues, redacted failure details and sync status | Customer content, secrets and unrestricted replay |
-| A second administrator needs broad operations access without authority to grant roles | `SUPER_ADMIN` or a dedicated access manager | Staff grants, revocation and access review | Implicit inheritance of every financial action |
+- Keep `ADMIN` for current platform operations. Transfer grant management to a verified `ACCESS_MANAGER` before onboarding staff.
+- Introduce `SUPPORT` for ticket handling. Start with unassigned summaries and conversations assigned to that agent. Give broader customer lookup its own review if support work requires it.
+- Add `FINANCE`, `RISK`, `OPERATIONS` and `AUDITOR` as those responsibilities are delegated.
 
 Keep `USER` and `MODERATOR` without console permissions. Check existing assignments before changing the meaning of `MODERATOR`. A company `OWNER`, `ADMIN` or `MEMBER` keeps its company permissions independently. A person with both kinds of role must still pass the policy for the requested operation.
 
 ### Permission model
 
-- Start with a typed backend `AdminPermission` enum, a fixed role-to-permission map and one authorization service. Mirror permission names in TypeScript. Reuse the [company permission pattern](account-permissions.md) under a separate `admin.*` namespace.
+- Extend the existing `AdminPermission` enum and fixed grant map in `AdminAuthorization`. Mirror permission names in TypeScript. Reuse the [company permission pattern](account-permissions.md) under a separate `admin.*` namespace.
 - Give roles explicit grants. For users with multiple enabled roles, combine the grants, then enforce target, field and action restrictions. A read grant never implies exporting, changing state or approving a request.
-- Start with `admin.console.access`, `admin.users.read`, `admin.companies.read` and `admin.members.read`. Add permissions as features ship. Examples include `admin.transactions.read`, `admin.disputes.submit`, `admin.billing.read`, `admin.entitlements.write`, `admin.audit.read` and `admin.staff.manage`.
+- Grant `admin.console.access` plus the specific permissions each role needs. Reserve `admin.members.read` for company memberships. Use `admin.staff.read` and `admin.staff.manage` for the platform roster.
 - Check every server request and deny missing grants. Keep the existing customer authorization branch on shared routes. Apply masking in the backend response, including nested objects and search results. See [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
 - Require an activated user and MFA-verified session for staff access. Provide enrollment through normal settings. A recovery session can replace the factor before returning to admin through a fresh login. Extend [Jexis step-up verification](two-factor.md) for sensitive changes. See [OWASP MFA guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
 
 ### Before granting the first additional role
 
 - [ ] Write three allowed tasks and three forbidden tasks for the person. Verify that the proposed read responses reveal only the fields needed for those tasks.
-- [ ] Add a forward Flyway migration for the [PostgreSQL role constraint](../backend/src/main/resources/db/migration/V1__initial_schema.sql#L246) and update [UserRole](../backend/src/main/java/com/jexis/jexis_backend/user/domain/enums/UserRole.java). Deploy readers that understand the new value everywhere before storing it. Test migration from the current schema. Remove new assignments before rolling back to code that cannot read them.
-- [ ] Separate staff grants from ordinary user creation. The existing `POST /admin/users/create` accepts roles. Protect that path as well as future assignment endpoints. Require fresh verification, a reason, an audit entry and protection against self-elevation and removal of the last access manager.
-- [ ] Review existing global admins before splitting staff management out of `ADMIN`. Bootstrap a verified access manager first. Rehearse recovery in a test environment.
-- [ ] Revoke affected staff sessions when grants change. Confirm the next request fails with the old session and cached records disappear. [AuthSessionService](../backend/src/main/java/com/jexis/jexis_backend/auth/application/security/AuthSessionService.java) already reads current roles from the database during authentication.
+- [x] Add [Flyway V34](../backend/src/main/resources/db/migration/V34__admin_staff.sql), role definitions and scoped specialist grants.
+- [x] Separate staff grants from user creation. Verify changes with fresh MFA and record before/after roles.
+- [x] Revoke sessions and notify open admin tabs on role changes. Protect staff identities from customer administration.
+- [ ] Review global admins, deploy compatible readers on all servers and [set up the first access manager](admin-members.md#first-access-manager). Verify backup access.
 - [ ] Test direct API calls, deep links, search, nested fields, downloads and mixed company/staff roles. Give the person only the intended role. Review the grants after their first real cases.
 
 Keep role definitions in code initially. Build a role editor only when repeated access changes require combinations the fixed roles cannot reasonably express.
@@ -125,7 +119,7 @@ Implemented in the [billing and product management workspace](admin-workspace.md
 - [ ] Build dashboard cards from permission-filtered server aggregates. Start with unresolved cases, overdue invoices, active companies and payment volume. Define date boundaries, currency handling and refund treatment before adding revenue metrics.
 - [ ] Add staff audit search, access reviews and scoped exports with redaction, expiry and download logging.
 - [ ] Add webhook status, queue age, failed email delivery and integration health. Introduce replay only for supported operations with duplicate protection and outcome tracking.
-- [ ] Add tickets, assignments, notifications and escalation rules when several people share customer work. Add settings and feature flags only for changes operators routinely need.
+- [ ] Deliver [ticket handling](admin-members.md#phase-4--support-tickets) with the first Support role. Add notifications and escalation rules as the team grows. Add settings and feature flags only for changes operators routinely need.
 
 **Done when** — Every dashboard count opens a matching filtered list, operators can investigate a failed synchronization without seeing secrets, and every staff role passes its access tests.
 

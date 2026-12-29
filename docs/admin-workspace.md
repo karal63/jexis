@@ -1,6 +1,8 @@
 # Admin workspace
 
-An activated user with the global `ADMIN` role can open **Settings → Administration** or visit `/admin`. Company selection and membership are independent of this workspace. Operators can investigate users, companies and financial records, manage customer sign-in and freeze individual cards.
+An activated user with a global staff role can open **Settings → Administration** or visit `/admin`. The console opens a permitted page and shows tools for the operator’s roles. Company selection and memberships are independent. The **Members** tab below covers company memberships.
+
+See [Admin members and delegated access](admin-members.md) for the role matrix, V34 deployment, first access manager setup and staff workflow.
 
 ## Deployment and sign-in
 
@@ -132,7 +134,10 @@ All API paths below are relative to `/api`. The current session, activation, enr
 | `POST /admin/accounts/{accountId}/cards/{cardId}/freeze` | `admin.cards.freeze` |
 | `GET /admin/actions/{targetId}` | `admin.actions.read` |
 | User directory and details | `admin.users.read` |
-| Create a user | `admin.users.create` plus `admin.staff.manage` for any role beyond `USER` |
+| Create a user with only the `USER` role | `admin.users.create` |
+| Staff roster, member details and permission matrix | `admin.staff.read` |
+| Staff access history | `admin.staff.history.read` |
+| Exact candidate lookup and staff role changes | `admin.staff.manage` and fresh verification for changes |
 | Edit or delete another user | `admin.users.edit` or `admin.users.delete` respectively |
 | Set a user password through the admin API | `admin.users.password` |
 | Company directory, details, Stripe status and limits | `admin.companies.read` |
@@ -152,7 +157,7 @@ All API paths below are relative to `/api`. The current session, activation, enr
 | Plans and prices | `admin.plans.read` for reads and `admin.plans.write` for changes |
 | Entitlements including plan and subscription assignments | `admin.entitlements.read` for reads and `admin.entitlements.write` for changes |
 
-Shared endpoints check existing customer permissions first. Self-service, card ownership and company management continue under their own rules. A global read grant cannot reveal card secrets. User creation, password changes and deletion require [step-up verification](two-factor.md#sensitive-actions) for administrators.
+Shared endpoints check existing customer permissions first. Financial overrides on shared customer routes and the legacy invoice and subscription lists also require global `ADMIN`. Customer changes cannot target staff identities. Self-service, card ownership and company management continue under their own rules. A global read grant cannot reveal card secrets. User creation, password changes and deletion require [step-up verification](two-factor.md#sensitive-actions) for administrators.
 
 ## API and audit
 

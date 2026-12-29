@@ -15,6 +15,11 @@ import com.jexis.jexis_backend.user.domain.entities.User;
 import com.jexis.jexis_backend.user.domain.enums.UserRole;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
+    // A former staff account may need its remaining grants and sessions removed after archival.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    Optional<User> findForAccessUpdate(@Param("id") UUID id);
+
     // Serialize session creation/rotation against password changes and deletion.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id and u.isDeleted = false")
@@ -27,6 +32,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.email = :email and u.isDeleted = false")
     Optional<User> findForLogin(@Param("email") String email);
+
+    @Query("""
+            select u from User u where exists
+                (select 1 from User staff join staff.roles r where staff.id = u.id and r in :roles)
+            and (lower(u.publicId) like concat('%', :term, '%') escape '!'
+                or lower(concat(u.firstName, ' ', u.lastName)) like concat('%', :term, '%') escape '!')
+            """)
+    Page<User> findStaff(java.util.Set<UserRole> roles, String term, Pageable page);
 
     Optional<User> findByPublicIdAndIsDeletedFalse(String publicId);
 

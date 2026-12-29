@@ -15,6 +15,8 @@ public enum AdminPermission {
     USERS_EDIT("admin.users.edit"),
     USERS_DELETE("admin.users.delete"),
     USERS_PASSWORD("admin.users.password"),
+    STAFF_READ("admin.staff.read"),
+    STAFF_HISTORY_READ("admin.staff.history.read"),
     STAFF_MANAGE("admin.staff.manage"),
     COMPANIES_READ("admin.companies.read"),
     COMPANY_HISTORY_READ("admin.companies.history.read"),

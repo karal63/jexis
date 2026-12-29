@@ -68,6 +68,154 @@ function mount(path: string, permissions: () => Response, resource?: (req: Reque
 }
 
 describe("admin workspace", () => {
+    it("clears the session and mounted records when the server revokes staff access", async () => {
+        const connections: EventTarget[] = [];
+        class Stream extends EventTarget {
+            constructor() {
+                super();
+                connections.push(this);
+            }
+            close() {}
+        }
+        vi.stubGlobal("EventSource", Stream);
+        try {
+            const { store } = mount(detail, () => json(grants));
+            await screen.findByRole("heading", { name: "Sam Lee" });
+            expect(connections.length).toBeGreaterThan(0);
+            act(() => {
+                connections[connections.length - 1].dispatchEvent(new Event("revoked"));
+            });
+            await waitFor(() => expect(screen.getByTestId("path").textContent).toBe("/login"));
+            expect(screen.queryByText("Sam Lee")).toBeNull();
+            expect(store.getState().session.user).toBeNull();
+            expect(
+                Object.keys(store.getState().api.queries).some((key) =>
+                    key.startsWith("adminPermissions"),
+                ),
+            ).toBe(false);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it("keeps the manager's own roles read only", async () => {
+        const permissions = ["admin.console.access", "admin.staff.read", "admin.staff.manage"];
+        mount(
+            "/admin/staff/" + actor.id,
+            () => json(permissions),
+            (req) =>
+                new URL(req.url).pathname.endsWith("/roles")
+                    ? json({ ACCESS_MANAGER: permissions })
+                    : json({
+                          member: {
+                              ...actor,
+                              name: "Robin Lee",
+                              roles: ["ACCESS_MANAGER"],
+                              active: true,
+                              enrolled: true,
+                          },
+                          revision: 0,
+                          permissions,
+                      }),
+        );
+        expect(await screen.findByRole("checkbox", { name: /Access manager/ })).toBeDisabled();
+        expect(screen.queryByRole("button", { name: "Revoke staff access" })).toBeNull();
+    });
+
+    it("looks up an exact candidate, previews combined permissions and saves the staff revision", async () => {
+        const browser = userEvent.setup();
+        const permissions = [
+            "admin.console.access",
+            "admin.staff.read",
+            "admin.staff.manage",
+            "admin.staff.history.read",
+        ];
+        const { requests } = mount(
+            "/admin",
+            () => json(permissions),
+            (req) => {
+                const path = new URL(req.url).pathname;
+                if (path.endsWith("/candidate"))
+                    return json({
+                        member: {
+                            ...person,
+                            name: "Sam Lee",
+                            roles: [],
+                            active: true,
+                            enrolled: true,
+                        },
+                        revision: 0,
+                        permissions: [],
+                    });
+                if (path.endsWith("/roles") && req.method === "GET")
+                    return json({
+                        SUPPORT: ["admin.console.access"],
+                        FINANCE: ["admin.console.access", "admin.invoices.read"],
+                    });
+                if (req.method === "PUT") return new Response(null, { status: 200 });
+                return json({ items: [], total: 0, pages: 0, page: 1, pageSize: 20 });
+            },
+        );
+        await browser.click(await screen.findByRole("link", { name: "Add staff member" }));
+        await browser.type(
+            await screen.findByLabelText("Exact public ID of an existing user"),
+            person.publicId,
+        );
+        await browser.click(screen.getByRole("button", { name: "Search" }));
+        await browser.click(await screen.findByRole("checkbox", { name: /Support agent/ }));
+        await browser.click(screen.getByRole("checkbox", { name: /Billing specialist/ }));
+        expect(screen.getByText("View invoices")).toBeInTheDocument();
+        expect(screen.getAllByText("Open administration")).toHaveLength(1);
+        await browser.click(screen.getByRole("button", { name: "Review changes" }));
+        expect(screen.getByRole("alertdialog")).toHaveTextContent("Sam Lee");
+        await browser.selectOptions(screen.getByLabelText("Reason"), "ONBOARDING");
+        await browser.click(screen.getByRole("button", { name: "Verify and save" }));
+        await screen.findByRole("heading", { name: "Staff" });
+        const update = requests.find((r) => r.method === "PUT")!;
+        expect(new URL(update.url).pathname).toBe("/api/admin/staff/" + person.id + "/roles");
+        expect(await update.json()).toEqual({
+            revision: 0,
+            roles: ["SUPPORT", "FINANCE"],
+            reason: "ONBOARDING",
+        });
+        expect(
+            requests.some((r) => r.url.includes(person.publicId) || r.url.includes("/admin/users")),
+        ).toBe(false);
+        expect(
+            requests.find((r) => r.url.endsWith("/candidate"))?.headers.get("X-Jexis-Search"),
+        ).toBe(person.publicId);
+    });
+
+    it("shows a read-only role matrix using the server catalog", async () => {
+        const permissions = ["admin.console.access", "admin.staff.read", "admin.staff.manage"];
+        mount(
+            "/admin/staff/roles",
+            () => json(permissions),
+            () => json({ ACCESS_MANAGER: permissions, SUPPORT: ["admin.console.access"] }),
+        );
+        const row = await screen.findByRole("row", { name: /Manage staff access/ });
+        expect(within(row).getAllByText("✓")).toHaveLength(1);
+        expect(screen.queryByRole("checkbox")).toBeNull();
+    });
+
+    it("leaves support without directory links while the inbox is unavailable", async () => {
+        const { requests } = mount("/admin", () => json(["admin.console.access"]));
+        await screen.findByText("No tools are available for your role yet.");
+        expect(screen.queryByRole("link", { name: "Users" })).toBeNull();
+        expect(requests).toHaveLength(0);
+    });
+
+    it("limits the auditor to access history", async () => {
+        const { requests } = mount(
+            "/admin",
+            () => json(["admin.console.access", "admin.staff.history.read"]),
+            () => json({ items: [], total: 0, pages: 0, page: 1, pageSize: 20 }),
+        );
+        await screen.findByRole("heading", { name: "Access history" });
+        expect(screen.queryByRole("link", { name: "Staff" })).toBeNull();
+        expect(requests.map((r) => new URL(r.url).pathname)).toEqual(["/api/admin/staff/history"]);
+    });
+
     it("compares periods by currency and validates dashboard date ranges", async () => {
         const browser = userEvent.setup();
         // jsdom has no layout. Give the responsive charts a measurable viewport.

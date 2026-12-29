@@ -85,7 +85,7 @@ public class AuthorizationController {
      * @return the matching authorization entity
      */
     @GetMapping("/authorizations/{id}")
-    @PreAuthorize("@authorizationAuthorization.canView(authentication.principal.id(), #id) or @adminAuthorization.has('AUTHORIZATIONS_READ')")
+    @PreAuthorize("@authorizationAuthorization.canView(authentication.principal.id(), #id) or @adminAuthorization.hasPlatform('AUTHORIZATIONS_READ')")
     public AuthorizationDetailsResponseDto getAuthorization(@PathVariable UUID id,
                                                             @AuthenticationPrincipal AuthUser user) {
         return getAuthorizationUseCase.details(id, user.id());
@@ -104,7 +104,7 @@ public class AuthorizationController {
      * @return paginated authorization response for the wallet
      */
     @GetMapping("/wallets/{walletId}/authorizations")
-    @PreAuthorize("@authorizationAuthorization.canViewWallet(authentication.principal.id(), #walletId) or @adminAuthorization.has('AUTHORIZATIONS_READ')")
+    @PreAuthorize("@authorizationAuthorization.canViewWallet(authentication.principal.id(), #walletId) or @adminAuthorization.hasPlatform('AUTHORIZATIONS_READ')")
     public AuthorizationPageResponseDto getWalletAuthorizations(
             @PathVariable UUID walletId,
             @RequestParam(defaultValue = "0") int page,

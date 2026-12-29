@@ -62,7 +62,7 @@ public class SubscriptionController {
     private final GetSubscriptionPaymentMethodUseCase getSubscriptionPaymentMethodUseCase;
 
     @GetMapping("/admin/subscriptions")
-    @PreAuthorize("@adminAuthorization.has('SUBSCRIPTIONS_READ')")
+    @PreAuthorize("@adminAuthorization.hasPlatform('SUBSCRIPTIONS_READ')")
     public SubscriptionPageAdminResponseDto list(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {

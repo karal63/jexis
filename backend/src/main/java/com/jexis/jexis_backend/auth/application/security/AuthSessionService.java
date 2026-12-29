@@ -141,7 +141,7 @@ public class AuthSessionService {
     @Transactional
     public void revokeAll(UUID userId) {
         // Use the same lock as login/refresh so no session escapes a concurrent revocation.
-        users.findForSessionUpdate(userId).orElseThrow(InvalidRtException::new);
+        users.findForAccessUpdate(userId).orElseThrow(InvalidRtException::new);
         challenges.deleteByUserId(userId);
         repository.revokeAll(userId, Instant.now());
     }

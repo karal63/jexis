@@ -97,7 +97,7 @@ public class TransactionController {
      * @return the matching transaction entity
      */
     @GetMapping("/transactions/{id}")
-    @PreAuthorize("@transactionAuthorization.canView(authentication.principal.id(), #id) or @adminAuthorization.has('TRANSACTIONS_READ')")
+    @PreAuthorize("@transactionAuthorization.canView(authentication.principal.id(), #id) or @adminAuthorization.hasPlatform('TRANSACTIONS_READ')")
     public TransactionResponseDto getTransaction(@PathVariable UUID id) {
         Transaction transaction = getTransactionUseCase.execute(id);
         return dtoHelper.toTransactionDto(transaction);
@@ -111,7 +111,7 @@ public class TransactionController {
      * @return list of transactions for the wallet
      */
     @GetMapping("/wallets/{walletId}/transactions")
-    @PreAuthorize("@transactionAuthorization.canViewWallet(authentication.principal.id(), #walletId) or @adminAuthorization.has('TRANSACTIONS_READ')")
+    @PreAuthorize("@transactionAuthorization.canViewWallet(authentication.principal.id(), #walletId) or @adminAuthorization.hasPlatform('TRANSACTIONS_READ')")
     public TransactionPageResponseDto getWalletTransactions(
             @PathVariable UUID walletId,
             @RequestParam(defaultValue = "1") int page,
@@ -135,7 +135,7 @@ public class TransactionController {
      * @return list of transactions for the card
      */
     @GetMapping("/cards/{cardId}/transactions")
-    @PreAuthorize("@cardAuthorization.canView(authentication.principal.id(), #cardId) or @adminAuthorization.has('TRANSACTIONS_READ')")
+    @PreAuthorize("@cardAuthorization.canView(authentication.principal.id(), #cardId) or @adminAuthorization.hasPlatform('TRANSACTIONS_READ')")
     public TransactionPageResponseDto getCardTransactions(
             @PathVariable UUID cardId,
             @RequestParam(defaultValue = "1") int page,

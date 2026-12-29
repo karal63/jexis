@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.*;
 /** Every test owns a random schema; no existing tables or schemas are modified. */
 @Tag("postgres")
 class MigrationIntegrationTest {
-    private static final int LATEST = 33;
+    private static final int LATEST = 34;
     private DriverManagerDataSource dataSource;
     private JdbcTemplate jdbc;
     private String schema;
@@ -78,6 +78,21 @@ class MigrationIntegrationTest {
                 : "INSERT INTO accounts (id, owner_id, connect_account_id, is_deleted, created_at) VALUES (?, ?, 'acct_test', false, now())";
         jdbc.update(insertAccount, UUID.randomUUID(), userId);
         return userId;
+    }
+
+    @Test
+    void staffMigrationPreservesGrantsAndProtectsHistory() {
+        Flyway.configure().dataSource(dataSource).schemas(schema).target("33").load().migrate();
+        insertUserAndAccount(false);
+        jdbc.update("INSERT INTO user_roles SELECT id, 'ADMIN' FROM users");
+        jdbc.update("INSERT INTO user_roles SELECT id, 'ADMIN' FROM users");
+        flyway.migrate();
+        assertThat(jdbc.queryForList("SELECT role FROM user_roles", String.class)).containsExactly("ADMIN");
+        jdbc.update("INSERT INTO user_roles SELECT id, 'SUPPORT' FROM users");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO user_roles SELECT id, 'SUPPORT' FROM users"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM admin_staff_changes"))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
     }
 
     @Test

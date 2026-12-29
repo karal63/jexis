@@ -1,3 +1,4 @@
+import { staffRoles } from "@/features/admin/user.types";
 import {
     ArrowLeft,
     CreditCard,
@@ -156,7 +157,7 @@ export default function SettingsPage() {
                     </h1>
                     <p className="mt-2 text-sm text-muted-foreground">{t("settings.intro")}</p>
 
-                    {user?.roles.includes("ADMIN") && (
+                    {staffRoles.some((role) => user?.roles.includes(role)) && (
                         <Link
                             to="/admin"
                             className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-brand-leaf hover:underline"
