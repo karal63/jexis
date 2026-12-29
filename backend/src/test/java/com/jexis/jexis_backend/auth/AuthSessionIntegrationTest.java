@@ -659,7 +659,7 @@ class AuthSessionIntegrationTest {
         var support = staffSession(agent, UserRole.SUPPORT);
         var id = agent.user().getId();
         var pair = sessions.create(id, null, AuthSessionService.LoginMethod.TOTP);
-        assertThat(request("GET", "/admin/permissions", support, null).body()).isEqualTo("[\"admin.console.access\"]");
+        assertThat(request("GET", "/admin/permissions", support, null).body()).contains("admin.console.access", "admin.tickets.queue", "admin.tickets.reply");
         for (String endpoint : List.of("users", "accounts", "staff", "staff/history", "billing/invoices", "cards"))
             assertThat(request("GET", "/admin/" + endpoint, support, null).statusCode()).as(endpoint).isEqualTo(403);
 

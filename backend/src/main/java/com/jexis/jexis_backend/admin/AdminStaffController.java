@@ -1,6 +1,7 @@
 package com.jexis.jexis_backend.admin;
 
 import com.jexis.jexis_backend.auth.application.dto.AuthUser;
+import com.jexis.jexis_backend.support.TicketService;
 import com.jexis.jexis_backend.auth.application.security.AuthSessionService;
 import com.jexis.jexis_backend.auth.application.security.StepUpService.Purpose;
 import com.jexis.jexis_backend.auth.infrastructure.AuthSessionRepository;
@@ -37,6 +38,8 @@ public class AdminStaffController {
     private final StaffHistory history;
     private final AuthSessionService sessions;
     private final AuthSessionRepository sessionStore;
+
+    private final TicketService tickets;
 
     public record Receipt(UUID requestId) {}
     public record Member(UUID id, String publicId, String name, String email, Set<UserRole> roles,
@@ -126,6 +129,8 @@ public class AdminStaffController {
         if (history.revision(userId) != change.revision || before.roles.equals(desired)
                 || (!before.active && !before.roles.containsAll(desired))) throw new StaffConflict();
 
+        if (before.roles.contains(UserRole.SUPPORT) && !desired.contains(UserRole.SUPPORT))
+            tickets.releaseAll(userId);
         sessions.revokeAll(userId);
         target.getRoles().removeIf(AdminAuthorization::isStaff);
         target.getRoles().addAll(desired);
