@@ -454,7 +454,7 @@ class AuthSessionIntegrationTest {
     @Test void adminRoutesRequireExplicitPermissionAndDenyUnverifiedReads() throws Exception {
         var actor = user();
         actor.setIsActivated(true);
-        actor.setRoles(List.of(UserRole.ADMIN, UserRole.ACCESS_MANAGER));
+        actor.setRoles(List.of(UserRole.ADMIN, UserRole.ACCESS_MANAGER, UserRole.SUPPORT));
         users.saveAndFlush(actor);
         String unverified = cookie(sessions.create(actor.getId()));
         int reads = 0;
