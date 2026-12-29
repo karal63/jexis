@@ -374,6 +374,19 @@ class AccountPermissionsControllerTest {
         verify(usage).execute(accountId, cardId);
         verifyNoMoreInteractions(usage);
     }
+    @Test void personalLimitUsageRequiresMembershipAndUsesTheSignedInUser() throws Exception {
+        membership(Role.MEMBER);
+        UUID cardId = UUID.randomUUID();
+        var usage = context.getBean(GetCardSpendingLimitUsageUseCase.class);
+        when(usage.executeForUser(accountId, cardId, userId)).thenReturn(List.of());
+        String path = "/accounts/{id}/my-cards/{cardId}/spending-limit-usage";
+        mvc.perform(get(path, accountId, cardId).param("userId", UUID.randomUUID().toString()))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
+        mvc.perform(get(path, UUID.randomUUID(), cardId)).andExpect(status().isForbidden());
+        verify(usage).executeForUser(accountId, cardId, userId);
+        verifyNoMoreInteractions(usage);
+    }
+
     @Test void memberCanListOnlyTheirAssignedCardsForAnAccessibleAccount() throws Exception {
         membership(Role.MEMBER);
         var cards = context.getBean(GetAccountCardsUseCase.class);

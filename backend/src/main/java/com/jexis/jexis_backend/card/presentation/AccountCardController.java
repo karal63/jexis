@@ -76,6 +76,13 @@ public class AccountCardController {
                 page, pageSize, result.getTotalElements(), result.getTotalPages());
     }
 
+    @GetMapping("/my-cards/{cardId}/spending-limit-usage")
+    @PreAuthorize("@accountAuthorization.canView(authentication.principal.id(), #accountId)")
+    public List<CardSpendingLimitUsageDto> mySpendingLimitUsage(
+            @PathVariable UUID accountId, @PathVariable UUID cardId, @AuthenticationPrincipal AuthUser user) {
+        return getCardSpendingLimitUsage.executeForUser(accountId, cardId, user.id());
+    }
+
     @GetMapping("/cards/{cardId}")
     public CardResponseDto find(@PathVariable UUID accountId, @PathVariable UUID cardId) {
         return dtoHelper.toCardDto(getCard.execute(accountId, cardId));

@@ -2,7 +2,9 @@ package com.jexis.jexis_backend.card.application.useCases;
 
 import com.jexis.jexis_backend.authorization.infrastructure.AuthorizationRepository;
 import com.jexis.jexis_backend.card.application.dto.CardSpendingLimitUsageDto;
+import com.jexis.jexis_backend.card.domain.entities.Card;
 import com.jexis.jexis_backend.card.domain.enums.SpendingInterval;
+import com.jexis.jexis_backend.card.domain.exceptions.CardNotFoundException;
 import com.jexis.jexis_backend.card.infrastructure.CardRepository;
 import com.jexis.jexis_backend.transaction.infrastructure.TransactionRepository;
 import java.time.DayOfWeek;
@@ -33,8 +35,18 @@ public class GetCardSpendingLimitUsageUseCase {
         return calculate(accountId, cardId, LocalDateTime.now(ZoneOffset.UTC));
     }
 
-    List<CardSpendingLimitUsageDto> calculate(UUID accountId, UUID cardId, LocalDateTime now) {
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<CardSpendingLimitUsageDto> executeForUser(UUID accountId, UUID cardId, UUID userId) {
         var card = getCard.execute(accountId, cardId);
+        if (!card.getUser().getId().equals(userId)) throw new CardNotFoundException();
+        return calculate(accountId, card, LocalDateTime.now(ZoneOffset.UTC));
+    }
+
+    List<CardSpendingLimitUsageDto> calculate(UUID accountId, UUID cardId, LocalDateTime now) {
+        return calculate(accountId, getCard.execute(accountId, cardId), now);
+    }
+
+    private List<CardSpendingLimitUsageDto> calculate(UUID accountId, Card card, LocalDateTime now) {
         var limits = card.getSpendingLimits();
         if (limits == null || limits.isEmpty()) return List.of();
 
@@ -50,7 +62,7 @@ public class GetCardSpendingLimitUsageUseCase {
         }
 
         var earliest = windows.values().stream().map(Window::start).min(LocalDate::compareTo).orElseThrow();
-        var cardIds = replacementChain(accountId, cardId);
+        var cardIds = replacementChain(accountId, card.getId());
         var purchases = transactions.summarizeCardLimitPurchases(
                 cardIds, card.getCurrency(), earliest.atStartOfDay(), now);
         var holds = authorizations.findCardLimitHolds(
