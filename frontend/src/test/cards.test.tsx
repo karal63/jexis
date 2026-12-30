@@ -694,8 +694,16 @@ describe("account cards", () => {
         expect(remove).toHaveBeenCalledWith("POST");
     });
 
-    it("cycles through a member’s cards on the overview and confirms before revealing", async () => {
+    it("starts with every card collapsed and only requests usage for the selected card", async () => {
         const user = userEvent.setup();
+        const spendingLimits = [
+            { interval: "per_authorization", amount: 7000 },
+            { interval: "all_time", amount: 300000 },
+            { interval: "yearly", amount: 200000 },
+            { interval: "monthly", amount: 80000 },
+            { interval: "weekly", amount: 50000 },
+            { interval: "daily", amount: 25000 },
+        ];
         const { fetch } = mount(
             "/app" + account,
             (_request, url) => {
@@ -705,42 +713,82 @@ describe("account cards", () => {
                         {
                             ...replacement,
                             treasuryAccount: { id: "travel", name: "Travel" },
-                            status: "inactive",
-                            spendingLimits: [{ interval: "monthly", amount: 12500 }],
+                            spendingLimits,
                         },
                     ]);
                 if (url.pathname === account + "/my-transactions") return page([]);
+                if (url.pathname === myCards + "/c1/spending-limit-usage") return json([]);
+                if (url.pathname === myCards + "/c2/spending-limit-usage")
+                    return json(
+                        spendingLimits.map((limit) => {
+                            if (limit.interval === "per_authorization")
+                                return {
+                                    ...limit,
+                                    postedAmount: null,
+                                    pendingAmount: null,
+                                    resetsAt: null,
+                                };
+                            return {
+                                ...limit,
+                                postedAmount: limit.interval === "monthly" ? 68000 : 3200,
+                                pendingAmount: limit.interval === "monthly" ? 5600 : 0,
+                                resetsAt:
+                                    limit.interval === "all_time" ? null : "2027-01-01T00:00:00Z",
+                            };
+                        }),
+                    );
             },
             false,
         );
-        const carousel = within(await screen.findByRole("region", { name: "My cards" }));
-        expect(await carousel.findByText("1 of 2")).toBeVisible();
-        expect(carousel.getByText("Operations")).toBeVisible();
-        expect(carousel.getByText("No card-level spending limits are set.")).toBeVisible();
-        expect(carousel.getByRole("link", { name: "Show all cards" })).toHaveAttribute(
+        const list = within(await screen.findByRole("region", { name: "My cards" }));
+        const first = await list.findByRole("button", { name: /Operations.*4242/ });
+        const second = list.getByRole("button", { name: /Travel.*6789/ });
+        expect(first).toHaveAttribute("aria-expanded", "false");
+        expect(second).toHaveAttribute("aria-expanded", "false");
+        expect(list.getByRole("link", { name: "Show all cards" })).toHaveAttribute(
             "href",
             "/app" + myCards,
         );
-        await user.click(carousel.getByRole("button", { name: "Next card" }));
-        expect(carousel.getByText("2 of 2")).toBeVisible();
-        expect(carousel.getByText("Travel")).toBeVisible();
-        expect(carousel.getByText("Inactive")).toBeVisible();
-        expect(carousel.getByText("Monthly")).toBeVisible();
-        expect(carousel.getByText("$125.00")).toBeVisible();
-        await user.keyboard("{ArrowRight}");
-        expect(carousel.getByText("1 of 2")).toBeVisible();
-        await user.click(carousel.getByRole("button", { name: "Previous card" }));
-        await user.click(carousel.getByRole("button", { name: /View card details.*6789/ }));
+        expect(list.queryByText("Active")).toBeNull();
+        expect(list.queryByRole("button", { name: /View card details/ })).toBeNull();
+        const requests = () => fetch.mock.calls.map(([r]) => new URL((r as Request).url).pathname);
+        expect(requests().some((path) => path.includes("spending-limit-usage"))).toBe(false);
+
+        await user.click(second);
+        expect(await list.findByText("Up to $64.00")).toBeVisible();
+        expect(
+            list.getAllByRole("progressbar").map((bar) => bar.getAttribute("aria-label")),
+        ).toEqual(["Daily", "Weekly", "Monthly", "Yearly", "Lifetime"]);
+        expect(list.getByRole("progressbar", { name: "Monthly" })).toHaveAttribute(
+            "aria-valuenow",
+            "92",
+        );
+        expect(list.getByText("$56.00 pending")).toBeVisible();
+        expect(list.getByText("Per authorization")).toBeVisible();
+        expect(list.getByText("$70.00")).toBeVisible();
+        expect(list.getAllByText(/^Resets .*UTC$/)).toHaveLength(4);
+        expect(requests().filter((path) => path.endsWith("spending-limit-usage"))).toEqual([
+            expect.stringContaining(myCards + "/c2/"),
+        ]);
+        await user.click(first);
+        expect(await list.findByText("No card-level spending limits are set.")).toBeVisible();
+        expect(second).toHaveAttribute("aria-expanded", "false");
+        expect(list.queryByRole("progressbar")).toBeNull();
+        await user.keyboard("{Enter}");
+        expect(first).toHaveAttribute("aria-expanded", "false");
+        expect(list.queryByRole("region", { name: "Spending limits" })).toBeNull();
+        await user.click(second);
+        await user.click(list.getByRole("button", { name: /View card details.*6789/ }));
         expect(screen.getByRole("dialog", { name: "View card details" })).toBeVisible();
         expect(loadStripe).not.toHaveBeenCalled();
-        expect(fetch.mock.calls.map(([r]) => (r as Request).url)).not.toContainEqual(
-            expect.stringMatching(/\/(cards|overview|transactions|display-session)(\/|\?|$)/),
+        expect(requests()).not.toContainEqual(
+            expect.stringMatching(/\/(cards|overview|transactions|display-session)(\/|$)/),
         );
     });
 
-    it("keeps keyboard navigation working across pages of personal cards", async () => {
+    it("loads every page without auto-selecting a card and supports keyboard selection", async () => {
         const user = userEvent.setup();
-        const cards = Array.from({ length: 21 }, (_, index) => ({
+        const rows = Array.from({ length: 101 }, (_, index) => ({
             ...card,
             id: String(index),
             last4: String(1000 + index),
@@ -753,22 +801,81 @@ describe("account cards", () => {
                     const number = Number(url.searchParams.get("page"));
                     const size = Number(url.searchParams.get("pageSize"));
                     return json({
-                        items: cards.slice((number - 1) * size, number * size),
+                        items: rows.slice((number - 1) * size, number * size),
                         page: number,
                         pageSize: size,
-                        totalItems: cards.length,
-                        totalPages: Math.ceil(cards.length / size),
+                        totalItems: rows.length,
+                        totalPages: Math.ceil(rows.length / size),
                     });
                 }
+                if (url.pathname === myCards + "/100/spending-limit-usage")
+                    return json([
+                        {
+                            interval: "per_authorization",
+                            amount: 5000,
+                            postedAmount: null,
+                            pendingAmount: null,
+                            resetsAt: null,
+                        },
+                    ]);
             },
             false,
         );
-        const previous = await screen.findByRole("button", { name: "Previous card" });
-        await user.click(previous);
-        expect(await screen.findByRole("heading", { name: "Card ending in 1020" })).toBeVisible();
-        expect(previous).toHaveFocus();
-        await user.keyboard("{ArrowLeft}");
-        expect(await screen.findByRole("heading", { name: "Card ending in 1019" })).toBeVisible();
+        const list = within(await screen.findByRole("region", { name: "My cards" }));
+        const last = await list.findByRole("button", { name: /1100/ });
+        expect(list.getAllByRole("button", { expanded: false })).toHaveLength(101);
+        last.focus();
+        await user.keyboard(" ");
+        expect(await list.findByText("$50.00")).toBeVisible();
+        expect(list.queryByRole("progressbar")).toBeNull();
+        expect(last).toHaveFocus();
+    });
+
+    it("keeps all caps visible on usage failure and retries without estimating purchases on inactive cards", async () => {
+        const user = userEvent.setup();
+        const spendingLimits = [
+            { interval: "daily", amount: 12000 },
+            { interval: "per_authorization", amount: 2500 },
+        ];
+        let failed = true;
+        mount(
+            "/app" + account,
+            (_request, url) => {
+                if (url.pathname === account + "/my-transactions") return page([]);
+                if (url.pathname === myCards)
+                    return page([{ ...card, status: "inactive", spendingLimits }]);
+                if (url.pathname === myCards + "/c1/spending-limit-usage")
+                    return failed
+                        ? json({}, 500)
+                        : json([
+                              {
+                                  ...spendingLimits[0],
+                                  postedAmount: 12400,
+                                  pendingAmount: 100,
+                                  resetsAt: "2027-01-01T00:00:00Z",
+                              },
+                              {
+                                  ...spendingLimits[1],
+                                  postedAmount: null,
+                                  pendingAmount: null,
+                                  resetsAt: null,
+                              },
+                          ]);
+            },
+            false,
+        );
+        const list = within(await screen.findByRole("region", { name: "My cards" }));
+        const onlyCard = await list.findByRole("button", { name: /Operations/ });
+        expect(onlyCard).toHaveAttribute("aria-expanded", "false");
+        await user.click(onlyCard);
+        expect(await list.findByText("Spending limit usage is unavailable.")).toBeVisible();
+        expect(list.getByText("$120.00")).toBeVisible();
+        expect(list.getByText("$25.00")).toBeVisible();
+        expect(list.queryByText(/Up to/)).toBeNull();
+        failed = false;
+        await user.click(list.getByRole("button", { name: "Try again" }));
+        expect(await list.findByText("$5.00 over the limit")).toBeVisible();
+        expect(list.queryByText(/Up to/)).toBeNull();
     });
 
     it("shows members an empty My cards list when they have no assignments", async () => {

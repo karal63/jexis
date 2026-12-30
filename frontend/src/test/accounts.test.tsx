@@ -1524,7 +1524,7 @@ describe("all accounts", () => {
         expect(
             await screen.findByRole("heading", { name: "West Works", level: 1 }),
         ).toBeInTheDocument();
-        expect(screen.getByText("Account overview")).toBeInTheDocument();
+        expect(screen.getByText(/^Good (morning|afternoon|evening), Sam$/)).toBeVisible();
         await userEvent.click(screen.getByRole("button", { name: "Switch account" }));
         expect(
             within(screen.getByRole("dialog", { name: "Switch account" })).getByRole("link", {

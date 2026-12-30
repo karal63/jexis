@@ -95,6 +95,13 @@ class CardSpendingLimitUsageDatabaseTest {
                 new CardSpendingLimitUsageDto(yearly, 100000, 8400L, 3000L, Instant.parse("2027-01-01T00:00:00Z")),
                 new CardSpendingLimitUsageDto(all_time, 500000, 8800L, 3000L, null));
         assertThat(usage.calculate(account.getId(), otherCard.getId(), NOW)).isEmpty();
+        assertThat(usage.executeForUser(account.getId(), replacement.getId(), user.getId())).hasSize(6);
+        assertThatThrownBy(() -> usage.executeForUser(account.getId(), replacement.getId(), UUID.randomUUID()))
+                .isInstanceOf(CardNotFoundException.class);
+        assertThatThrownBy(() -> usage.executeForUser(UUID.randomUUID(), replacement.getId(), user.getId()))
+                .isInstanceOf(CardNotFoundException.class);
+        assertThatThrownBy(() -> usage.executeForUser(account.getId(), predecessor.getId(), user.getId()))
+                .isInstanceOf(CardNotFoundException.class);
         assertThatThrownBy(() -> usage.calculate(UUID.randomUUID(), replacement.getId(), NOW))
                 .isInstanceOf(CardNotFoundException.class);
     }

@@ -1,5 +1,13 @@
 # Member financial records
 
+The member overview reads the signed-in user's cards at `GET /accounts/{accountId}/my-cards`.
+After selection, `GET /accounts/{accountId}/my-cards/{cardId}/spending-limit-usage` returns the
+configured limits, posted spending, pending holds and UTC reset times. Per-authorization
+limits have no cumulative usage. Lifetime limits have no reset. Access requires membership
+and assignment to the signed-in user. Missing, deleted, mismatched and unassigned cards
+return 404. The management endpoint under `/cards/{cardId}/spending-limit-usage` retains
+its existing owner and admin permissions.
+
 These authenticated GET endpoints return a member's records within one company (`accountId`). `memberId` is the membership ID, not the user ID.
 
 | Endpoint | Optional resource filters |
