@@ -32,6 +32,12 @@ public class Entitlement {
 
     private String description;
 
+    @Column(nullable = false)
+    private boolean showInCatalog;
+
+    @Column(nullable = false)
+    private int displayOrder;
+
     @OneToMany(
             mappedBy = "entitlement",
             cascade = CascadeType.ALL,
@@ -58,5 +64,12 @@ public class Entitlement {
         this.key = key;
         this.type = type;
         this.description = description;
+        displayOrder = switch (key) {
+            case "max_cards" -> 10;
+            case "max_members" -> 20;
+            case "max_wallets" -> 30;
+            default -> 0;
+        };
+        showInCatalog = displayOrder > 0;
     }
 }

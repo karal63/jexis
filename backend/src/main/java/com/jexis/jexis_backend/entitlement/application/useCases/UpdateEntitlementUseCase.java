@@ -29,6 +29,8 @@ public class UpdateEntitlementUseCase {
         entitlement.setType(dto.getType());
         entitlement.setDescription(dto.getDescription());
 
+        if (dto.getShowInCatalog() != null) entitlement.setShowInCatalog(dto.getShowInCatalog());
+        if (dto.getDisplayOrder() != null) entitlement.setDisplayOrder(dto.getDisplayOrder());
         return entitlementRepository.save(entitlement);
     }
 }

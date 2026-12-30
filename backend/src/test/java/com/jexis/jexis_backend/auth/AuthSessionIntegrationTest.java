@@ -16,6 +16,7 @@ import com.jexis.jexis_backend.audit.domain.AuditAction;
 import com.jexis.jexis_backend.audit.domain.AuditLog;
 import com.jexis.jexis_backend.audit.infrastructure.AuditLogRepository;
 import com.jexis.jexis_backend.plan.domain.entities.Plan;
+import com.jexis.jexis_backend.plan.domain.enums.PlanStatus;
 import com.jexis.jexis_backend.plan.domain.entities.Price;
 import com.jexis.jexis_backend.plan.infrastructure.PlanRepository;
 import com.jexis.jexis_backend.entitlement.domain.entities.Entitlement;
@@ -1068,7 +1069,7 @@ class AuthSessionIntegrationTest {
         var owner = user();
         var company = accounts.save(new Account(owner.getEmail(), "acct_" + UUID.randomUUID(), owner));
         var unrelated = accounts.save(new Account(owner.getEmail(), "acct_" + UUID.randomUUID(), owner));
-        var plan = plans.save(new Plan(null, "Test product", UUID.randomUUID().toString(), null, true, null));
+        var plan = plans.save(new Plan(null, "Test product", UUID.randomUUID().toString(), null, true, PlanStatus.PUBLISHED));
         var price = prices.save(new Price(plan, null, "usd", 200L, "month", 1, true));
         plan.setDefaultPrice(price);
         plans.save(plan);
@@ -1092,6 +1093,16 @@ class AuthSessionIntegrationTest {
         var proof = actionProof("PATCH", path, admin, enrollment, body);
         var saved = request("PATCH", path, admin, body, proof);
         assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+        for (String endpoint : List.of("/plans", "/plans/" + plan.getId())) {
+            var catalog = request("GET", endpoint, customer, null);
+            assertThat(catalog.statusCode()).as(catalog.body()).isEqualTo(200);
+            assertThat(catalog.body()).contains("\"resource\":\"CARDS\"", "\"limit\":\"10\"")
+                    .doesNotContain("max_cards", cards.getId().toString(), "\"limit\":\"3\"");
+        }
+        members.save(new Member(company, owner, Role.OWNER));
+        var active = request("GET", "/accounts/" + company.getId() + "/active-subscription", customer, null);
+        assertThat(active.statusCode()).as(active.body()).isEqualTo(200);
+        assertThat(json.readTree(active.body()).at("/limits/0/limit").asString()).isEqualTo("3");
         assertThat(request("GET", "/admin/accounts/" + company.getId() + "/limits", admin, null).body())
                 .contains("\"limit\":3", "SUBSCRIPTION");
         assertThat(request("GET", "/admin/accounts/" + unrelated.getId() + "/limits", admin, null).body())

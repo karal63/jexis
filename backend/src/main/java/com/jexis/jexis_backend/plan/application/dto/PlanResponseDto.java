@@ -26,4 +26,6 @@ public class PlanResponseDto {
     private final Price defaultPrice;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private List<CatalogPriceResponseDto> prices;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private List<CatalogLimitDto> limits;
 }

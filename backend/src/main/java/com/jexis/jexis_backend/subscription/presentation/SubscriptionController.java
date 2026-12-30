@@ -193,7 +193,8 @@ public class SubscriptionController {
                 currentPrice == null ? null : currentPrice.getInterval(),
                 changes.prices(),
                 payableInvoiceId,
-                canChangePaymentMethod
+                canChangePaymentMethod,
+                getEffectiveSubscriptionEntitlementsUseCase.catalogLimits(subscription)
         );
     }
 

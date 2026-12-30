@@ -5,10 +5,18 @@ import { listFieldClass } from "@/shared/ui/server-list";
 import { useAdminAccess, useAdminRead } from "../access";
 import { ReadState } from "../company";
 import { secondaryStyle } from "../companyInfo";
+import { resourceKeys } from "./plan";
 import { LimitPreview } from "./LimitPreview";
 import { panel, useBillingAction } from "./BillingAction";
 
-export type Definition = { id: string; key: string; type: string; description: string | null };
+export type Definition = {
+    id: string;
+    key: string;
+    type: string;
+    description: string | null;
+    showInCatalog: boolean;
+    displayOrder: number;
+};
 type Assignment = { entitlement: Definition; value: string };
 type Values = Record<string, string>;
 function values(rows: Assignment[]) {
@@ -45,7 +53,6 @@ function Overrides(props: Data & { subscription: Override }) {
     );
 }
 
-const resourceKeys = ["max_cards", "max_members", "max_wallets"];
 function valid(key: string, value: string) {
     return (
         !resourceKeys.includes(key) ||

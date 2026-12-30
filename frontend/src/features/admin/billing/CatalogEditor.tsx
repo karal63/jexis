@@ -6,7 +6,7 @@ import { Dialog } from "@/shared/ui/dialog";
 import { listFieldClass } from "@/shared/ui/server-list";
 import type { Definition } from "./Assignments";
 import { useBillingAction } from "./BillingAction";
-import type { Plan } from "./plan";
+import { resourceKeys, type Plan } from "./plan";
 
 type EditorProps = { refresh: () => void; close: () => void } & (
     | { kind: "plan"; plan?: Plan; definition?: never }
@@ -34,6 +34,11 @@ export function CatalogEditor({ plan, definition, kind, refresh, close }: Editor
         type: definition?.type ?? "",
         description: item?.description ?? "",
     });
+    const resourceIndex = resourceKeys.indexOf(draft.key.trim());
+    const isLimit = !product && resourceIndex >= 0;
+    const [visible, setVisible] = useState(definition?.showInCatalog ?? true);
+    const [order, setOrder] = useState(definition?.displayOrder?.toString());
+    const displayOrder = order ?? String((resourceIndex + 1) * 10);
     const url = (product ? "/admin/plans" : "/admin/entitlements") + (item ? "/" + item.id : "");
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -47,7 +52,13 @@ export function CatalogEditor({ plan, definition, kind, refresh, close }: Editor
             title,
             url,
             method: item ? (product ? "PATCH" : "PUT") : "POST",
-            body,
+            body: isLimit
+                ? {
+                      ...body,
+                      showInCatalog: visible,
+                      displayOrder: Number(displayOrder || definition?.displayOrder || 0),
+                  }
+                : body,
             target: item?.id ?? (product ? body.name : body.key),
             impact: (
                 <>
@@ -55,6 +66,13 @@ export function CatalogEditor({ plan, definition, kind, refresh, close }: Editor
                         {product ? body.name + " · " + body.code : body.key + " · " + body.type}
                     </strong>
                     <p>{body.description}</p>
+                    {isLimit && (
+                        <p>
+                            {visible
+                                ? t("billing.catalogPosition", { order: displayOrder })
+                                : t("billing.catalogHidden")}
+                        </p>
+                    )}
                     <p>
                         {t(
                             item
@@ -139,6 +157,37 @@ export function CatalogEditor({ plan, definition, kind, refresh, close }: Editor
                             }
                         />
                     </label>
+                    {isLimit && (
+                        <div className="space-y-3 rounded-lg bg-muted p-3 text-sm">
+                            <label className="flex items-center gap-2 font-medium">
+                                <input
+                                    type="checkbox"
+                                    checked={visible}
+                                    onChange={(event) => setVisible(event.target.checked)}
+                                />
+                                {t("billing.showInCatalog")}
+                            </label>
+                            {visible && (
+                                <label className="flex items-center justify-between gap-3">
+                                    {t("billing.displayOrder")}
+                                    <input
+                                        className={listFieldClass + " max-w-24 bg-card"}
+                                        type="number"
+                                        min={0}
+                                        max={2147483647}
+                                        required
+                                        value={displayOrder}
+                                        onChange={(event) => setOrder(event.target.value)}
+                                    />
+                                </label>
+                            )}
+                            {draft.key.trim() === "max_members" && (
+                                <p className="text-muted-foreground">
+                                    {t("billing.sharedMemberLimit")}
+                                </p>
+                            )}
+                        </div>
+                    )}
                     <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
                         {definition && (
                             <button

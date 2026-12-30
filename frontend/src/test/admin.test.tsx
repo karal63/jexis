@@ -1266,6 +1266,10 @@ describe("product management", () => {
         await browser.click(screen.getByRole("button", { name: /Edit entitlement · max_cards/ }));
         expect(screen.getByLabelText("Key")).toHaveAttribute("readonly");
         await browser.type(screen.getByLabelText("Description"), " per company");
+        expect(screen.getByLabelText("Show on plan cards")).toBeChecked();
+        await browser.clear(screen.getByLabelText("Display order"));
+        await browser.type(screen.getByLabelText("Display order"), "5");
+        await browser.click(screen.getByLabelText("Show on plan cards"));
         await browser.click(screen.getByRole("button", { name: "Review changes" }));
         expect(screen.queryByRole("dialog")).toBeNull();
         await browser.click(
@@ -1284,6 +1288,8 @@ describe("product management", () => {
             key: "max_cards",
             type: "limit",
             description: "Cards per company",
+            showInCatalog: false,
+            displayOrder: 5,
         });
     });
 

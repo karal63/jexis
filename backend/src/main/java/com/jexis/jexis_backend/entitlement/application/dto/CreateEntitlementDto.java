@@ -1,5 +1,6 @@
 package com.jexis.jexis_backend.entitlement.application.dto;
 
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
@@ -18,4 +19,9 @@ public class CreateEntitlementDto {
 
     @Size(max = 255)
     private String description;
+
+    private Boolean showInCatalog;
+
+    @Min(0)
+    private Integer displayOrder;
 }

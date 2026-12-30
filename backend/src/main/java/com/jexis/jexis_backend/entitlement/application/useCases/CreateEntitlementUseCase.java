@@ -22,6 +22,8 @@ public class CreateEntitlementUseCase {
                 dto.getKey(),
                 dto.getType(),
                 dto.getDescription());
+        if (dto.getShowInCatalog() != null) entitlement.setShowInCatalog(dto.getShowInCatalog());
+        if (dto.getDisplayOrder() != null) entitlement.setDisplayOrder(dto.getDisplayOrder());
         return entitlementRepository.save(entitlement);
     }
 }
