@@ -11,7 +11,13 @@ export interface PlanPrice {
     active?: boolean;
 }
 
+export interface PlanLimit {
+    resource: "CARDS" | "MEMBERS" | "CARDHOLDERS" | "WALLETS";
+    limit: string;
+}
+
 export interface SubscriptionPlan {
+    limits?: PlanLimit[];
     id: string;
     code: string;
     name: string;
@@ -23,6 +29,7 @@ export interface SubscriptionPlan {
 export type PlanChange = "UPGRADE" | "DOWNGRADE" | "CHANGE_INTERVAL";
 
 export interface AccountSubscriptionPlan {
+    limits?: PlanLimit[];
     id: string;
     name: string;
     currentPlanName?: string | null;

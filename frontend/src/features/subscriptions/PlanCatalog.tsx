@@ -1,4 +1,4 @@
-import { ArrowUpRight, Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Minus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getApiError } from "@/shared/api/apiError";
 import { useI18n } from "@/shared/i18n/useI18n";
@@ -12,6 +12,7 @@ import {
     type AccountSubscriptionPlan,
     type PlanChange,
     type PlanPrice,
+    type PlanLimit,
     type SubscriptionPlan,
 } from "./subscriptionsApi";
 
@@ -122,13 +123,47 @@ function catalogForInterval(
 
 type Selection = { plan: SubscriptionPlan; price: PlanPrice; change: PlanChange };
 
+function PlanLimits({ limits }: { limits: PlanLimit[] }) {
+    const { t, locale } = useI18n();
+    const formatter = new Intl.NumberFormat(locale);
+    return (
+        <ul
+            className="row-start-3 space-y-2 border-t p-4 text-sm"
+            aria-label={t("subscriptions.limits")}
+        >
+            {limits.map(({ resource, limit }) => {
+                const Icon = limit === "0" ? Minus : Check;
+                return (
+                    <li key={resource} className="flex items-start gap-2 wrap-anywhere">
+                        <Icon
+                            aria-hidden="true"
+                            size={16}
+                            className={cn(
+                                "mt-0.5 shrink-0",
+                                limit === "0" ? "text-muted-foreground" : "text-brand-leaf",
+                            )}
+                        />
+                        {t(`subscriptions.limit.${resource}`, {
+                            count: Number(limit),
+                            amount: formatter.format(BigInt(limit)),
+                        })}
+                    </li>
+                );
+            })}
+        </ul>
+    );
+}
+
 export function PlanCatalog({
     accountId,
-    currentSubscription,
+    subscription,
 }: {
     accountId: string;
-    currentSubscription?: AccountSubscriptionPlan;
+    subscription?: AccountSubscriptionPlan | null;
 }) {
+    // Free accounts use the new checkout flow, but still have account-specific limits.
+    const currentSubscription =
+        subscription?.code === "free" ? undefined : (subscription ?? undefined);
     const { t, locale } = useI18n();
     const [selectedInterval, setSelectedInterval] = useState<BillingInterval>();
     const interval = selectedInterval ?? currentSubscription?.priceInterval ?? "month";
@@ -334,9 +369,13 @@ export function PlanCatalog({
                 <ul
                     role="list"
                     aria-label={t("subscriptions.availablePlans")}
-                    className="grid w-max min-w-full auto-cols-[13rem] grid-flow-col grid-rows-[auto_1fr] gap-x-3 sm:auto-cols-[14rem]"
+                    className="grid w-max min-w-full auto-cols-[13rem] grid-flow-col grid-rows-[auto_auto_1fr] gap-x-3 sm:auto-cols-[14rem]"
                 >
                     {plans.map(({ plan, enterprise, price, isCurrent, display, change }) => {
+                        const limits =
+                            isCurrent && subscription?.id === plan.id
+                                ? (subscription.limits ?? plan.limits)
+                                : plan.limits;
                         const available = !isCurrent && price && change;
                         const submitting =
                             checkout.isLoading &&
@@ -350,7 +389,7 @@ export function PlanCatalog({
                             <li
                                 key={plan.id}
                                 className={cn(
-                                    "row-span-2 grid snap-start grid-rows-subgrid overflow-hidden rounded-xl border bg-card",
+                                    "row-span-3 grid snap-start grid-rows-subgrid overflow-hidden rounded-xl border bg-card",
                                     isCurrent && "border-foreground/30",
                                 )}
                             >
@@ -443,6 +482,7 @@ export function PlanCatalog({
                                         {plan.description}
                                     </p>
                                 )}
+                                {limits && limits.length > 0 && <PlanLimits limits={limits} />}
                             </li>
                         );
                     })}

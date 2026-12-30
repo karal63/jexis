@@ -83,15 +83,8 @@ public class CheckAccountResourceLimitUseCase {
 
     private AccountResourceLimitDto evaluate(long used, long additionalQuantity, String value) {
         // The entitlement type is a business category; the resource key defines this value as a limit.
-        if (value == null || !value.matches("[0-9]+")) {
-            return denied(used, additionalQuantity, "INVALID_LIMIT_CONFIGURATION");
-        }
-        long limit;
-        try {
-            limit = Long.parseLong(value);
-        } catch (NumberFormatException ex) {
-            return denied(used, additionalQuantity, "INVALID_LIMIT_CONFIGURATION");
-        }
+        Long limit = AccountResource.parseLimit(value);
+        if (limit == null) return denied(used, additionalQuantity, "INVALID_LIMIT_CONFIGURATION");
         boolean allowed = used <= limit && additionalQuantity <= limit - used;
         return new AccountResourceLimitDto(allowed, used, limit, Math.max(0, limit - used),
                 additionalQuantity, allowed ? null : "LIMIT_EXCEEDED");

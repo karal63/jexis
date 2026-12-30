@@ -8,6 +8,7 @@ import com.jexis.jexis_backend.plan.domain.entities.Price;
 import com.jexis.jexis_backend.plan.domain.enums.PlanStatus;
 import com.jexis.jexis_backend.subscription.application.dto.AccountSubscriptionPlanResponseDto;
 import com.jexis.jexis_backend.subscription.application.useCases.GetAccountBillingSubscriptionUseCase;
+import com.jexis.jexis_backend.subscription.application.useCases.GetEffectiveSubscriptionEntitlementsUseCase;
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
 import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionChangeType;
 import com.jexis.jexis_backend.subscription.domain.enums.SubscriptionStatus;
@@ -43,6 +44,8 @@ class SubscriptionControllerTest {
     private GetSubscriptionInvoicesUseCase getSubscriptionInvoicesUseCase;
     @Mock
     private DtoHelper dtoHelper;
+    @Mock
+    private GetEffectiveSubscriptionEntitlementsUseCase entitlements;
     @InjectMocks
     private SubscriptionController controller;
 
@@ -81,7 +84,7 @@ class SubscriptionControllerTest {
         assertThat(controller.getAccountSubscription(accountId, null).getBody())
                 .isEqualTo(new AccountSubscriptionPlanResponseDto(
                         plan.getId(), "Growth", "Growth", "growth", subscription.getId(), SubscriptionStatus.ACTIVE,
-                        Instant.parse("2027-01-15T12:00:00Z"), false, true, Map.of(), null, null, Map.of(), null, false
+                        Instant.parse("2027-01-15T12:00:00Z"), false, true, Map.of(), null, null, Map.of(), null, false, List.of()
                 ));
         subscription.setCancelAtPeriodEnd(true);
         var scheduled = controller.getAccountSubscription(accountId, null).getBody();

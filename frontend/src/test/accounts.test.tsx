@@ -673,7 +673,15 @@ describe("subscription plans", () => {
             });
             const enterprise = { ...plan("enterprise", "Enterprise", 0), defaultPrice: null };
             const growth = plan("growth", "Growth", 3900);
-            const free = plan("free", "Free", 0);
+            const free = {
+                ...plan("free", "Free", 0),
+                limits: [
+                    { resource: "CARDS", limit: "1" },
+                    { resource: "MEMBERS", limit: "1" },
+                    { resource: "CARDHOLDERS", limit: "1" },
+                    { resource: "WALLETS", limit: "0" },
+                ],
+            };
             const starter = plan("starter", "Starter", 1900);
             const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
                 const { pathname } = new URL((input as Request).url);
@@ -682,7 +690,10 @@ describe("subscription plans", () => {
                 if (pathname.endsWith("/plans")) return json([enterprise, growth, free, starter]);
                 if (pathname.endsWith("/accounts/account-1/active-subscription"))
                     return hasFreeSubscription
-                        ? json({ id: free.id, name: free.name, code: free.code })
+                        ? json({
+                              ...free,
+                              limits: [{ resource: "CARDS", limit: "3" }, ...free.limits.slice(1)],
+                          })
                         : new Response(null, { status: 204 });
                 return pathname.endsWith("/accounts/account-1") ? json(accounts[0]) : json({}, 404);
             });
@@ -698,7 +709,22 @@ describe("subscription plans", () => {
             } else {
                 expect(within(switcher).queryByText("Free")).toBeNull();
             }
-            const planCards = within(planList).getAllByRole("listitem");
+            const planCards = within(planList)
+                .getAllByRole("listitem")
+                .filter((item) => item.parentElement === planList);
+            const freeCard = within(planCards[0]);
+            expect(freeCard.getByText("Free description")).toBeVisible();
+            const limits = freeCard.getByRole("list", { name: "Plan limits" });
+            expect(
+                within(limits)
+                    .getAllByRole("listitem")
+                    .map((row) => row.textContent),
+            ).toEqual([
+                hasFreeSubscription ? "3 cards" : "1 card",
+                "1 member",
+                "1 cardholder",
+                "0 wallets",
+            ]);
             expect(planCards.map((card) => within(card).getByRole("heading").textContent)).toEqual([
                 "Free",
                 "Starter",
@@ -726,12 +752,23 @@ describe("subscription plans", () => {
             expect(
                 fetch.mock.calls.some(([request]) => (request as Request).method === "POST"),
             ).toBe(false);
+            try {
+                await i18n.changeLanguage("pl");
+                expect(
+                    await freeCard.findByText(hasFreeSubscription ? "3 karty" : "1 karta"),
+                ).toBeVisible();
+                expect(freeCard.getByText("1 posiadacz karty")).toBeVisible();
+                expect(freeCard.getByText("0 portfeli")).toBeVisible();
+            } finally {
+                await i18n.changeLanguage("en");
+            }
         },
     );
 
     it("shows the past-due plan and lets the user confirm its downgrade", async () => {
         const proPlus = {
             id: "pro-plus",
+            limits: [{ resource: "WALLETS", limit: "4" }],
             name: "PRO+",
             code: "pro-plus",
             defaultPrice: {
@@ -762,6 +799,7 @@ describe("subscription plans", () => {
             if (pathname.endsWith("/accounts/account-1/active-subscription"))
                 return json({
                     ...proPlus,
+                    limits: [{ resource: "WALLETS", limit: "6" }],
                     subscriptionId: "subscription-1",
                     status: "PAST_DUE",
                     currentPeriodEnd: "2027-02-03T06:46:53Z",
@@ -785,6 +823,8 @@ describe("subscription plans", () => {
         expect(screen.queryByText("Next billing date")).not.toBeInTheDocument();
         const plans = await screen.findByRole("list", { name: "Available plans" });
         expect(within(plans).getByRole("button", { name: "Current plan" })).toBeDisabled();
+        expect(within(plans).getByText("6 wallets")).toBeVisible();
+        expect(within(plans).queryByText("4 wallets")).toBeNull();
         const browser = userEvent.setup();
         await browser.click(within(plans).getByRole("button", { name: "Downgrade to Mega PRO" }));
         const dialog = screen.getByRole("dialog", { name: "Switch to Mega PRO?" });
@@ -1117,7 +1157,9 @@ describe("subscription plans", () => {
         expect(
             summary.compareDocumentPosition(plans) & Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
-        const cards = within(plans).getAllByRole("listitem");
+        const cards = within(plans)
+            .getAllByRole("listitem")
+            .filter((item) => item.parentElement === plans);
         expect(cards.map((card) => within(card).getByRole("heading").textContent)).toEqual([
             "Free",
             "Starter",

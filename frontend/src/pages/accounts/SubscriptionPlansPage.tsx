@@ -111,7 +111,7 @@ export default function SubscriptionPlansPage({ invoices = false }: { invoices?:
                     )}
 
                     {currentPlan !== undefined ? (
-                        <PlanCatalog accountId={accountId} currentSubscription={paidSubscription} />
+                        <PlanCatalog accountId={accountId} subscription={currentPlan} />
                     ) : subscription.error ? (
                         <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
                             <p role="alert" className="text-sm text-danger">

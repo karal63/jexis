@@ -1,11 +1,10 @@
 package com.jexis.jexis_backend.subscription.application.useCases;
 
 import com.jexis.jexis_backend.entitlement.domain.entities.Entitlement;
-import com.jexis.jexis_backend.plan.domain.entities.PlanEntitlement;
+import com.jexis.jexis_backend.plan.application.dto.CatalogLimitDto;
 import com.jexis.jexis_backend.plan.infrastructure.PlanEntitlementRepository;
 import com.jexis.jexis_backend.subscription.application.dto.EffectiveSubscriptionEntitlementDto;
 import com.jexis.jexis_backend.subscription.domain.entities.Subscription;
-import com.jexis.jexis_backend.subscription.domain.entities.SubscriptionEntitlement;
 import com.jexis.jexis_backend.subscription.infrastructure.SubscriptionEntitlementRepository;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,32 +23,32 @@ public class GetEffectiveSubscriptionEntitlementsUseCase {
 
     @Transactional(readOnly = true)
     public List<EffectiveSubscriptionEntitlementDto> execute(UUID subscriptionId) {
-        Subscription subscription = getSubscriptionUseCase.execute(subscriptionId);
-        Map<UUID, EffectiveSubscriptionEntitlementDto> effectiveEntitlements = new LinkedHashMap<>();
+        return resolve(getSubscriptionUseCase.execute(subscriptionId)).values().stream()
+                .map(item -> toDto(item.definition(), item.value(), item.source())).toList();
+    }
 
-        for (PlanEntitlement planEntitlement
-                : planEntitlementRepository.findByPlanId(subscription.getPlan().getId())) {
-            Entitlement entitlement = planEntitlement.getEntitlement();
-            effectiveEntitlements.put(
-                    entitlement.getId(),
-                    toDto(entitlement, planEntitlement.getValue(), EffectiveSubscriptionEntitlementDto.Source.PLAN)
-            );
+    @Transactional(readOnly = true)
+    public List<CatalogLimitDto> catalogLimits(Subscription subscription) {
+        Map<Entitlement, String> values = new LinkedHashMap<>();
+        resolve(subscription).values().forEach(item -> values.put(item.definition(), item.value()));
+        return CatalogLimitDto.from(values);
+    }
+
+    private record Resolved(Entitlement definition, String value, EffectiveSubscriptionEntitlementDto.Source source) {}
+
+    private Map<UUID, Resolved> resolve(Subscription subscription) {
+        Map<UUID, Resolved> result = new LinkedHashMap<>();
+        for (var item : planEntitlementRepository.findByPlanId(subscription.getPlan().getId())) {
+            var definition = item.getEntitlement();
+            result.put(definition.getId(), new Resolved(definition, item.getValue(),
+                    EffectiveSubscriptionEntitlementDto.Source.PLAN));
         }
-
-        for (SubscriptionEntitlement subscriptionEntitlement
-                : subscriptionEntitlementRepository.findBySubscriptionId(subscriptionId)) {
-            Entitlement entitlement = subscriptionEntitlement.getEntitlement();
-            effectiveEntitlements.put(
-                    entitlement.getId(),
-                    toDto(
-                            entitlement,
-                            subscriptionEntitlement.getValue(),
-                            EffectiveSubscriptionEntitlementDto.Source.SUBSCRIPTION
-                    )
-            );
+        for (var item : subscriptionEntitlementRepository.findBySubscriptionId(subscription.getId())) {
+            var definition = item.getEntitlement();
+            result.put(definition.getId(), new Resolved(definition, item.getValue(),
+                    EffectiveSubscriptionEntitlementDto.Source.SUBSCRIPTION));
         }
-
-        return List.copyOf(effectiveEntitlements.values());
+        return result;
     }
 
     private EffectiveSubscriptionEntitlementDto toDto(

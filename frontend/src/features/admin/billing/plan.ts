@@ -1,6 +1,8 @@
 import { useRecordFormat } from "@/features/records/recordFormat";
 import { useI18n } from "@/shared/i18n/useI18n";
 
+export const resourceKeys = ["max_cards", "max_members", "max_wallets"];
+
 export type Price = {
     id: string;
     stripePriceId: string | null;

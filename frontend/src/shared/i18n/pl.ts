@@ -1,7 +1,10 @@
 import type { TranslationKey } from "./en";
 
 export const pl: Record<
-    TranslationKey | "overview.walletCount_few" | "overview.walletCount_many",
+    | TranslationKey
+    | "overview.walletCount_few"
+    | "overview.walletCount_many"
+    | `subscriptions.limit.${"CARDS" | "MEMBERS" | "CARDHOLDERS" | "WALLETS"}_${"few" | "many"}`,
     string
 > = {
     "admin.tickets.queue": "Podgląd kolejek zgłoszeń",
@@ -182,6 +185,12 @@ export const pl: Record<
     "billing.searchDefinitions": "Szukaj uprawnień",
     "billing.noPlans": "Nie ma jeszcze planów.",
     "billing.noDefault": "Brak ceny domyślnej",
+    "billing.showInCatalog": "Pokaż na kartach planów",
+    "billing.displayOrder": "Kolejność wyświetlania",
+    "billing.catalogPosition": "Widoczny na kartach planów z kolejnością {{order}}",
+    "billing.catalogHidden": "Ukryty na kartach planów",
+    "billing.sharedMemberLimit":
+        "Limit obowiązuje osobno dla członków i posiadaczy kart. Obie pozycje są wyświetlane razem na kartach planów.",
     "billing.entitlementHelp":
         "Zdefiniuj funkcje i limity, a następnie ustaw ich wartości w planach lub subskrypcjach.",
     "billing.allCategories": "Wszystkie kategorie",
@@ -1371,6 +1380,23 @@ export const pl: Record<
     "invoices.invalidDates": "Data końcowa nie może być wcześniejsza niż data początkowa.",
     "invoices.amountDue": "Kwota faktury",
     "invoices.actions": "Działania",
+    "subscriptions.limits": "Limity planu",
+    "subscriptions.limit.CARDS": "{{amount}} kart",
+    "subscriptions.limit.CARDS_one": "{{amount}} karta",
+    "subscriptions.limit.CARDS_few": "{{amount}} karty",
+    "subscriptions.limit.CARDS_many": "{{amount}} kart",
+    "subscriptions.limit.MEMBERS": "{{amount}} członków",
+    "subscriptions.limit.MEMBERS_one": "{{amount}} członek",
+    "subscriptions.limit.MEMBERS_few": "{{amount}} członków",
+    "subscriptions.limit.MEMBERS_many": "{{amount}} członków",
+    "subscriptions.limit.CARDHOLDERS": "{{amount}} posiadaczy kart",
+    "subscriptions.limit.CARDHOLDERS_one": "{{amount}} posiadacz karty",
+    "subscriptions.limit.CARDHOLDERS_few": "{{amount}} posiadaczy kart",
+    "subscriptions.limit.CARDHOLDERS_many": "{{amount}} posiadaczy kart",
+    "subscriptions.limit.WALLETS": "{{amount}} portfeli",
+    "subscriptions.limit.WALLETS_one": "{{amount}} portfel",
+    "subscriptions.limit.WALLETS_few": "{{amount}} portfele",
+    "subscriptions.limit.WALLETS_many": "{{amount}} portfeli",
     "subscriptions.title": "Plany subskrypcji",
     "subscriptions.availablePlans": "Dostępne plany",
     "subscriptions.currentPlan": "Obecny plan",

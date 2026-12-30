@@ -6,17 +6,25 @@ The backend checks the account's current ACTIVE or TRIALING subscription and mer
 
 Before deploying enforcement:
 
-1. Create entitlement definitions with keys `max_cards` and `max_members` through `POST /admin/entitlements`. The type is a business category (for example, `limit`), not a variable type; the checker validates the numeric value independently of that category. Reuse existing definitions with those keys.
+1. Create entitlement definitions with keys `max_cards`, `max_members`, and `max_wallets` through `POST /admin/entitlements`. The type is a business category (for example, `limit`), not a variable type; the checker validates the numeric value independently of that category. Reuse existing definitions with those keys.
 2. Set each plan's actual business limits through `POST /admin/plans/{id}/entitlements`. Preserve the full existing list: this API replaces assignments omitted from its payload. Values must be strings of nonnegative decimal integers within Java's signed 64-bit range. Zero means none; unlimited is unsupported.
 3. Where necessary, configure subscription overrides through `POST /admin/subscriptions/{id}/entitlements`, also preserving existing assignments.
-4. Apply `docs/sql/account-resource-limits.sql` to PostgreSQL before deploying the new application, or use the repository's existing Hibernate schema-update mechanism. The SQL only adds replacement-tracking columns; it does not choose or overwrite business limits.
+4. Follow the [Flyway deployment instructions](environments.md). V1 includes the replacement fields from the legacy SQL script. V36 adds catalog visibility and ordering.
 5. Deploy all backend instances together (or drain old instances first). Older instances do not enforce limits or acquire the account lock.
 
-No production data or plan values are automatically modified by this change. Existing resources remain after a downgrade, but additions are denied until capacity is available. Account onboarding alone can initialize its first owner without a subscription.
+The migration preserves all assigned limits. Existing resources remain after a downgrade, but additions are denied until capacity is available. Account onboarding alone can initialize its first owner without a subscription.
 
 ## Editing assignments in the admin console
 
 Use [Billing and product management](admin-workspace.md#billing-and-product-management) to review current values before saving. The console uses `PATCH /admin/plans/{id}/entitlements` and `PATCH /admin/accounts/{accountId}/subscriptions/{id}/entitlements` with a reason and fresh verification. Both accept `expected` and `changes` maps keyed by entitlement UUID. Send the original assignments in `expected`. Omit unchanged entries from `changes` and use an explicit JSON null to remove an entry. Subscription edits also send the original `planId` and `inherited` map. A stale snapshot returns 409. The older POST endpoints still replace the full list and now require step-up verification.
+
+## Showing limits on plan cards
+
+Keep the plan description for optional introductory text. In **Admin → Entitlements**, edit a resource definition to set **Show on plan cards** and **Display order** across all plans. Lower numbers appear first. The member and cardholder rows share the settings and value of `max_members`. Hiding a row leaves enforcement unchanged.
+
+Flyway V36 enables the three resource definitions by default without assigning any limits. Each plan shows only valid configured values, including zero. Set the values in **Admin → Plans**.
+
+`GET /plans` and `GET /plans/{id}` return an ordered `limits` array with entries such as `{"resource":"CARDS","limit":"1"}`. The current plan card uses `limits` from `GET /accounts/{accountId}/active-subscription` so account overrides stay private. Counts use decimal strings to preserve integer precision.
 
 ## API
 

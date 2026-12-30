@@ -18,6 +18,15 @@ public enum AccountResource {
 
     public String entitlementKey() { return entitlementKey; }
 
+    public static Long parseLimit(String value) {
+        if (value == null || !value.matches("[0-9]+")) return null;
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
     public static AccountResource fromPath(String path) {
         for (AccountResource resource : values()) {
             if (resource.path.equals(path)) return resource;

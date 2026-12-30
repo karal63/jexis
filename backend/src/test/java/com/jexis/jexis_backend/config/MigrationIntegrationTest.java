@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.*;
 /** Every test owns a random schema; no existing tables or schemas are modified. */
 @Tag("postgres")
 class MigrationIntegrationTest {
-    private static final int LATEST = 35;
+    private static final int LATEST = 36;
     private DriverManagerDataSource dataSource;
     private JdbcTemplate jdbc;
     private String schema;
@@ -78,6 +78,18 @@ class MigrationIntegrationTest {
                 : "INSERT INTO accounts (id, owner_id, connect_account_id, is_deleted, created_at) VALUES (?, ?, 'acct_test', false, now())";
         jdbc.update(insertAccount, UUID.randomUUID(), userId);
         return userId;
+    }
+
+    @Test
+    void catalogMigrationPublishesOnlyExistingResourceLimits() {
+        Flyway.configure().dataSource(dataSource).schemas(schema).target("35").load().migrate();
+        for (String key : java.util.List.of("max_members", "internal_flag", "max_wallets", "max_cards")) {
+            jdbc.update("INSERT INTO entitlements (id, created_at, key, type) VALUES (?, now(), ?, 'limit')",
+                    UUID.randomUUID(), key);
+        }
+        flyway.migrate();
+        assertThat(jdbc.queryForList("SELECT key FROM entitlements WHERE show_in_catalog ORDER BY display_order",
+                String.class)).containsExactly("max_cards", "max_members", "max_wallets");
     }
 
     @Test

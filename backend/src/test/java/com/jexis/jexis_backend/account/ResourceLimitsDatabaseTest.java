@@ -38,6 +38,8 @@ import com.jexis.jexis_backend.member.application.useCases.AddMemberUseCase;
 import com.jexis.jexis_backend.member.domain.entities.Member;
 import com.jexis.jexis_backend.member.domain.enums.Role;
 import com.jexis.jexis_backend.member.infrastructure.MemberRepository;
+import com.jexis.jexis_backend.plan.application.dto.CatalogLimitDto;
+import com.jexis.jexis_backend.plan.application.useCases.GetPlanEntitlementsUseCase;
 import com.jexis.jexis_backend.plan.domain.entities.*;
 import com.jexis.jexis_backend.plan.domain.enums.PlanStatus;
 import com.jexis.jexis_backend.plan.infrastructure.PlanEntitlementRepository;
@@ -92,7 +94,7 @@ class ResourceLimitsDatabaseTest {
             MemberRepository.class, SubscriptionRepository.class, PlanEntitlementRepository.class,
             EntitlementRepository.class, InvoiceRepository.class, UserRepository.class,
             CardHolderRepository.class, WalletRepository.class})
-    @Import({LockAccountUseCase.class, GetAccountUseCase.class, GetUserUseCase.class,
+    @Import({GetPlanEntitlementsUseCase.class, LockAccountUseCase.class, GetAccountUseCase.class, GetUserUseCase.class,
             GetSubscriptionUseCase.class, GetActiveAccountSubscriptionUseCase.class,
             GetAccountBillingSubscriptionUseCase.class, GetEffectiveSubscriptionEntitlementsUseCase.class,
             SubscriptionOperationCommands.class, GetSubscriptionInvoicesUseCase.class,
@@ -129,6 +131,8 @@ class ResourceLimitsDatabaseTest {
     @PersistenceContext EntityManager em;
     @Autowired PlatformTransactionManager manager;
     @Autowired CheckAccountResourceLimitUseCase checker;
+    @Autowired GetPlanEntitlementsUseCase planEntitlements;
+    @Autowired GetEffectiveSubscriptionEntitlementsUseCase effectiveEntitlements;
     @Autowired AddMemberUseCase addMember;
     @Autowired SubscriptionRepository subscriptions;
     @Autowired PlanRepository plans;
@@ -179,6 +183,43 @@ class ResourceLimitsDatabaseTest {
             em.persist(new PlanEntitlement(plan, em.find(Entitlement.class, memberEntitlementId), "2"));
         });
     }
+
+    @Test void catalogShowsOnlyPublicLimitsAndKeepsOverridesSeparate() {
+        tx.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            var sub = em.find(Subscription.class, subscriptionId);
+            var plan = sub.getPlan();
+            var members = em.find(Entitlement.class, memberEntitlementId);
+            members.setDisplayOrder(1);
+            em.persist(new SubscriptionEntitlement(sub, members, "1"));
+            var internal = new Entitlement("internal", "limit", "Internal use");
+            em.persist(internal);
+            em.persist(new PlanEntitlement(plan, internal, "42"));
+            var other = new Plan(null, "Other", UUID.randomUUID().toString(), null, true, PlanStatus.PUBLISHED);
+            em.persist(other);
+            em.persist(new PlanEntitlement(other, members, "0"));
+            var ids = List.of(plan.getId(), other.getId());
+            var limits = planEntitlements.catalogLimits(ids);
+            assertThat(limits.get(plan.getId())).containsExactly(
+                    new CatalogLimitDto(AccountResource.MEMBERS, "2"),
+                    new CatalogLimitDto(AccountResource.CARDHOLDERS, "2"),
+                    new CatalogLimitDto(AccountResource.CARDS, "5"));
+            assertThat(limits.get(other.getId())).containsExactly(
+                    new CatalogLimitDto(AccountResource.MEMBERS, "0"),
+                    new CatalogLimitDto(AccountResource.CARDHOLDERS, "0"));
+            assertThat(effectiveEntitlements.catalogLimits(sub)).containsExactly(
+                    new CatalogLimitDto(AccountResource.MEMBERS, "1"),
+                    new CatalogLimitDto(AccountResource.CARDHOLDERS, "1"),
+                    new CatalogLimitDto(AccountResource.CARDS, "5"));
+            members.setShowInCatalog(false);
+            assertThat(planEntitlements.catalogLimits(ids).get(plan.getId()))
+                    .containsExactly(new CatalogLimitDto(AccountResource.CARDS, "5"));
+            assertThat(effectiveEntitlements.catalogLimits(sub))
+                    .containsExactly(new CatalogLimitDto(AccountResource.CARDS, "5"));
+            assertThat(checker.execute(accountId, AccountResource.CARDHOLDERS, 1).limit()).isEqualTo(1);
+        });
+    }
+
     @Test void localSubscriptionWithoutExpirationRemainsEligible() {
         tx.executeWithoutResult(s -> {
             Subscription subscription = em.find(Subscription.class, subscriptionId);
